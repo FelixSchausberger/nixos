@@ -9,6 +9,11 @@
   hl = config.modules.system.homelab;
   inherit (lib) mkIf;
 
+  # node_exporter's textfile collector reads this directory; the maintenance
+  # health-check and the Zigbee2MQTT device counter write Prometheus metrics
+  # here as small .prom files.
+  textfileDirectory = "/var/lib/node-exporter/textfile";
+
   tailscaleServe = import ../../../lib/tailscale-serve.nix {inherit pkgs;};
 
   # Grafana's file provider watches `options.path` as a directory. Pointing it
@@ -158,6 +163,9 @@
       (mkRule "ZigbeeCoordinatorDown" "urgent" "Zigbee coordinator is unreachable"
         "The SLZB coordinator is not accepting serial connections ({{ $labels.instance }}); if its Coordinator mode is USB, switch it back to LAN, otherwise reseat its cable"
         ''probe_success{job="blackbox-zigbee"} == 0'')
+      (mkRuleFor "10m" "ZigbeeDevicesMissing" "high" "Zigbee2MQTT is missing devices"
+        "The Zigbee2MQTT database holds fewer devices than devices.yaml declares ({{ $value }}); restore database.db from the last known-good copy before re-pairing"
+        ''(zigbee2mqtt_devices < zigbee2mqtt_devices_expected) or zigbee2mqtt_devices == 0'')
     ])
     ++ (lib.optionals hl.adguardhome.enable [
       (mkRule "AdGuardDown" "urgent" "AdGuard Home DNS is down"
@@ -594,7 +602,7 @@ in {
         # determinate-nixd GC activity; the health-check (maintenance.nix)
         # writes those as Prometheus textfile metrics into this directory.
         extraFlags = [
-          "--collector.textfile.directory=/var/lib/node-exporter/textfile"
+          "--collector.textfile.directory=${textfileDirectory}"
         ];
       };
       exporters.fritz = mkIf cfg.fritzbox.enable {
@@ -969,6 +977,48 @@ in {
       unitConfig.StartLimitIntervalSec = 900;
     };
 
+    # A cleared Zigbee2MQTT database leaves the bridge healthy and every light
+    # unavailable; the raw device count makes that collapse alertable without
+    # scraping Home Assistant.
+    systemd.services.zigbee2mqtt-device-count = mkIf smartHomeProbes {
+      description = "Export the Zigbee2MQTT device count as a Prometheus textfile metric";
+      after = ["zigbee2mqtt.service"];
+      unitConfig.RequiresMountsFor = "/var/lib/zigbee2mqtt";
+      serviceConfig = {
+        Type = "oneshot";
+        ProtectSystem = "strict";
+        ReadWritePaths = [textfileDirectory];
+      };
+      script = ''
+        set -eu
+        db=/var/lib/zigbee2mqtt/database.db
+        declared=/var/lib/zigbee2mqtt/devices.yaml
+        devices=$(${pkgs.gnugrep}/bin/grep -Ec '"type":"(Router|EndDevice)"' "$db" 2>/dev/null || true)
+        expected=$(${pkgs.gnugrep}/bin/grep -cE "^'0x[0-9a-f]+':" "$declared" 2>/dev/null || true)
+        : "''${devices:=0}"
+        : "''${expected:=0}"
+        tmp=$(${pkgs.coreutils}/bin/mktemp "${textfileDirectory}/.zigbee2mqtt.XXXXXX")
+        {
+          echo "# HELP zigbee2mqtt_devices Devices in the Zigbee2MQTT database"
+          echo "# TYPE zigbee2mqtt_devices gauge"
+          echo "zigbee2mqtt_devices $devices"
+          echo "# HELP zigbee2mqtt_devices_expected Device entries in devices.yaml"
+          echo "# TYPE zigbee2mqtt_devices_expected gauge"
+          echo "zigbee2mqtt_devices_expected $expected"
+        } >"$tmp"
+        ${pkgs.coreutils}/bin/chmod 0644 "$tmp"
+        ${pkgs.coreutils}/bin/mv "$tmp" "${textfileDirectory}/zigbee2mqtt.prom"
+      '';
+    };
+
+    systemd.timers.zigbee2mqtt-device-count = mkIf smartHomeProbes {
+      wantedBy = ["timers.target"];
+      timerConfig = {
+        OnBootSec = "2min";
+        OnUnitActiveSec = "5min";
+      };
+    };
+
     systemd.services.alertmanager = mkIf cfg.alerting.enable {
       serviceConfig.RestartSec = "10s";
       unitConfig.StartLimitBurst = 60;
@@ -1268,7 +1318,7 @@ in {
     # so GC-cadence history survives reboots.
     environment.persistence."/per".directories = [
       {
-        directory = "/var/lib/node-exporter/textfile";
+        directory = textfileDirectory;
         user = "node-exporter";
         group = "node-exporter";
         mode = "0755";
