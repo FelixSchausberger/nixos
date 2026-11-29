@@ -48,7 +48,7 @@
     "garmin"
   ];
   loki_scrape_enabled = true;
-  rule_count = 39;
+  rule_count = 40;
   rules = [
     {
       alert = "NextcloudDown";
@@ -84,6 +84,11 @@
       alert = "ZigbeeCoordinatorDown";
       expr = "probe_success{job=\"blackbox-zigbee\"} == 0";
       priority = "urgent";
+    }
+    {
+      alert = "ZigbeeDevicesMissing";
+      expr = "(zigbee2mqtt_devices < zigbee2mqtt_devices_expected) or zigbee2mqtt_devices == 0";
+      priority = "high";
     }
     {
       alert = "AdGuardDown";

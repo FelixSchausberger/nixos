@@ -142,9 +142,6 @@ in {
           availability = {
             enabled = true;
           };
-          # Frontend and logs show when a device last reported; the primary
-          # tool when a bulb starts misbehaving.
-          advanced.last_seen = "ISO_8601";
           # The MR4U exposes its radios by chip family: 6638 is the EFR32MG26
           # (EmberZNet 8.0.2) and 7638 the TI CC2674P10. The Ember radio carries
           # the Zigbee network here, leaving the TI radio free for the later
@@ -159,10 +156,22 @@ in {
             host = "127.0.0.1";
             port = cfg.frontendPort;
           };
-          # Channel 25 keeps the mesh clear of the Fritz!Box WiFi band. A
-          # channel change rebuilds the coordinator network, so this is an
-          # initial-network decision, not a later tweak.
-          advanced.channel = 25;
+          # The coordinator's network identity is pinned to the values the
+          # bulbs are paired to: Zigbee2MQTT compares them against the adapter
+          # and its coordinator backup on every start. Left to the built-in
+          # defaults, a changed adapter formed a new network and cleared the
+          # device database on 2026-11-24. Changing any value below re-forms
+          # the network and requires re-pairing every device.
+          advanced = {
+            # Channel 25 keeps the mesh clear of the Fritz!Box WiFi band.
+            channel = 25;
+            # Frontend and logs show when a device last reported; the primary
+            # tool when a bulb starts misbehaving.
+            last_seen = "ISO_8601";
+            pan_id = 6754;
+            ext_pan_id = [221 221 221 221 221 221 221 221];
+            network_key = [1 3 5 7 9 11 13 15 0 2 4 6 8 10 12 13];
+          };
         };
       };
 
@@ -234,9 +243,37 @@ in {
       # hours. Exponential backoff to 5 min bounds that rate while still
       # letting the bridge reconnect on its own once the stick returns, which
       # a start limit would forfeit until someone re-armed the unit.
+      # Zigbee2MQTT compares the adapter against configuration.yaml and then
+      # against coordinator_backup.json on every start. A start where the
+      # backup no longer matches takes the form-from-config path, which builds
+      # a new network and clears database.db; restoring a known-good backup
+      # first keeps the comparison on the form-from-backup path and keeps the
+      # paired devices. Refresh the known-good file only after an intentional
+      # network change.
+      zigbee2mqtt-restore-backup = lib.mkIf (cfg.coordinatorUrl != null) {
+        description = "Restore the known-good Zigbee coordinator backup before Zigbee2MQTT starts";
+        before = ["zigbee2mqtt.service"];
+        unitConfig.RequiresMountsFor = ["/var/lib/zigbee2mqtt" "/per/var/backup/zigbee2mqtt"];
+        serviceConfig = {
+          Type = "oneshot";
+          User = "zigbee2mqtt";
+          Group = "zigbee2mqtt";
+        };
+        script = ''
+          set -eu
+          source=/per/var/backup/zigbee2mqtt/coordinator_backup.known-good.json
+          target=/var/lib/zigbee2mqtt/coordinator_backup.json
+          if [ -f "$source" ]; then
+            ${pkgs.coreutils}/bin/install -m 0600 "$source" "$target"
+          else
+            echo "no known-good coordinator backup at $source; leaving the live backup untouched" >&2
+          fi
+        '';
+      };
+
       zigbee2mqtt = lib.mkIf (cfg.coordinatorUrl != null) {
-        after = ["mosquitto.service"];
-        wants = ["mosquitto.service"];
+        after = ["mosquitto.service" "zigbee2mqtt-restore-backup.service"];
+        wants = ["mosquitto.service" "zigbee2mqtt-restore-backup.service"];
         serviceConfig = {
           RestartSteps = 4;
           RestartMaxDelaySec = "5min";
@@ -259,11 +296,13 @@ in {
         };
         script = ''
           set -eu
-          install -m 0600 /per/var/lib/zigbee2mqtt/database.db /per/var/backup/zigbee2mqtt/database.db
-          install -m 0600 /per/var/lib/zigbee2mqtt/state.json /per/var/backup/zigbee2mqtt/state.json
-          install -m 0600 /per/var/lib/zigbee2mqtt/coordinator_backup.json /per/var/backup/zigbee2mqtt/coordinator_backup.json
-          install -m 0600 /per/var/lib/zigbee2mqtt/devices.yaml /per/var/backup/zigbee2mqtt/devices.yaml
-          install -m 0600 /per/var/lib/zigbee2mqtt/groups.yaml /per/var/backup/zigbee2mqtt/groups.yaml
+          stamp="$(${pkgs.coreutils}/bin/date +%F)"
+          for file in database.db state.json coordinator_backup.json devices.yaml groups.yaml; do
+            ${pkgs.coreutils}/bin/install -m 0600 "/per/var/lib/zigbee2mqtt/$file" "/per/var/backup/zigbee2mqtt/$file"
+            ${pkgs.coreutils}/bin/install -m 0600 "/per/var/lib/zigbee2mqtt/$file" "/per/var/backup/zigbee2mqtt/$file.$stamp"
+          done
+          ${pkgs.findutils}/bin/find /per/var/backup/zigbee2mqtt -type f \
+            -name '*.[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' -mtime +14 -delete
         '';
       };
 
