@@ -18,6 +18,15 @@
     # Planted by the NixOS nextcloud module. Patterns match basenames at
     # any depth below the sync root.
     workspace.json
+    # Syncthing metadata is per-device state: the client's global list
+    # already ignores it, and repeating it here keeps the per-folder list in
+    # agreement with the Syncthing .stignore.
+    .stignore
+    .stfolder
+    # Conflict artifacts belong to whichever engine lost the race and are
+    # resolved by hand; syncing them only moves the leftover to every client.
+    *conflicted copy*
+    *.sync-conflict-*
     # Phone backup trees are server-side restore material, not documents
     # every client should download: Seedvault chunks run to several GB and
     # the two export folders are refreshed by the phone's own jobs.
