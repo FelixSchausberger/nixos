@@ -31,6 +31,8 @@
     .obsidian/hotkeys.json
     // Conflict artifacts are per-device leftovers resolved by hand
     (?d)*.sync-conflict-*
+    // Nextcloud names its own conflicts "<name> (conflicted copy <date>)"
+    (?d)*conflicted copy*
     // Desktop-client artifact kept for the Nextcloud sync pairs; not for the phone
     .sync-exclude.lst
     // Obsidian trash: local-only until deleted
