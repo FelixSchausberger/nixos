@@ -1,16 +1,18 @@
 # Bless-driven cleanup of proven-unbootable generations.
 #
-# systemd-boot boot counting skips entries whose tries hit +0-3, but the
-# generations stay in the system profile — and the next bootloader install
-# recreates their entries with fresh tries, re-arming the trap. This service
-# runs once per successful boot: exhausted entries map (via their init=
-# store path) to profile generation numbers; proven-bad, non-current
-# generations are deleted once at least minGoodGenerations good ones exist
-# (good = blessed suffixless entry on the ESP, or the running generation).
-# Exhausted entry files are always removed immediately so they can never be
-# selected again, and sibling entries of a deleted generation are removed
-# with it. Everything is reported to the journal and (best-effort) ntfy;
-# the unit always exits 0 so a helper failure can never fail a boot.
+# systemd-boot boot counting skips entries whose tries hit +0-<tries>, but the
+# generations stay in the system profile. This service runs once per boot:
+# exhausted entries map (via their init= store path) to profile generation
+# numbers; proven-bad, non-current generations are deleted once at least
+# minGoodGenerations good ones exist (good = blessed suffixless entry on the
+# ESP, or the running generation). Exhausted entry files are always removed
+# immediately so they can never be selected again. Everything is reported to
+# the journal and (best-effort) ntfy; the unit always exits 0 so a helper
+# failure can never fail a boot.
+#
+# Deleting the generation is enough for its remaining entry files: the
+# systemd-boot builder garbage-collects entries whose generation disappeared
+# on the next bootloader install, so this service does not chase them.
 {
   config,
   lib,
@@ -57,7 +59,13 @@ in {
       description = "Delete generations whose boot entries exhausted boot-count tries";
       wantedBy = ["multi-user.target"];
       after = ["multi-user.target"];
-      serviceConfig.Type = "oneshot";
+      serviceConfig = {
+        Type = "oneshot";
+        # Once per boot, not once per activation: switch-to-configuration
+        # starts wanted-but-inactive units, so without this the cleanup reran
+        # on every deploy (244 runs across 5 boots before this was added).
+        RemainAfterExit = true;
+      };
       # NixOS prepends `set -e` to `script` wrappers, so every pipeline with
       # an expected non-zero status (empty grep, entry without init=) must
       # be guarded with `|| true` or an `if` condition. Otherwise the common
@@ -67,11 +75,15 @@ in {
         PROFILE=/nix/var/nix/profiles/system
         NTFY_URL=${lib.escapeShellArg cfg.ntfyUrl}
         MIN_GOOD=${toString cfg.minGoodGenerations}
+        TRIES=${toString config.boot.loader.systemd-boot.bootCounting.tries}
         # config.nix.package, not pkgs.nix: nix.conf is Determinate Nix's file
         # and nixpkgs' nix warns about its settings on every startup.
         NIX_ENV=${config.nix.package}/bin/nix-env
         CURL=${pkgs.curl}/bin/curl
         TAG=boot-fallback-cleanup
+        # Suffix of an entry that used up its boot tries; the builder writes
+        # +0-<tries> by default.
+        exhausted_suffix=+0-''${TRIES}
 
         notify() { # notify <title> <priority> <message>
           $CURL -fsS --max-time 10 \
@@ -120,9 +132,9 @@ in {
         good_count=$(echo "$good_count" | tr -d '[:space:]')
         [ -n "$good_count" ] || good_count=0
 
-        # Bad generations: exhausted (+0-3) entries mapping to a profile gen.
+        # Bad generations: exhausted entries mapping to a profile gen.
         bad_gens=""
-        for entry in /boot/loader/entries/nixos-*+0-3.conf; do
+        for entry in /boot/loader/entries/nixos-*"$exhausted_suffix".conf; do
           init=$(entry_init "$entry" || true)
           if [ -z "$init" ]; then
             echo "$TAG: skip $(basename "$entry") (no init= path; likely specialisation)"
@@ -151,7 +163,7 @@ in {
           echo "$TAG: $msg"
           # Still remove the exhausted files: unselectable now, and they would
           # otherwise be attempted again before the next install.
-          for entry in /boot/loader/entries/nixos-*+0-3.conf; do rm -f "$entry"; done
+          for entry in /boot/loader/entries/nixos-*"$exhausted_suffix".conf; do rm -f "$entry"; done
           notify "Boot fallback cleanup deferred" "high" "$msg"
           exit 0
         fi
@@ -164,15 +176,6 @@ in {
           else
             failed="$failed $g"
           fi
-        done
-
-        # Remove every ESP entry (base + specialisations) of deleted gens so no
-        # sibling entry can be selected later. Emergency/rescue extraEntries
-        # carry no "Generation N" version line and are never matched.
-        for g in $ok_gens; do
-          { grep -lE "Generation $g NixOS" /boot/loader/entries/nixos-*.conf 2>/dev/null || true; } | while read -r f; do
-            rm -f "$f" && echo "$TAG: removed $(basename "$f")"
-          done
         done
 
         if [ -n "''${failed// }" ]; then
