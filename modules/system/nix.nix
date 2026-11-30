@@ -82,50 +82,10 @@
       # Evaluation performance
       eval-cache = true; # Cache evaluation results
 
-      # Substituters and caches
-      extra-substituters = [
-        # Primary cache - fastest and most reliable
-        "https://cache.nixos.org?priority=1"
-
-        # Very commonly used packages - high priority
-        "https://nix-community.cachix.org?priority=5"
-
-        # Personal cache for custom builds
-        "https://felixschausberger.cachix.org?priority=7"
-
-        # Project-specific caches - medium priority
-        "https://hyprland.cachix.org?priority=12"
-        "https://walker.cachix.org?priority=13"
-        "https://walker-git.cachix.org?priority=14"
-        "https://helix.cachix.org?priority=15"
-        "https://yazi.cachix.org?priority=20"
-        "https://claude-code.cachix.org?priority=21"
-        "https://devenv.cachix.org?priority=25"
-
-        # Additional popular caches to reduce compilation
-        "https://nixpkgs-unfree.cachix.org?priority=30"
-
-        # Determinate Systems cache for Determinate Nix binaries
-        "https://install.determinate.systems?priority=35"
-      ];
-
-      extra-trusted-public-keys = [
-        "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
-        "felixschausberger.cachix.org-1:vCZvKWZ13V7CxC7HjRPqZJTwcKLJaaxYnfQsUIkDFaE="
-        "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
-
-        # Project-specific caches
-        "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc="
-        "walker.cachix.org-1:fG8q+uAaMqhsMxWjwvk0IMb4mFPFLqHjuvfwQxE4oJM="
-        "walker-git.cachix.org-1:vmC0ocfPWh0S/vRAQGtChuiZBTAe4wiKDeyyXM0/7pM="
-        "helix.cachix.org-1:ejp9KQpR1FBI2onstMQ34yogDm4OgU2ru6lIwPvuCVs="
-        "yazi.cachix.org-1:Dcdz63NZKfvUCbDGngQDAZq6kOroIrFoyO064uvLh8k="
-        "claude-code.cachix.org-1:YeXf2aNu7UTX8Vwrze0za1WEDS+4DuI2kVeWEE4fsRk="
-        "devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw="
-        "nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nqlt4="
-
-        # FlakeHub key is injected by Determinate Nix when enabled
-      ];
+      # Substituters and keys: one list, shared with the flake's nixConfig
+      # (lib/caches.nix). Both places used to keep their own copy and drifted.
+      extra-substituters = inputs.self.lib.caches.substituters;
+      extra-trusted-public-keys = inputs.self.lib.caches.publicKeys;
     };
   };
 
