@@ -11,8 +11,7 @@ sessionTarget: {
   ...
 }: let
   niri = config.wm.niri.enable or false;
-  hyprland = config.wm.hyprland.enable or false;
-  enabled = (config.wm.shell or "custom") == "wayle" && (niri || hyprland);
+  enabled = (config.wm.shell or "custom") == "wayle" && niri;
 in {
   config = lib.mkIf enabled {
     home.packages = [pkgs.wayle];

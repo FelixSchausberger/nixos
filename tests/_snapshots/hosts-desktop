@@ -13,7 +13,6 @@
   greetd_disabled = true;
   gui_apps = true;
   has_gaming_gui_assertion = true;
-  has_hyprland = false;
   has_steam_gamemode_assertion = true;
   hostname = "desktop";
   is_gui = true;

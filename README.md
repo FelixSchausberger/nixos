@@ -62,7 +62,7 @@ Home modules in `modules/home/`:
   (starship, direnv, fzf, zoxide, eza, bat)
 - themes: Theme system with TUI/GUI separation
 - wallpapers: Wallpaper configurations
-- wm: Window manager configurations (COSMIC, GNOME, Hyprland)
+- wm: Window manager configurations (COSMIC, Niri)
 - profiles: Per-host profile fragments and specialisations
 
 Wallpapers are runtime data: the pool root holds one directory per theme

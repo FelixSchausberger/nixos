@@ -11,13 +11,12 @@ sessionTarget: {
   ...
 }: let
   niriEnabled = config.wm.niri.enable or false;
-  hyprlandEnabled = config.wm.hyprland.enable or false;
   cosmicEnabled = config.programs.cosmic-session or {} != {};
 
   systemdTarget = sessionTarget;
 
-  # Only enable if at least one WM is enabled
-  shouldEnable = niriEnabled || hyprlandEnabled || cosmicEnabled;
+  # Only enable if at least one compositor is enabled
+  shouldEnable = niriEnabled || cosmicEnabled;
 
   # Stasis serves the custom and wayle shells. Noctalia and dms manage
   # idle through their own services (DMS exposes an idle inhibitor via
@@ -32,15 +31,9 @@ sessionTarget: {
 
   # RUNE configuration content
   runeConfig = let
-    dpmsCmd =
-      if niriEnabled
-      then "niri msg action power-off-monitors"
-      else "hyprctl dispatch dpms off";
-    dpmsResumeBlock =
-      if hyprlandEnabled
-      # Niri auto-resumes monitors on input
-      then "\n      resume_command \"hyprctl dispatch dpms on\""
-      else "";
+    # Niri resumes monitors on input, so the dpms block only needs the
+    # power-off command.
+    dpmsCmd = "niri msg action power-off-monitors";
   in ''
     default:
       monitor_media true
@@ -63,7 +56,7 @@ sessionTarget: {
 
       dpms:
         timeout 60
-        command "${dpmsCmd}"${dpmsResumeBlock}
+        command "${dpmsCmd}"
       end
 
       suspend:

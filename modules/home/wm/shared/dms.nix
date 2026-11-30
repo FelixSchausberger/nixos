@@ -11,8 +11,7 @@ _sessionTarget: {
   ...
 }: let
   niri = config.wm.niri.enable or false;
-  hyprland = config.wm.hyprland.enable or false;
-  enabled = (config.wm.shell or "custom") == "dms" && (niri || hyprland);
+  enabled = (config.wm.shell or "custom") == "dms" && niri;
 in {
   imports = [
     inputs.dms.homeModules.dank-material-shell
@@ -76,8 +75,5 @@ in {
         ];
       };
     };
-
-    # On Hyprland, autostart is covered by the upstream systemd unit and
-    # IPC binds live in modules/home/wm/hyprland/keybinds.nix.
   };
 }

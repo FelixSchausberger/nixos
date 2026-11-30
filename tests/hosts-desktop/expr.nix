@@ -33,7 +33,6 @@ in {
 
   # Test: Default window manager configuration
   wm_count = builtins.length config.hostConfig.wms;
-  has_hyprland = builtins.elem "hyprland" config.hostConfig.wms;
 
   # Test: AMD GPU profile is enabled
   amd_gpu_enabled = config.hardware.profiles.amdGpu.enable;

@@ -9,13 +9,10 @@
 _sessionTarget: {
   lib,
   config,
-  inputs,
-  pkgs,
   ...
 }: let
   niri = config.wm.niri.enable or false;
-  hyprland = config.wm.hyprland.enable or false;
-  enabled = (config.wm.shell or "custom") == "noctalia" && (niri || hyprland);
+  enabled = (config.wm.shell or "custom") == "noctalia" && niri;
 in {
   # programs.noctalia comes from home-manager's own module, which is loaded
   # together with the rest of modules/programs. The noctalia flake exports a
@@ -113,11 +110,5 @@ in {
         ];
       };
     };
-
-    # Hyprland-side autostart is covered by the upstream systemd service;
-    # IPC binds for hyprland live in modules/home/wm/hyprland/keybinds.nix.
-    home.packages = lib.mkIf hyprland [
-      inputs.noctalia.packages.${pkgs.stdenv.hostPlatform.system}.default
-    ];
   };
 }
