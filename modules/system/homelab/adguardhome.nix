@@ -86,15 +86,11 @@ in {
           # connection that will never answer.
           upstream_timeout = "3s";
           # Fallback resolvers, only consulted when both primary upstreams
-          # fail. NextDNS comes first so a stalled provider turns into a
-          # filtered fallback instead of a hard DNS outage (observed
-          # 2026-09-15); the plain resolvers stay behind it as the last resort
-          # when NextDNS is unreachable too. This is the NextDNS fallback; do
-          # not also add NextDNS as a second tailnet global nameserver
-          # (Tailscale races resolvers, so AdGuard would answer around a
-          # NextDNS denial).
+          # fail. AdGuard has already applied its own filters to the query,
+          # so the fallback does not need a filtering resolver; plain
+          # resolvers keep a stalled provider from becoming a hard DNS
+          # outage.
           fallback_dns = [
-            "https://dns.nextdns.io/b99bc7"
             "9.9.9.9"
             "1.1.1.1"
           ];
@@ -106,9 +102,9 @@ in {
           # router's RA advertises as RDNSS), so every LAN client reaches
           # AdGuard directly. Publish the tailnet IP as the sole tailnet global
           # nameserver in the admin console so roaming Tailscale clients use
-          # AdGuard too; AdGuard's fallback_dns carries NextDNS when its
-          # encrypted upstreams fail. 127.0.0.1 is the host's own path through
-          # resolved.
+          # AdGuard too; AdGuard's fallback_dns carries plain resolvers when
+          # its encrypted upstreams fail. 127.0.0.1 is the host's own path
+          # through resolved.
           bind_hosts = [
             "127.0.0.1"
             "192.168.178.2"
