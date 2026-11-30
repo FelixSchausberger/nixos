@@ -678,6 +678,25 @@ in {
     ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0a12", ATTR{idProduct}=="0001", TEST=="power/control", ATTR{power/control}="on"
   '';
 
+  # powertop --auto-tune runs after the udev add rule and resets the CSR8510
+  # to autosuspend; re-assert on after the tuning run so the first classic
+  # page after boot does not race the resume path.
+  systemd.services.bluetooth-dongle-power = {
+    description = "Keep the CSR8510 Bluetooth dongle out of USB autosuspend";
+    wantedBy = ["multi-user.target"];
+    after = ["powertop.service"];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = pkgs.writeShellScript "bluetooth-dongle-power" ''
+        for d in /sys/bus/usb/devices/*; do
+          [ "$(cat "$d/idVendor" 2>/dev/null)" = "0a12" ] || continue
+          [ "$(cat "$d/idProduct" 2>/dev/null)" = "0001" ] || continue
+          echo on > "$d/power/control"
+        done
+      '';
+    };
+  };
+
   # Headless-first host: no login prompt on tty1 (it would leak hostname and
   # username to the projector room, and the on-demand compositor uses the DRM
   # seat directly). Emergency shells (sulogin via rescue/emergency) and SSH are
