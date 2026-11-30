@@ -97,9 +97,32 @@ in {
 
     services.octoprint = {
       enable = true;
-      # The channel still ships 1.11.8; pkgs/octoprint-2 carries the 2.0.1
-      # package from nixpkgs master.
-      package = pkgs.callPackage ../../../pkgs/octoprint-2 {};
+      # nixpkgs carries OctoPrint 2.0.1, so the vendored package set that
+      # bridged the 1.11 channel gap is gone. The one local delta was
+      # gcode-thumbnail-tool, imported when OctoPrint extracts GCODE
+      # thumbnails: without it the service logs an ImportError at every start
+      # and its health check reports the tool unavailable. nixpkgs has no
+      # package for it, so it rides in through the plugins hook, which builds
+      # it into the same Python environment OctoPrint runs in.
+      plugins = ps: [
+        (ps.buildPythonPackage rec {
+          pname = "gcode-thumbnail-tool";
+          version = "0.1.4";
+          format = "pyproject";
+
+          src = pkgs.fetchFromGitHub {
+            owner = "OctoPrint";
+            repo = "gcode-thumbnail-tool";
+            rev = version;
+            hash = "sha256-X5b9bvQGRLUQyfaQARKEfFdOteOiVZydCwZQrUhzxTs=";
+          };
+
+          nativeBuildInputs = [ps.setuptools];
+          propagatedBuildInputs = [ps.pillow];
+
+          doCheck = false;
+        })
+      ];
       # Only the loopback and Tailscale-serve fronts reach the API; the nixpkgs
       # module applies server.host only when non-null, and OctoPrint's default
       # bind is 0.0.0.0.
