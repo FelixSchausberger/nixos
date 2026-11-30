@@ -67,11 +67,32 @@ jobs:
           echo "Running formatters (first pass — modifications allowed)..."
           nix develop --command prek run --all-files || true
 
+          # A clean checkout must stay clean. Without this gate the second pass
+          # ran on the tree the hooks had just rewritten, so a commit with
+          # unformatted content went green and the fix was silently discarded
+          # with the runner.
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "❌ Hooks rewrote tracked files; commit the formatted result:"
+            git status --short
+            exit 1
+          fi
+
           # Second pass: all hooks must now pass without modifying anything.
-          # If a formatter still wants to change a file, the commit is genuinely dirty.
           echo "Verifying no further changes needed (second pass — must be clean)..."
           nix develop --command prek run --all-files
           echo "✅ All prek hooks passed"
+      - name: Run flake checks that no workflow gated before
+        # These guards existed in flake-parts/dev.nix but nothing built them:
+        # nix flake check is not part of this pipeline. The three below are cheap
+        # (a grep, an offline Grafana lint, a fixture run). cosmic-system and
+        # rookery-consumer-contract stay out of the per-PR path because they
+        # build a Rust applet and the workspace manager.
+        run: |
+          nix build --no-link \
+            .#checks.x86_64-linux.vitals-consumer-contract \
+            .#checks.x86_64-linux.grafana-dashboard-lint \
+            .#checks.x86_64-linux.media-kiosk-profile-seed
+          echo "✅ Additional flake checks passed"
       - name: Validate Fish shell configuration syntax
         run: |
           echo "🐟 Checking fish shell configuration syntax..."

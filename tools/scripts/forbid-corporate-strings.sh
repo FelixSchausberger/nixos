@@ -28,8 +28,19 @@ readonly skip=(--glob '!secrets/**')
 report() {
 	local label="$1"
 	shift
-	local hits
-	hits="$(rg -i -l "${skip[@]}" -e "$pattern" "$@" 2>/dev/null || true)"
+	# Fail closed: a missing or broken ripgrep used to read as "no hits" and
+	# let the push through unscanned. This gate protects an identifier purge
+	# that is still in flight, so an unscanned tree must never look clean.
+	if ! command -v rg >/dev/null 2>&1; then
+		echo "forbid-corporate-strings: ripgrep (rg) not found; refusing to report a clean tree" >&2
+		return 2
+	fi
+	local hits rc=0
+	hits="$(rg -i -l "${skip[@]}" -e "$pattern" "$@" 2>/dev/null)" || rc=$?
+	if [[ $rc -gt 1 ]]; then
+		echo "forbid-corporate-strings: ripgrep failed (exit $rc); refusing to report a clean tree" >&2
+		return 2
+	fi
 	if [[ -n "$hits" ]]; then
 		printf 'forbid-corporate-strings: %s\n' "$label" >&2
 		printf '%s\n' "$hits" | sed 's/^/  /' >&2

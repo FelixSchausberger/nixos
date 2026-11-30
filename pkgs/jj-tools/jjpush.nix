@@ -147,10 +147,23 @@ writeShellApplication {
       echo "Auto-created bookmark: $bookmark"
     fi
 
-    # Run pre-push quality checks (best-effort; a broken formatter must not block push).
-    echo "Running pre-push quality checks..."
-    nix fmt 2>/dev/null || true
-    prek run --all-files 2>/dev/null || true
+    # Conventional-commit shape: jj runs no git hooks, so the commit-msg prek
+    # hook never fires for this workflow. jjpush is the only place it can run
+    # before the message becomes public as the PR title.
+    commit_msg="$(mktemp)"
+    jj log --no-graph -r "$bookmark" -T 'description' >"$commit_msg"
+    if ! "$repo_root/tools/scripts/validate-commit-msg.sh" "$commit_msg"; then
+      rm -f "$commit_msg"
+      exit 1
+    fi
+    rm -f "$commit_msg"
+
+    # Quality checks stay advisory because a jj secondary workspace has no
+    # .git for prek to read; CI enforces them. Their output is no longer
+    # discarded, so a failing hook is visible instead of silently ignored.
+    echo "Running pre-push quality checks (advisory; CI enforces)..."
+    nix fmt || echo "warning: nix fmt reported an error" >&2
+    prek run --all-files || echo "warning: prek reported findings; fix them before the PR can merge" >&2
 
     # Push changes (track the remote branch first if needed). Scoped to the
     # PR bookmark: the bare default (remote_bookmarks(remote)..@) also walks
