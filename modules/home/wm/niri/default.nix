@@ -91,7 +91,6 @@ in {
     (import ../shared/dms.nix "niri-session.target") # quickshell/Go shell: full layer replacement
     # Shared options and imports (imported once)
     ../shared-imports.nix # Shared homeManager module imports
-    ../shared/options.nix
     ../shared/satty.nix
     (import ../shared/stasis.nix "niri-session.target") # Wayland idle manager with media detection
     ../shared/awww-coordinated.nix # awww wallpaper daemon, enabled via wm.awww options below
