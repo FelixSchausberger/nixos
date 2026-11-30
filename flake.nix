@@ -1,28 +1,39 @@
 {
   description = "NixOS and Home-Manager flake";
 
+  # Nix reads nixConfig before full evaluation, so these values must stay
+  # literals: the shared list in lib/caches.nix cannot be imported here. The
+  # system module (modules/system/nix.nix) writes that file into nix.settings,
+  # and CI keeps its own copy in .github/actions/nix-setup/action.yml. Keep
+  # all three in step; the module copy is the one builds on a host use.
   nixConfig = {
     extra-substituters = [
-      "https://cache.nixos.org"
-      "https://felixschausberger.cachix.org"
-      "https://nix-community.cachix.org"
-      "https://nixpkgs-unfree.cachix.org"
-      "https://pre-commit-hooks.cachix.org"
-      "https://yazi.cachix.org"
-      "https://claude-code.cachix.org"
-      "https://niri-epireyn.cachix.org"
-      "https://noctalia.cachix.org"
+      "https://cache.nixos.org?priority=1"
+      "https://nix-community.cachix.org?priority=5"
+      "https://felixschausberger.cachix.org?priority=7"
+      "https://walker.cachix.org?priority=13"
+      "https://walker-git.cachix.org?priority=14"
+      "https://yazi.cachix.org?priority=20"
+      "https://claude-code.cachix.org?priority=21"
+      "https://niri-epireyn.cachix.org?priority=22"
+      "https://noctalia.cachix.org?priority=23"
+      "https://pre-commit-hooks.cachix.org?priority=24"
+      "https://nixpkgs-unfree.cachix.org?priority=30"
+      "https://install.determinate.systems?priority=35"
     ];
     extra-trusted-public-keys = [
       "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
-      "felixschausberger.cachix.org-1:vCZvKWZ13V7CxC7HjRPqZJTwcKLJaaxYnfQsUIkDFaE="
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
-      "nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nqlt4="
-      "pre-commit-hooks.cachix.org-1:Pkk3Panw5AW24TOv6kz3PvLhlH8puAsJTBbOPmBo7Rc="
+      "felixschausberger.cachix.org-1:vCZvKWZ13V7CxC7HjRPqZJTwcKLJaaxYnfQsUIkDFaE="
+      "walker.cachix.org-1:fG8q+uAaMqhsMxWjwvk0IMb4mFPFLqHjuvfwQxE4oJM="
+      "walker-git.cachix.org-1:vmC0ocfPWh0S/vRAQGtChuiZBTAe4wiKDeyyXM0/7pM="
+      "yazi.cachix.org-1:Dcdz63NZKfvUCbDGngQDAZq6kOroIrFoyO064uvLh8k="
       "yazi.cachix.org-1:ot2ynJHj5l8T+FaRjblM6YV3sLzuEEr/KK10lC3aIaA="
       "claude-code.cachix.org-1:YeXf2aNu7UTX8Vwrze0za1WEDS+4DuI2kVeWEE4fsRk="
       "niri-epireyn.cachix.org-1:tlVyFN7CtsDT+ZcLPS+ekFWeT1X6X4OqvWqbBMyIzFA="
       "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
+      "pre-commit-hooks.cachix.org-1:Pkk3Panw5AW24TOv6kz3PvLhlH8puAsJTBbOPmBo7Rc="
+      "nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nqlt4="
     ];
     # Cache robustness settings
     narinfo-cache-positive-ttl = 3600; # 1 hour for R2 presigned URLs
@@ -238,6 +249,9 @@
       # The wizard's disko otherwise pins its own nixpkgs (a 2025-05 copy in
       # the lock); follow the root input.
       inputs.disko.inputs.nixpkgs.follows = "nixpkgs";
+      # Same for fenix: its own nixpkgs was frozen at 2025-07 in the lock and
+      # dragged a second, year-stale nixpkgs into every evaluation.
+      inputs.fenix.inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # === GUI-SPECIFIC INPUTS (Only used by GUI hosts) ===
@@ -362,6 +376,7 @@
           # Utility functions
           lib = rec {
             # Centralized defaults - single source of truth
+            caches = import ./lib/caches.nix;
             defaults = import ./lib/defaults.nix;
             fonts = import ./lib/fonts.nix;
             catppuccinColors = import ./modules/home/themes/catppuccin-colors.nix {
