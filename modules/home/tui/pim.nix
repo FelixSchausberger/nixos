@@ -11,7 +11,7 @@
   pkgs,
   ...
 }: let
-  ncDav = "https://m920q.tailf2f0ca.ts.net/nextcloud/remote.php/dav";
+  ncDav = "https://cloud.schausberger.dev/remote.php/dav";
   # The app password never enters the nix store: the generated vdirsyncer
   # config only carries the command that reads the decrypted secret at
   # runtime via cat.

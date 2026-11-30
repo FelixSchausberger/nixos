@@ -54,12 +54,10 @@ in {
 
     url = lib.mkOption {
       type = lib.types.str;
-      # The tailnet Caddy front door is the default everywhere (including
-      # the mount host itself): nextcloud's overwritewebroot bleeds the
-      # /nextcloud prefix into the WebDAV hrefs, so a bare-loopback URL to
-      # the nginx vhost lists an empty collection -- the shape behind
-      # vdirsyncer's ncDav is the one DAV href matching was built for.
-      default = "https://m920q.tailf2f0ca.ts.net/nextcloud/remote.php/dav/files/admin/Obsidian";
+      # The public Caddy front door is the default everywhere (including the
+      # mount host itself): Nextcloud serves from the root of its hostname, so
+      # the DAV tree starts at /remote.php/dav with no webroot prefix.
+      default = "https://cloud.schausberger.dev/remote.php/dav/files/admin/Obsidian";
       description = "WebDAV URL of the Obsidian external storage mount";
     };
 
