@@ -1,5 +1,5 @@
 # Shared PipeWire configuration for Wayland window managers
-# Provides low-latency audio configuration used by Hyprland and Niri
+# Provides low-latency audio configuration used by Niri
 _: {
   # Disable PulseAudio (using PipeWire instead)
   services.pulseaudio.enable = false;

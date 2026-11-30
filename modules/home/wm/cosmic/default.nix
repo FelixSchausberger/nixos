@@ -8,7 +8,8 @@
     ./cosmic-shortcuts.nix
     ./cosmic-term.nix
     ./cosmic-wallpapers.nix
-    # awww-coordinated imported by hyprland only to avoid duplicate systemd service definitions
+    # The awww wallpaper daemon is not imported here: cosmic-wallpapers owns
+    # the wallpaper and importing both would duplicate the layer surface.
     (import ../shared/wl-gammarelay.nix "cosmic-session.target") # Screen color temperature manager
     ../shared/satty.nix # Screenshot tool
     (import ../shared/stasis.nix "cosmic-session.target") # Wayland idle manager with media detection

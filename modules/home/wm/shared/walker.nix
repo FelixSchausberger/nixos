@@ -1,5 +1,4 @@
-# Walker application launcher - shared configuration for both Hyprland and Niri
-# Automatically detects enabled WMs and adds appropriate modules
+# Walker application launcher - shared configuration for the Niri session
 {
   config,
   lib,
@@ -7,13 +6,8 @@
   inputs,
   ...
 }: let
-  # Resolve terminal executable from the active WM profile.
-  terminalName =
-    if (config.wm.niri.enable or false)
-    then config.wm.niri.terminal
-    else if (config.wm.hyprland.enable or false)
-    then config.wm.hyprland.terminal
-    else "ghostty";
+  # Resolve terminal executable from the niri profile.
+  terminalName = config.wm.niri.terminal;
 
   # Known terminals resolve to their store path; anything else falls back
   # to ghostty.
@@ -25,15 +19,6 @@
 
   terminalBin = terminalBins.${terminalName} or terminalBins.ghostty;
 
-  # Detect which WM-specific modules should be enabled
-  wmModules = lib.optionals (config.wm.hyprland.enable or false) [
-    {
-      name = "hyprland";
-      prefix = "w";
-      weight = 2;
-    }
-  ];
-  # Note: Niri doesn't have a walker module yet, so no niri-specific modules
   # Walker serves the custom and wayle shells. Noctalia and dms ship
   # their own launchers, so walker stays disabled there to keep one
   # launcher owner.
@@ -44,7 +29,7 @@ in {
     inputs.walker.homeManagerModules.default
   ];
 
-  config = lib.mkIf ((config.wm.hyprland.enable or config.wm.niri.enable or false) && shellKeepsWalker) {
+  config = lib.mkIf ((config.wm.niri.enable or false) && shellKeepsWalker) {
     programs.walker = {
       enable = true;
       runAsService = false;
@@ -85,42 +70,40 @@ in {
           max_entries = 8;
         };
 
-        # Module configuration with WM-specific modules
-        modules =
-          [
-            {
-              name = "applications";
-              prefix = "";
-              weight = 3;
-            }
-            {
-              name = "runner";
-              prefix = ">";
-              weight = 2;
-            }
-            {
-              name = "websearch";
-              prefix = "?";
-              weight = 1;
-            }
-            {
-              name = "emoji";
-              prefix = ":";
-              weight = 1;
-            }
-            {
-              name = "calc";
-              prefix = "=";
-              weight = 1;
-            }
-            {
-              name = "clipboard";
-              prefix = "v";
-              weight = 1;
-              max_entries = 10;
-            }
-          ]
-          ++ wmModules;
+        # Module configuration
+        modules = [
+          {
+            name = "applications";
+            prefix = "";
+            weight = 3;
+          }
+          {
+            name = "runner";
+            prefix = ">";
+            weight = 2;
+          }
+          {
+            name = "websearch";
+            prefix = "?";
+            weight = 1;
+          }
+          {
+            name = "emoji";
+            prefix = ":";
+            weight = 1;
+          }
+          {
+            name = "calc";
+            prefix = "=";
+            weight = 1;
+          }
+          {
+            name = "clipboard";
+            prefix = "v";
+            weight = 1;
+            max_entries = 10;
+          }
+        ];
 
         # Websearch engines
         websearch = {

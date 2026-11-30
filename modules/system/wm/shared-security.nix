@@ -1,5 +1,5 @@
 # Shared security configuration for Wayland window managers
-# Common security settings used by Hyprland and Niri
+# Common security settings used by Niri
 _: {
   security = {
     # PAM configuration for authentication

@@ -82,13 +82,13 @@ in {
 
         # UI optimizations
         copy_command = {
-          command = "wl-copy"; # Wayland clipboard (consistent with your Hyprland setup)
+          command = "wl-copy"; # Wayland clipboard, matching the niri session
           args = [];
         };
       };
     };
 
-    # Enable media control daemon (consistent with your Hyprland setup)
+    # Enable media control daemon
     services.playerctld.enable = true;
 
     # Optional daemon service for background operation

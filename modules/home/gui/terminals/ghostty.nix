@@ -12,7 +12,7 @@
       # ];
 
       # Theme and colors — stylix provides theme = stylix via its HM integration
-      # Transparency lets the compositor (Niri/Hyprland) blur apply.
+      # Transparency lets the compositor (Niri) blur apply.
       # Ghostty's own background-blur is KDE/macOS-only, so it stays unset.
       background-opacity = 0.75;
 

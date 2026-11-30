@@ -44,7 +44,6 @@
   # Hardware/media keys. niri exposes no volume or brightness actions, so the
   # active shell handles them: noctalia/dms through their IPC, avizo for the
   # custom/wayle stack. Transport keys use playerctl under every shell.
-  # Mirrors modules/home/wm/hyprland/keybinds.nix so the two stay aligned.
   pick = noctalia: dms: custom:
     if shellIsNoctalia
     then noctalia

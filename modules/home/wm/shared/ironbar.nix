@@ -6,12 +6,11 @@
   ...
 }: let
   niri = config.wm.niri.enable or false;
-  hyprland = config.wm.hyprland.enable or false;
   # Ironbar is the bar of the hand-assembled "custom" shell. Wayle,
   # noctalia, and dms bring their own bars; keeping ironbar active
   # alongside them would duplicate layer-shell surfaces and tray ownership.
   customShell = (config.wm.shell or "custom") == "custom";
-  enabled = (niri || hyprland) && customShell;
+  enabled = niri && customShell;
   c = config.lib.stylix.colors;
   fontMono = inputs.self.lib.fonts.families.monospace.name;
   ironbarPkg = inputs.ironbar.packages.${pkgs.stdenv.hostPlatform.system}.default;
@@ -211,87 +210,7 @@
     ];
   };
 
-  hyprlandConfig = {
-    position = "top";
-    anchor_to_edges = false;
-    height = 28;
-    margin = {
-      top = 6;
-      bottom = 0;
-      left = 15;
-      right = 15;
-    };
-    layer = "top";
-    exclusive = false;
-
-    start = [
-      {
-        type = "workspaces";
-        hide_empty = true;
-        format = "○";
-        format_focused = "●";
-        all_monitors = false;
-        on_click_left = "hyprctl dispatch workspace {id}";
-        on_scroll_up = "hyprctl dispatch workspace -1";
-        on_scroll_down = "hyprctl dispatch workspace +1";
-        exclude = ["special:.*"];
-      }
-    ];
-
-    center = [
-      {
-        type = "focused";
-        show_icon = true;
-        show_title = true;
-        icon_size = 16;
-        truncate = {
-          length = 50;
-          mode = "middle";
-        };
-      }
-    ];
-
-    end = [
-      {
-        type = "script";
-        cmd = "bash ${../niri/sysinfo.sh}";
-        interval = 3000;
-        tooltip = "System Information";
-      }
-      {
-        type = "volume";
-        max_volume = 100;
-        # v0.19 profiles schema (see the niri config above).
-        icons = {
-          volume = "󰕾";
-          muted = "󰖁";
-        };
-        profiles = {
-          medium = {
-            when = 66.66;
-            icons.volume = "󰖀";
-          };
-          low = {
-            when = 33.33;
-            icons.volume = "󰕿";
-          };
-        };
-        on_click_left = "pactl set-sink-mute @DEFAULT_SINK@ toggle";
-        on_scroll_up = "pactl set-sink-volume @DEFAULT_SINK@ +5%";
-        on_scroll_down = "pactl set-sink-volume @DEFAULT_SINK@ -5%";
-      }
-      {
-        type = "clock";
-        format = "%a %b %d  %H:%M";
-        tooltip_format = "%A, %B %d, %Y\n%H:%M:%S";
-        # Interactive calendar (chroncal); chroncal comes from
-        # modules/home/tui/chroncal.nix. gnome-calendar is not installed.
-        on_click_left = "ghostty -e chroncal";
-      }
-    ];
-  };
-
-  # CSS serves both WMs — pill border-radius works for both vertical and horizontal bars
+  # CSS for the vertical pill bar.
   css = ''
     * {
       font-family: "${fontMono}";
@@ -435,18 +354,6 @@
       color: #${c.base0A};
     }
 
-    /* Focused window title (Hyprland) */
-    .focused {
-      color: #${c.base05};
-      padding: 4px 8px;
-    }
-
-    /* Script widget (Hyprland sysinfo inline) */
-    .script {
-      color: #${c.base05};
-      padding: 4px 8px;
-    }
-
     /* Tray — normalize icon sizes */
     .tray {
       padding: 4px 8px;
@@ -529,14 +436,11 @@ in {
       Hidden=true
     '';
 
-    xdg.configFile."ironbar/config.json".text =
-      if niri
-      then builtins.toJSON niriConfig
-      else builtins.toJSON hyprlandConfig;
+    xdg.configFile."ironbar/config.json".text = builtins.toJSON niriConfig;
 
     xdg.configFile."ironbar/style.css".text = css;
 
-    # Systemd service for niri — hyprland uses exec-once in its config
+    # Systemd service for niri
     systemd.user.services.ironbar = lib.mkIf niri {
       Unit = {
         Description = "Ironbar status bar";
