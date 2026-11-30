@@ -253,6 +253,7 @@
           treefmt
           yamlfmt # YAML formatting for the pre-commit hook
           inputs.namaka.packages.${pkgs.stdenv.hostPlatform.system}.default # Snapshot testing
+          ripgrep # forbid-corporate-strings.sh fails closed without it
         ]
         ++ [prekJj];
 
