@@ -21,7 +21,7 @@
   }";
 
   seededConfig = pkgs.writeText "cfait-config.toml" ''
-    url = "https://m920q.tailf2f0ca.ts.net/nextcloud/remote.php/dav"
+    url = "https://cloud.schausberger.dev/remote.php/dav"
     username = "admin"
     password_command = "${passwordCommand}"
     # Without this cfait stays in local-only mode and never contacts Nextcloud.

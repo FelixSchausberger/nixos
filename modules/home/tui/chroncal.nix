@@ -9,7 +9,7 @@
 # First run per host needs account discovery and an initial sync. This is a
 # one-time network operation and deliberately not part of activation:
 #   chroncal account add nextcloud \
-#     --server https://m920q.tailf2f0ca.ts.net/nextcloud/remote.php/dav \
+#     --server https://cloud.schausberger.dev/remote.php/dav \
 #     --username admin \
 #     --password-cmd '<coreutils>/bin/cat <decrypted-secret-path>'
 #   chroncal account calendars list nextcloud
