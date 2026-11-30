@@ -46,6 +46,7 @@ _: {
       "com.termux.widget"
       "at.bitfire.davdroid"
       "at.bitfire.icsdroid"
+      "net.thunderbird.android" # mailbox.org IMAP/SMTP; account added in-app
       "org.fossify.calendar"
       "org.tasks"
       "io.heckel.ntfy"
@@ -253,6 +254,7 @@ _: {
     # grants. `pixel-provision` prints this checklist at the end of `apply`.
     manual = [
       "Sideload Obtainium itself from github.com/ImranR98/Obtainium/releases once, then run `pixel-provision links` and import the bulk obtainium://apps/ link it prints."
+      "Thunderbird: the F-Droid lane installs the app, but the mailbox.org account is in-app setup because Android has no declarative account interface. Use felix@schausberger.dev, IMAP imap.mailbox.org:993 SSL/TLS, SMTP smtp.mailbox.org:465 SSL/TLS, and the phone's own mailbox.org app password (All settings > Security > Email app-passwords), never the main password."
       "Aurora Store first run: anonymous session, then install the lane list; updates happen on-device from then on. An install parked at \"Installing\" after a missed prompt never recovers on its own: `pixel-provision reset-aurora <profile>` clears that profile's Aurora data (and its anonymous session) so the next install prompts again."
       "Play-dependent banking, government and travel apps live in the private space, TF Bank included; the owner's Aurora lane keeps only the apps that stay in this profile."
       "Tailscale: sign in and enroll the 10a on the tailnet; with MagicDNS the fleet resolves pixel-10a like the old pixel-9a did. Keep Use Tailscale DNS settings on: without it the VPN carries no resolvers and MagicDNS names such as m920q.tailf2f0ca.ts.net stop resolving. The tailnet's sole global nameserver is AdGuard Home at 100.105.37.12 with Override local DNS on, so roaming queries use AdGuard; AdGuard falls back to plain resolvers when its DoH upstreams fail. Each Android user is its own node (owner pixel-10a, private space pixel-10a-private) because Android VPNs are per-user."

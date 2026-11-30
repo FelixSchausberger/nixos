@@ -195,9 +195,6 @@
           lib.optionals (lib.elem "matrix" config.features.communication.protocols) [
             fractal # Matrix group messaging app
           ]
-          ++ lib.optionals (lib.elem "email" config.features.communication.protocols) [
-            thunderbird # Mail + CalDAV/CardDAV client (Nextcloud account added manually)
-          ]
       ))
     ];
 

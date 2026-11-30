@@ -57,9 +57,9 @@ in {
           position = 103;
           isEssential = true;
         };
-        "Gmail" = {
+        "Mailbox" = {
           id = "dcb369c7-7d73-4dd0-ba45-650e028feb9a";
-          url = "https://mail.google.com";
+          url = "https://login.mailbox.org/";
           position = 104;
           isEssential = true;
         };
@@ -171,7 +171,6 @@ in {
         "text/plain"
         "x-scheme-handler/about"
         "x-scheme-handler/unknown"
-        "x-scheme-handler/mailto"
       ];
       associations = builtins.listToAttrs (map (name: {
           inherit name;

@@ -49,6 +49,11 @@
     zoxide.enable = true;
     git.enable = true;
 
+    # Headless mail reader for the homelab: IMAP/SMTP straight to mailbox.org,
+    # no local store. The account and its sender aliases live in
+    # modules/home/mail.nix; the app password comes from sops at runtime.
+    himalaya.enable = true;
+
     direnv = {
       enable = true;
       nix-direnv.enable = true;
