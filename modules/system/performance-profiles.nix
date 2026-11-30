@@ -79,36 +79,10 @@ in {
         # Value 2 is a gentle setting — not as aggressive as 5 (battery laptops)
         # but still reduces unnecessary disk wakeups on always-on server.
         "vm.laptop_mode" = 2;
-        # Keep scheduler autogroup for mixed service responsiveness
-        "kernel.sched_autogroup_enabled" = 1;
+        # Keep scheduler autogroup for mixed service responsiveness.
+        # mkForce: system/core sets 0 for build workloads.
+        "kernel.sched_autogroup_enabled" = lib.mkForce 1;
       };
-    })
-
-    # Build profile - optimized for compilation and development
-    (lib.mkIf (cfg.performanceProfile == "build") {
-      boot.kernelParams = [
-        "mitigations=off" # Disable CPU mitigations for max performance
-        "nohz_full=1-11" # Reduce timer interrupts (Ryzen 5600 has 6C/12T)
-        "nowatchdog" # Disable watchdog for slight performance gain
-      ];
-
-      boot.kernel.sysctl = {
-        # Memory tuning for large builds
-        "vm.swappiness" = lib.mkForce 1; # Avoid swap during builds
-        "vm.dirty_ratio" = lib.mkForce 40; # Allow more dirty pages before sync
-        "vm.dirty_background_ratio" = lib.mkForce 10; # Start writeback later
-
-        # Scheduler optimizations for parallel builds
-        "kernel.sched_autogroup_enabled" = lib.mkForce 0; # Better for make -j
-        "kernel.sched_min_granularity_ns" = lib.mkForce 1000000; # Lower context switch overhead
-
-        # File system performance
-        "vm.vfs_cache_pressure" = lib.mkForce 50; # Keep inode/dentry cache
-        "fs.inotify.max_user_watches" = lib.mkForce 524288; # For file watching (IDEs, build tools)
-      };
-
-      # Maximum CPU performance
-      powerManagement.cpuFreqGovernor = lib.mkForce "performance";
     })
   ];
 }

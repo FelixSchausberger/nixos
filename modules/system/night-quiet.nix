@@ -59,10 +59,17 @@
     ${lib.optionalString config.services.auto-cpufreq.enable ''
       # auto-cpufreq re-applies EPP and re-enables turbo above 20% CPU load
       # within seconds, undoing the writes below; suspend it while the window
-      # is active and resume it at the day boundary.
+      # is active and resume it at the day boundary. Stopping is not enough:
+      # switch-to-configuration starts wanted-but-inactive units on every
+      # activation, so a deploy inside the window restarted the tuner minutes
+      # later (observed 2026-11-24 00:37 and 2026-11-26 06:51). A runtime mask
+      # is authoritative for every starter and clears on reboot, so the day
+      # unit owns the unmask.
       if [ "$state" = night ]; then
+        ${pkgs.systemd}/bin/systemctl mask --runtime auto-cpufreq.service
         ${pkgs.systemd}/bin/systemctl stop auto-cpufreq.service
       else
+        ${pkgs.systemd}/bin/systemctl unmask --runtime auto-cpufreq.service
         ${pkgs.systemd}/bin/systemctl start auto-cpufreq.service
       fi
     ''}

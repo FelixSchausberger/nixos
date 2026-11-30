@@ -16,6 +16,7 @@ let
   server = [
     ./core
     ./hardware/server.nix
+    ../modules/system/performance-profiles.nix
     ./network.nix
   ];
 in {
