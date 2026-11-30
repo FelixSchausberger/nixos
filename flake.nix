@@ -289,6 +289,15 @@
       # rookery's treefmt-nix pins its own nixpkgs; follow the root input.
       inputs.treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Rex terminal multiplexer (prebuilt, proprietary). The pinned preview is
+    # the server build embedded in Rex for Windows preview.44, so the m920q
+    # server and the alpha client share one API revision. The immutable release
+    # URL keeps the daily lock refresh from moving the pair apart; bump it
+    # together with the Windows client.
+    rex = {
+      url = "https://pkgs.superlogical.com/rex/nix/preview/0.1.0-preview.25.tar.gz";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     ala-lape = {
       url = "git+https://git.madhouse-project.org/algernon/ala-lape.git";
       inputs.nixpkgs.follows = "nixpkgs";

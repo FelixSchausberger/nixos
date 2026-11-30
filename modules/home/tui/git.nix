@@ -49,6 +49,11 @@ in {
   home = {
     # Base SSH config managed by Home Manager (declarative)
     file.".ssh/config.d/base.conf".text = ''
+      ${lib.optionalString (config.tui.rex.enable || config.tui.rex.server.enable) ''
+        # Rex's terminal type guard must precede the Host defaults so its
+        # Match block wins when ssh runs inside a Rex terminal.
+        Include ~/.ssh/config.d/rex.conf
+      ''}
       # =============================================
       # Global Defaults
       # =============================================
@@ -87,6 +92,17 @@ in {
           IdentityFile ~/.ssh/id_ed25519
 
     '';
+
+    # The account guard comes first, then the package guard. Rex's account
+    # guard records hosts that know xterm-rex; the package guard downgrades it
+    # to xterm-256color everywhere else and defers once the account guard
+    # exists.
+    file.".ssh/config.d/rex.conf" = lib.mkIf (config.tui.rex.enable || config.tui.rex.server.enable) {
+      text = ''
+        Include ~/.config/rex/ssh_config
+        Include ${config.programs.rex.package}/share/rex/ssh_config.d/50-rex.conf
+      '';
+    };
 
     packages = with pkgs; [
       inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.lumen # Instant AI Git Commit message, Git changes summary from the CLI

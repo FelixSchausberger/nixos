@@ -20,6 +20,12 @@
   tui.herdr.server.enable = true;
   tui.herdr.opencodeIntegration.enable = true;
 
+  # Rex personal server for the Windows alpha client. It runs as this account,
+  # so its terminals keep the user's files and jj workspaces; the NixOS shared
+  # server would run every program as the rex account. herdr remains the agent
+  # control plane until rookery grows a Rex backend.
+  tui.rex.server.enable = true;
+
   # The phone subscribes to the homelab-alerts topic; the daily board digest
   # rides that broker so waiting/in-review/unclean workspaces reach the phone
   # even after a week away. m920q is the only host whose loopback ntfy is the
