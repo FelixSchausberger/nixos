@@ -966,25 +966,6 @@
         description = "Tailnet admin console";
       };
     }
-    {
-      # NextDNS is the fallback behind AdGuard Home, not a second tailnet
-      # nameserver and not the phone's private DNS: the phone keeps Tailscale
-      # DNS on, so AdGuard answers from the tailnet and forwards to NextDNS
-      # when its DoH upstreams fail. Its rewrite mapping
-      # m920q.tailf2f0ca.ts.net to the registry tailnetIp (lib/hosts.nix) keeps
-      # Tailscale Serve URLs resolvable when a query lands on NextDNS; a stale
-      # rewrite silently breaks mobile access to all served UIs.
-      "NextDNS" = {
-        icon = "nextdns.png";
-        href = "https://my.nextdns.io/b99bc7";
-        description = "Fallback DNS resolver (tailnet-name rewrites)";
-        widget = {
-          type = "nextdns";
-          profile = "b99bc7";
-          key = "{{HOMEPAGE_VAR_NEXTDNS_API_KEY}}";
-        };
-      };
-    }
   ];
 
   # Personal health data, not infrastructure: the Garmin pipeline feeds sleep,
@@ -1302,7 +1283,6 @@
     ++ lib.optional hl.jellyfin.enable "HOMEPAGE_VAR_JELLYFIN_API_KEY=${config.sops.placeholder."jellyfin/api-key"}"
     ++ lib.optional hl.navidrome.enable "HOMEPAGE_VAR_NAVIDROME_TOKEN=${config.sops.placeholder."navidrome/token"}"
     ++ lib.optional (cfg.enable && githubAvailable) "HOMEPAGE_VAR_GITHUB_TOKEN=${config.sops.placeholder."github/token"}"
-    ++ lib.optional cfg.enable "HOMEPAGE_VAR_NEXTDNS_API_KEY=${config.sops.placeholder."nextdns/api-key"}"
     ++ lib.optional hl.octoprint.enable "HOMEPAGE_VAR_OCTOPRINT_API_KEY=${config.sops.placeholder."octoprint/api-key"}"
     ++ lib.optional haValuesAvailable "HOMEPAGE_VAR_HOMEASSISTANT_TOKEN=${config.sops.placeholder."homeassistant/token"}"
   );
@@ -1401,13 +1381,6 @@ in {
       after = ["homepage-dashboard.service"];
       wants = ["homepage-dashboard.service"];
     });
-
-    # The NextDNS account API key backs the dashboard's NextDNS widget, which
-    # reads analytics only. The key itself grants account-level API access
-    # (profiles are mutable through the API), so it lives in sops and is
-    # exposed to Homepage solely as a rendered environment variable; the
-    # dashboard is its only consumer, hence the declaration here.
-    sops.secrets."nextdns/api-key" = {};
 
     sops.templates."homepage/env" = {
       content = widgetEnv;

@@ -18,7 +18,6 @@
     "Access/AMT/IPv4 (WAN) icon=mdi-chip href=https://116.204.198.109:16993"
     "Access/AMT/LAN icon=mdi-chip href=https://192.168.178.10:16993"
     "Access/Tailscale icon=tailscale.png href=https://login.tailscale.com/login?next_url=%2Fadmin%2Fmachines%3Frefreshed%3Dtrue"
-    "Access/NextDNS icon=nextdns.png href=https://my.nextdns.io/b99bc7 widget=nextdns"
     "Infrastructure/M920q icon=mdi-server href=https://grafana.schausberger.dev/d/config-health monitor widget=prometheusmetric"
     "Infrastructure/Desktop icon=mdi-desktop-tower href=https://grafana.schausberger.dev/d/config-health widget=prometheusmetric"
     "Backups/ZFS backups icon=mdi-database-sync widget=prometheusmetric"
