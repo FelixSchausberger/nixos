@@ -30,4 +30,11 @@
     tailscale_open_firewall = true;
     tailscale_service_enabled = true;
   };
+  surface = {
+    has_tailscale_trusted_interface = true;
+    hostName = "surface";
+    tailscale_enabled = true;
+    tailscale_open_firewall = true;
+    tailscale_service_enabled = true;
+  };
 }

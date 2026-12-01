@@ -39,4 +39,14 @@
     origin_main_operation = "switch";
     origin_testing_disabled = "";
   };
+  surface = {
+    comin_enabled = true;
+    comin_service_enabled = true;
+    hostName = "surface";
+    persist_switch = false;
+    poll_period = 60;
+    post_deploy_set = true;
+    remote_url = "https://github.com/FelixSchausberger/nixos.git";
+    state_persisted = true;
+  };
 }

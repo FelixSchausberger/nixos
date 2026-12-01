@@ -24,4 +24,5 @@ in {
   desktop = testSsl "desktop" configs.desktop.config;
   hp-probook-wsl = testSsl "hp-probook-wsl" configs.hp-probook-wsl.config;
   m920q = testSsl "m920q" configs.m920q.config;
+  surface = testSsl "surface" configs.surface.config;
 }

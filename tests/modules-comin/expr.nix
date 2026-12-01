@@ -33,6 +33,7 @@ in {
   desktop = testComin "desktop" configs.desktop.config;
   hp-probook-wsl = testComin "hp-probook-wsl" configs.hp-probook-wsl.config;
   m920q = testComin "m920q" configs.m920q.config;
+  surface = testComin "surface" configs.surface.config;
 
   # m920q runs the local testing remote instead of the removed auto-push timer.
   m920q_local_remote = let

@@ -63,4 +63,5 @@ in {
   desktop = getCriticalPaths "desktop" configs.desktop.config;
   hp-probook-wsl = getCriticalPaths "hp-probook-wsl" configs.hp-probook-wsl.config;
   m920q = getCriticalPaths "m920q" configs.m920q.config;
+  surface = getCriticalPaths "surface" configs.surface.config;
 }
