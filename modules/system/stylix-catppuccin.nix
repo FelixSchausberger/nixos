@@ -105,19 +105,6 @@ in {
             # opacity instead of leaving it on its upstream default.
             dank-material-shell.enable = (config.wm.shell or "custom") == "dms";
           };
-
-          # GUI environment variables used by the custom stack. Keep them on
-          # the same scheme as Stylix so a preset switch does not leave the
-          # terminal/desktop split between two palettes.
-          theme.gui.colors = {
-            background = lib.mkDefault schemeColors.base00;
-            foreground = lib.mkDefault schemeColors.base05;
-            primary = lib.mkDefault schemeColors.base0D;
-            secondary = lib.mkDefault schemeColors.base0E;
-            success = lib.mkDefault schemeColors.base0B;
-            warning = lib.mkDefault schemeColors.base0A;
-            error = lib.mkDefault schemeColors.base08;
-          };
         }
       )
     ];
