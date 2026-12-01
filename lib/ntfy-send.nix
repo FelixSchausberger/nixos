@@ -55,8 +55,10 @@
   # >= 400: a broken ntfy still answering 5xx is a failed publish, not a
   # success (observed 2026-09-15 on m920q when its own sqlite died under a
   # full pool).
+  # Bounded so a receiver that accepts the connection but never answers
+  # cannot hold the calling unit open for the whole alert path.
   ntfy_publish() {
-    ${pkgs.curl}/bin/curl -sf -o /dev/null \
+    ${pkgs.curl}/bin/curl -sf --max-time 10 -o /dev/null \
       -H "Title: $2" -H "Priority: $3" -H "Tags: $4" \
       -d "$5" "$1"
   }
