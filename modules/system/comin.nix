@@ -83,11 +83,13 @@
       repo="$state_dir/repository"
       health_dir="$state_dir/health"
       metrics_dir=/var/lib/node-exporter/textfile
-      notify_url=${lib.escapeShellArg (
-        if cfg.alertNtfyUrl == null
-        then ""
-        else cfg.alertNtfyUrl
-      )}
+      ${(import ../../lib/ntfy-send.nix {inherit pkgs lib;}) {
+        primary =
+          if cfg.alertNtfyUrl == null
+          then ""
+          else cfg.alertNtfyUrl;
+        secondaryFile = config.modules.system.maintenance.monitoring.secondaryNtfyUrlFile;
+      }}
       now=$(date +%s)
       restarts=$(cat "$health_dir/restarts" 2>/dev/null || echo 0)
       alerted_at=$(cat "$health_dir/alerted-at" 2>/dev/null || echo 0)
@@ -186,13 +188,7 @@
           message="$message A restart was already attempted within 30 minutes."
         fi
         printf '%s\n' "$message" >&2
-        if [ -n "$notify_url" ]; then
-          curl -fsS --max-time 5 -o /dev/null \
-            -H "Title: comin stuck on $host" \
-            -H "Priority: high" \
-            -H "Tags: rotating_light" \
-            --data "$message" "$notify_url" || printf 'comin-health: ntfy notification failed\n' >&2
-        fi
+        ntfy_send "comin stuck on $host" "high" "rotating_light" "$message"
         printf '%s' "$now" > "$health_dir/alerted-at"
         if [ $((now - restarted_at)) -ge 1800 ]; then
           systemctl restart comin || printf 'comin-health: restart failed\n' >&2

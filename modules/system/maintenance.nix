@@ -579,9 +579,13 @@ in {
           script = let
             restartServices = config.modules.system.maintenance.deferredRestarts.services;
             sanity = config.modules.system.maintenance.deferredRestarts.networkSanity;
-            ntfyUrl = config.modules.system.maintenance.monitoring.ntfyUrl;
+            alertChannel = (import ../../lib/ntfy-send.nix {inherit pkgs lib;}) {
+              primary = config.modules.system.maintenance.monitoring.ntfyUrl;
+              secondaryFile = config.modules.system.maintenance.monitoring.secondaryNtfyUrlFile;
+            };
           in ''
             set -euo pipefail
+            ${alertChannel}
             echo "=== maintenance window started at $(date) ==="
 
             rollback_network_config() {
@@ -589,10 +593,8 @@ in {
               mkdir -p /etc/systemd/network
               cp -a /run/booted-system/etc/systemd/network/. /etc/systemd/network/
               ${pkgs.systemd}/bin/systemctl restart systemd-networkd || true
-              ${pkgs.curl}/bin/curl -s -o /dev/null \
-                -H "Title: network-maintenance rollback" -H "Priority: urgent" -H "Tags: warning,cd" \
-                -d "network config rolled back to booted generation after failed networkd restart" \
-                "${ntfyUrl}" || true
+              ntfy_send "network-maintenance rollback" "urgent" "warning,cd" \
+                "network config rolled back to booted generation after failed networkd restart"
             }
 
             list=(${lib.concatStringsSep " " restartServices})
@@ -605,10 +607,8 @@ in {
                 || ! grep -qs "Address=${sanity.address}" "$cfg" \
                 || ! grep -qs "Gateway=${sanity.gateway}" "$cfg"; then
                 echo "ERROR: $cfg no longer sets ${sanity.address} via ${sanity.gateway}; skipping networkd restart" >&2
-                ${pkgs.curl}/bin/curl -s -o /dev/null \
-                  -H "Title: network-maintenance blocked" -H "Priority: urgent" -H "Tags: warning,cd" \
-                  -d "networkd restart aborted: $cfg missing static IP/gateway" \
-                  "${ntfyUrl}" || true
+                ntfy_send "network-maintenance blocked" "urgent" "warning,cd" \
+                  "networkd restart aborted: $cfg missing static IP/gateway"
                 networkd_ok=0
               elif ${pkgs.systemd}/bin/systemctl restart systemd-networkd; then
                 ok=0
@@ -694,9 +694,13 @@ in {
           wants = ["network-online.target"];
           script = let
             cfgWatch = config.modules.system.maintenance.lockRefreshWatch;
-            ntfyUrl = config.modules.system.maintenance.monitoring.ntfyUrl;
+            alertChannel = (import ../../lib/ntfy-send.nix {inherit pkgs lib;}) {
+              primary = config.modules.system.maintenance.monitoring.ntfyUrl;
+              secondaryFile = config.modules.system.maintenance.monitoring.secondaryNtfyUrlFile;
+            };
           in ''
             set -euo pipefail
+            ${alertChannel}
 
             # GitHub JSON calls: name the failing input and quote its head
             # instead of letting jq die with a bare parse error.
@@ -847,11 +851,8 @@ in {
               # published channel past the threshold.
               if [[ -n "$channel_rev" && -n "$lock_age_hours" && "$channel_rev" != "$locked_rev" && "$lock_age_hours" -ge ${toString cfgWatch.maxStalenessHours} ]]; then
                 echo "ERROR: lock pinned to $locked_rev for $lock_age_hours h while channel is at $channel_rev" >&2
-                ${pkgs.curl}/bin/curl -s -o /dev/null \
-                  -H "Title: Lock refresh stale on ${cfgWatch.repository}" \
-                  -H "Priority: high" -H "Tags: warning,cd" \
-                  -d "Channel moved to $channel_rev but flake.lock sits at $locked_rev ($lock_age_hours h old); cache coverage likely unmet" \
-                  "${ntfyUrl}" || true
+                ntfy_send "Lock refresh stale on ${cfgWatch.repository}" "high" "warning,cd" \
+                  "Channel moved to $channel_rev but flake.lock sits at $locked_rev ($lock_age_hours h old); cache coverage likely unmet"
               else
                 echo "Lock refresh healthy: run $run_id succeeded; $sit_rep"
               fi
@@ -867,11 +868,7 @@ in {
               if [[ -n "$verdict_ctx" ]]; then
                 body+=" | $verdict_ctx"
               fi
-              ${pkgs.curl}/bin/curl -s -o /dev/null \
-                -H "Title: $alert_title" \
-                -H "Priority: high" -H "Tags: warning,cd" \
-                -d "$body" \
-                "${ntfyUrl}" || true
+              ntfy_send "$alert_title" "high" "warning,cd" "$body"
             fi
           '';
           serviceConfig = {

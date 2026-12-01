@@ -25,7 +25,11 @@ in {
     enable = lib.mkEnableOption "bless-driven cleanup of proven-unbootable generations";
     ntfyUrl = lib.mkOption {
       type = lib.types.str;
-      default = "http://127.0.0.1:2586/homelab-alerts";
+      # The maintenance channel is the host's alert endpoint; defaulting here
+      # instead of to a literal localhost URL kept desktop, which runs no ntfy,
+      # publishing every boot-fallback alert into a closed port.
+      default = config.modules.system.maintenance.monitoring.ntfyUrl;
+      defaultText = lib.literalExpression "config.modules.system.maintenance.monitoring.ntfyUrl";
       description = "ntfy URL receiving boot-fallback alerts (best-effort; cleanup never depends on it).";
     };
     minGoodGenerations = lib.mkOption {
@@ -73,24 +77,20 @@ in {
       script = ''
         set -uo pipefail
         PROFILE=/nix/var/nix/profiles/system
-        NTFY_URL=${lib.escapeShellArg cfg.ntfyUrl}
         MIN_GOOD=${toString cfg.minGoodGenerations}
         TRIES=${toString config.boot.loader.systemd-boot.bootCounting.tries}
         # config.nix.package, not pkgs.nix: nix.conf is Determinate Nix's file
         # and nixpkgs' nix warns about its settings on every startup.
         NIX_ENV=${config.nix.package}/bin/nix-env
-        CURL=${pkgs.curl}/bin/curl
         TAG=boot-fallback-cleanup
         # Suffix of an entry that used up its boot tries; the builder writes
         # +0-<tries> by default.
         exhausted_suffix=+0-''${TRIES}
 
-        notify() { # notify <title> <priority> <message>
-          $CURL -fsS --max-time 10 \
-            -H "Title: $1" -H "Priority: $2" -H "Tags: warning,cd" \
-            -d "$3" "$NTFY_URL" >/dev/null 2>&1 \
-            || echo "$TAG: ntfy unavailable, alert logged locally only" >&2
-        }
+        ${(import ../../lib/ntfy-send.nix {inherit pkgs lib;}) {
+          primary = cfg.ntfyUrl;
+          secondaryFile = config.modules.system.maintenance.monitoring.secondaryNtfyUrlFile;
+        }}
 
         shopt -s nullglob
         current_toplevel=$(readlink -f /run/current-system)
@@ -164,7 +164,7 @@ in {
           # Still remove the exhausted files: unselectable now, and they would
           # otherwise be attempted again before the next install.
           for entry in /boot/loader/entries/nixos-*"$exhausted_suffix".conf; do rm -f "$entry"; done
-          notify "Boot fallback cleanup deferred" "high" "$msg"
+          ntfy_send "Boot fallback cleanup deferred" "high" "warning,cd" "$msg"
           exit 0
         fi
 
@@ -181,11 +181,11 @@ in {
         if [ -n "''${failed// }" ]; then
           msg="nix-env --delete-generations failed for:$failed; entry files removed, delete manually"
           echo "$TAG: $msg" >&2
-          notify "Boot fallback cleanup needs attention" "high" "$msg"
+          ntfy_send "Boot fallback cleanup needs attention" "high" "warning,cd" "$msg"
         else
           msg="Deleted proven-unbootable generation(s):$ok_gens ($good_count good remain)"
           echo "$TAG: $msg"
-          notify "Boot fallback cleanup" "default" "$msg"
+          ntfy_send "Boot fallback cleanup" "default" "warning,cd" "$msg"
         fi
         exit 0
       '';
