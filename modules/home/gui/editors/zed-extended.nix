@@ -4,22 +4,13 @@
   pkgs,
   ...
 }: {
-  config = lib.mkIf (config.features.development.enable or config.hostConfig.guiApps) {
+  config = lib.mkIf config.features.development.enable {
     programs.zed-editor = {
-      # Additional packages available to Zed's environment
+      # nixd, marksman, clang-tools and the formatters come from the profile
+      # PATH (modules/system/development.nix and languages.nix), so only
+      # Zed-specific additions belong here.
       extraPackages = with pkgs; [
-        # LSP servers
-        nixd
         pyright
-        clang-tools
-        marksman
-
-        # Formatters
-        alejandra
-        black
-        prettier
-
-        # Additional tools
         claude-code
       ];
 
