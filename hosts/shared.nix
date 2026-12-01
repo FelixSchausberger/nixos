@@ -173,7 +173,10 @@ in {
   config = let
     cfg = config.hostConfig;
   in {
-    # Pass hostConfig to all modules
+    # The single source for the module argument. hosts/default.nix no longer
+    # passes a second copy through specialArgs, so option-resolved values and
+    # specialisation overrides reach system modules, and ISO builds see the
+    # same option they do.
     _module.args = {inherit (config) hostConfig;};
 
     # Set networking hostname
