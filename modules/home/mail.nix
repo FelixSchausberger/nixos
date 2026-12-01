@@ -68,10 +68,14 @@ in {
       himalaya.enable = true;
 
       # The himalaya module maps servers and folders but not the From header;
-      # set it on the account so `message send` has an identity.
+      # set it on the account so `message send` has an identity. Sent copies
+      # are explicit because mailbox.org's SMTP submission does not file them,
+      # and 50 envelopes is a more useful default than 25 on a terminal.
       himalaya.settings = {
         email = address;
         display-name = realName;
+        envelope.list."page-size" = 50;
+        message.send."save-copy" = "sent";
       };
     };
 
