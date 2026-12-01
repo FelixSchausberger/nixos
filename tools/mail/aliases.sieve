@@ -59,6 +59,11 @@ if envelope :is "to" "socials@schausberger.dev" {
     stop;
 }
 
+if envelope :is "to" "gaming@schausberger.dev" {
+    fileinto :create "Gaming";
+    stop;
+}
+
 if envelope :is "to" "dev@schausberger.dev" {
     fileinto :create "Dev";
     stop;
