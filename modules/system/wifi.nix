@@ -5,12 +5,13 @@
 }: let
   wifiSSID = "PrettyFlyForAWiFi";
   hasWifiEnvTemplate = lib.hasAttrByPath ["sops" "templates" "wifi/env" "path"] config;
+  missingWifiEnv = "wifi.nix requires sops.templates.\"wifi/env\" (provided by modules/system/sops-common.nix)";
 in {
   config = lib.mkIf config.networking.networkmanager.enable {
     assertions = [
       {
         assertion = hasWifiEnvTemplate;
-        message = "wifi.nix requires sops.templates.\"wifi/env\" (provided by modules/system/sops-common.nix)";
+        message = missingWifiEnv;
       }
     ];
 
@@ -19,7 +20,7 @@ in {
         (
           if hasWifiEnvTemplate
           then config.sops.templates."wifi/env".path
-          else "/run/secrets/wifi/env"
+          else throw missingWifiEnv
         )
       ];
       profiles.${wifiSSID} = {
