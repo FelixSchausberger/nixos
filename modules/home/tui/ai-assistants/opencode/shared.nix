@@ -54,6 +54,16 @@
   # the same model without a variant because the V2 catalog default cannot
   # retain one; the primary agents below select theirs explicitly. Hidden
   # maintenance agents and subagents inherit the session model.
+  #
+  # The Go entitlement arrives through the Console account connection, not an
+  # API key: each machine runs `/connect`, picks OpenCode and signs in once,
+  # and the OAuth credential lives in the shared server's store
+  # (~/.local/share/opencode/opencode.db), which survives reboots. Adding an
+  # `opencode-go` API-key integration on top shadows that connection, and once
+  # the key expires the model fails as "not available in this session's
+  # location" even though the workspace still has it enabled. API keys are for
+  # non-OpenCode clients; the V1 auth.json and account.json stores are deleted
+  # and must not be recreated.
   model = "opencode-go/deepseek-v4.1-flash";
   agents = {
     build.model = "${model}#max";
