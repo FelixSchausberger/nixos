@@ -61,7 +61,15 @@ in
   assert lib.hasInfix "host = \"m920q\"" m920q.config.environment.etc."alloy/config.alloy".text;
   # The error view filters on level, so app formats must lift their severity.
   assert lib.hasInfix "app_level>ERR" m920q.config.environment.etc."alloy/config.alloy".text;
-  assert lib.hasInfix "app_level>ERROR|WARNING|CRITICAL" m920q.config.environment.etc."alloy/config.alloy".text; {
+  assert lib.hasInfix "app_level>ERROR|WARNING|CRITICAL" m920q.config.environment.etc."alloy/config.alloy".text;
+  # nginx reports a failed upstream as `[crit]` on stderr, which journald
+  # stores at PRIORITY=6; without this pattern the line stays level="info" and
+  # an outage never reaches the error view.
+  assert lib.hasInfix "app_level>emerg|alert|crit" m920q.config.environment.etc."alloy/config.alloy".text;
+  # The aggregator ships to itself, so Loki's own journal must be dropped
+  # before the pipeline instead of stored and filtered by the dashboard.
+  assert lib.hasInfix "loki\\\\.service" m920q.config.environment.etc."alloy/config.alloy".text;
+  assert !(lib.hasInfix "loki\\\\.service" desktop.config.environment.etc."alloy/config.alloy".text); {
     loki_enabled = m920q.config.services.loki.enable;
     loki_port = ml.lokiPort;
     loki_log_level = m920q.config.services.loki.configuration.server.log_level;
