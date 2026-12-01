@@ -241,6 +241,7 @@
           inotify-tools # File system watching for niri-watch
           jq # JSON processing for profiling and build scripts
           just # Task runner for development workflows
+          kdlfmt # Validates zellij layouts in the prek hook
           markdownlint-cli # Markdown linter used by the treefmt markdownlint formatter
           nix-update # Bump versions/hashes of pinned packages in pkgs/
           prettier
