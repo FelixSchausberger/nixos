@@ -100,10 +100,34 @@
 
       install -d -m 0750 "$health_dir"
 
-      status_ok=1
-      status="$(comin status 2>&1)" || status_ok=0
+      # switch-to-configuration stops comin while it swaps the system, so the
+      # RPC socket is absent by design for the length of a deploy. A status
+      # failure at that moment says nothing about a wedge, and restarting the
+      # unit under the switch aborts the deployment that stopped it. Only a
+      # status failure on a running unit means the socket died under comin.
+      active=1
+      systemctl is-active --quiet comin || active=0
 
-      if [ "$status_ok" = 0 ]; then
+      status_ok=1
+      if [ "$active" = 1 ]; then
+        status="$(comin status 2>&1)" || status_ok=0
+        rm -f "$health_dir/inactive-since"
+      fi
+
+      if [ "$active" = 0 ]; then
+        # A stop lasting a switch is expected; one that outlives the switch is
+        # a failed deploy or a crash loop, so the same grace that keeps the
+        # check quiet also gives the safety net a deadline.
+        [ -f "$health_dir/inactive-since" ] || printf '%s' "$now" > "$health_dir/inactive-since"
+        inactive_since=$(cat "$health_dir/inactive-since" 2>/dev/null || echo "$now")
+        reason="service-inactive"
+        if [ $((now - inactive_since)) -gt 900 ]; then
+          stuck=1
+          detail="comin.service has been down for more than 15 minutes, so no deploy can converge"
+        else
+          detail="comin.service is not running (a deploy stops it while it swaps the system)"
+        fi
+      elif [ "$status_ok" = 0 ]; then
         stuck=1
         reason="status-unavailable"
         detail="comin status failed: ''${status//$'\n'/ }"
@@ -123,10 +147,29 @@
         deployer_commit="$(printf '%s\n' "$deployer" | sed -n 's/^    Commit ID //p' | head -n1 | awk '{print $1}')"
         deployer_op="$(printf '%s\n' "$deployer" | sed -n 's/^    Operation //p' | head -n1)"
 
+        canceled=""
         if printf '%s\n' "$builder" | grep -qE 'Evaluation canceled|Build canceled'; then
-          stuck=1
-          reason="build-canceled"
-          detail="generation $builder_uuid for $builder_commit was canceled without a replacement"
+          canceled=1
+        else
+          rm -f "$health_dir/canceled-uuid" "$health_dir/canceled-since"
+        fi
+
+        if [ -n "$canceled" ]; then
+          # A newer commit cancels the running evaluation and starts its own,
+          # so the builder shows only the canceled generation for a moment.
+          # Wait out that handover before calling it a wedge; the upstream
+          # wedge is the cancellation that is still the last word much later.
+          if [ "$(cat "$health_dir/canceled-uuid" 2>/dev/null || true)" != "$builder_uuid" ]; then
+            printf '%s' "$builder_uuid" > "$health_dir/canceled-uuid"
+            printf '%s' "$now" > "$health_dir/canceled-since"
+          else
+            canceled_since=$(cat "$health_dir/canceled-since" 2>/dev/null || echo "$now")
+            if [ $((now - canceled_since)) -gt 600 ]; then
+              stuck=1
+              reason="build-canceled"
+              detail="generation $builder_uuid for $builder_commit was canceled without a replacement"
+            fi
+          fi
         elif printf '%s\n' "$builder" | grep -qE 'Evaluation failed|Build failed'; then
           stuck=1
           reason="build-failed"
