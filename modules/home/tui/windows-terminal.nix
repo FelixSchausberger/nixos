@@ -48,11 +48,13 @@
     + "exit $LASTEXITCODE\"";
 
   # Native Windows OpenSSH rather than the WSL/mosh path: the remote command
-  # runs bash directly, so fish's zellij auto-attach never fires and the
-  # session stays a plain SSH shell. The Windows `m920q` SSH alias supplies
-  # the host, key and LAN/tailnet routing; no extra .ssh/config entry is
-  # required.
-  m920qPlainCommandline = "ssh.exe -t m920q \"exec /run/current-system/sw/bin/bash --noprofile --norc -i\"";
+  # starts IRIS, which launches the bash it drives itself (the bashrc only
+  # hands its readline hooks to a shell whose parent is IRIS). IRIS_ACTIVE_SHELL
+  # pins the shell choice instead of relying on process detection, and also
+  # makes IRIS fall back to a plain shell rather than a dead window when its
+  # config cannot load. The Windows `m920q` SSH alias supplies the host, key
+  # and LAN/tailnet routing; no extra .ssh/config entry is required.
+  m920qPlainCommandline = "ssh.exe -t m920q \"exec env IRIS_ACTIVE_SHELL=bash /run/current-system/sw/bin/iris\"";
 in {
   options.tui.windows-terminal = {
     enable =
@@ -212,9 +214,9 @@ in {
             icon = builtins.fromJSON ''"\ue701"'';
             name = "m920q herdr";
           }
-          # Native Windows OpenSSH into m920q running a plain bash: no fish,
-          # no Zellij, no prompt framework. Uses the existing Windows `m920q`
-          # SSH alias.
+          # Native Windows OpenSSH into m920q running IRIS over bash: no fish,
+          # no Zellij, but the bash shell IRIS launches gets the readline
+          # hooks from ~/.bashrc. Uses the existing Windows `m920q` SSH alias.
           {
             commandline = m920qPlainCommandline;
             guid = m920qPlainGuid;

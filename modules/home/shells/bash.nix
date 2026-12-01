@@ -120,12 +120,29 @@
         echo "   Type 'emergency-off' to disable emergency mode"
         PS1='[EMERGENCY] \u@\h:\w\$ '
       else
+        # IRIS is a TUI that spawns the shell it drives itself, so the
+        # readline hooks have to come from the rc of that fresh bash. Only the
+        # shell IRIS launched (IRIS_PID is its parent) gets them; the
+        # autostart branch inside `iris init bash` stays inert because
+        # IRIS_PID is set, so a bash IRIS did not launch never wraps itself.
+        # A nested bash or a multiplexer pane inherits these variables but is
+        # not driven by that IRIS instance, so the PPID check keeps it from
+        # writing into the outer session's fd.
+        if [ -n "$IRIS_PID" ] && [ -n "$IRIS_FD" ] && [ "$IRIS_PID" = "$PPID" ] &&
+          command -v iris >/dev/null 2>&1; then
+          eval "$(iris init bash)"
+        fi
+
         # Enhanced shell transition with safety guards
         # Only transition to fish if we're not already in fish and conditions are safe
         # Skip transition if running under systemd service or Home Manager activation
+        # IRIS: its child shell must stay bash (IRIS drives bash, not fish), and
+        # IRIS_RESCUE marks the plain shell IRIS falls back to on config errors.
         if [[ $(${pkgs.procps}/bin/ps --no-header --pid=$PPID --format=comm 2>/dev/null || echo "unknown") != "fish" &&
               -z ''${BASH_EXECUTION_STRING} &&
               -z "$SYSTEMD_EXEC_PID" &&
+              -z "$IRIS_PID" &&
+              -z "$IRIS_RESCUE" &&
               "$0" != *"hm-setup-env"* ]]; then
           # Safety check 1: Ensure fish is available and functional
           if command -v fish &> /dev/null; then
