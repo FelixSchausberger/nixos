@@ -35,7 +35,7 @@
   store_archive_dir_is_default = true;
   store_cache_max_age_days = 14;
   store_dry_run = true;
-  store_enabled = true;
+  store_enabled = false;
   store_keep_days = 180;
   store_max_gib = 1;
 }
