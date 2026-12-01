@@ -28,7 +28,7 @@ in {
       # The maintenance channel is the host's alert endpoint; defaulting here
       # instead of to a literal localhost URL kept desktop, which runs no ntfy,
       # publishing every boot-fallback alert into a closed port.
-      default = config.modules.system.maintenance.monitoring.ntfyUrl;
+      default = config.modules.system.maintenance.monitoring.ntfyUrl or "";
       defaultText = lib.literalExpression "config.modules.system.maintenance.monitoring.ntfyUrl";
       description = "ntfy URL receiving boot-fallback alerts (best-effort; cleanup never depends on it).";
     };
@@ -89,7 +89,7 @@ in {
 
         ${(import ../../lib/ntfy-send.nix {inherit pkgs lib;}) {
           primary = cfg.ntfyUrl;
-          secondaryFile = config.modules.system.maintenance.monitoring.secondaryNtfyUrlFile;
+          secondaryFile = config.modules.system.maintenance.monitoring.secondaryNtfyUrlFile or "";
         }}
 
         shopt -s nullglob
@@ -100,7 +100,9 @@ in {
         gen_of_toplevel() {
           local want=$1 link n
           for link in "$PROFILE"-*-link; do
-            [ -e "$link" ] || continue
+            # A generation link is a symlink; a target the GC removed still
+            # identifies the generation nix-env has to delete.
+            [ -L "$link" ] || continue
             if [ "$(readlink -f "$link")" = "$want" ]; then
               n="''${link#$PROFILE-}"
               echo "''${n%-link}"
@@ -177,6 +179,10 @@ in {
             failed="$failed $g"
           fi
         done
+
+        # Remove the exhausted entries in every outcome: boot counting already
+        # skips them, and both messages below promise they are gone.
+        for entry in /boot/loader/entries/nixos-*"$exhausted_suffix".conf; do rm -f "$entry"; done
 
         if [ -n "''${failed// }" ]; then
           msg="nix-env --delete-generations failed for:$failed; entry files removed, delete manually"
