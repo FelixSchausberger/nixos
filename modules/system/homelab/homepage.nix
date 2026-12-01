@@ -1473,9 +1473,10 @@ in {
         # groups, and every group on this page is style: row.
         useEqualHeights = true;
         fullWidth = true;
-        # Glass cards over the wallpaper background below - cardBlur alone
-        # would be invisible against a flat colour.
-        cardBlur = "md";
+        # Glass cards over the wallpaper background below. `xl` deepens the
+        # backdrop blur; the dark surface override in customCSS carries the
+        # actual contrast, since the default dark card is only a 5% white tint.
+        cardBlur = "xl";
         # A powered-off host leaves its PrometheusMetric blocks empty; hide the
         # fetch-error text so that reads as "no data", not a broken widget.
         hideErrors = true;
@@ -1485,15 +1486,18 @@ in {
         hideVersion = true;
         # Wallpaper served by the caddy proxy. With backgroundWallpaperDir set,
         # the selector publishes current.jpg there on every change; otherwise
-        # the static file from modules/home/wallpapers is used. Opacity blends
-        # the image towards the theme colour so the light card text stays
-        # legible.
+        # the static file from modules/home/wallpapers is used. `opacity` is
+        # the image's share, so 45 paints a 55% theme-colour scrim over it;
+        # `blur` and `brightness` are backdrop filters on the content wrapper,
+        # which soften and darken the busy parts without touching the cards.
         background = {
           image =
             if cfg.backgroundWallpaperDir != null
             then "${wallpaperOrigin}/bg/current.jpg"
             else "${wallpaperOrigin}/bg/${backgroundFile}";
-          opacity = 60;
+          opacity = 45;
+          blur = "sm";
+          brightness = "75";
         };
         target = "_blank";
         quicklaunch = {
@@ -1509,6 +1513,38 @@ in {
         html, body {
           background: linear-gradient(160deg, #0f172a 0%, #1e293b 45%, #0f172a 100%) !important;
           background-attachment: fixed;
+        }
+
+        /* Homepage's dark cards are only a 5% white tint over the wallpaper;
+           with a photographic background that is not enough contrast for the
+           text. Give the service cards, the boxed widget strip and the tab bar
+           a slate surface, and deepen the card shadow. */
+        html.dark .service-card,
+        html.dark #information-widgets,
+        html.dark #myTab {
+          background-color: rgb(15 23 42 / 0.72) !important;
+        }
+
+        html.dark .service-card {
+          box-shadow: 0 10px 28px rgb(0 0 0 / 0.35) !important;
+        }
+
+        html.dark .service-card:hover {
+          background-color: rgb(30 41 59 / 0.82) !important;
+        }
+
+        /* The opacity scrim is uniform; a soft vignette pulls the edges down
+           so the eye lands on the centre without dimming it further. */
+        #background::after {
+          content: "";
+          position: fixed;
+          inset: 0;
+          pointer-events: none;
+          background: radial-gradient(
+            ellipse at center,
+            transparent 35%,
+            rgb(2 6 23 / 0.45) 100%
+          );
         }
 
         /* Weekend day numbers in the Calendar card. monthly.jsx hardcodes
