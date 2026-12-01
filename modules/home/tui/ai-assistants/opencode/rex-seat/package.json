@@ -1,0 +1,13 @@
+{
+  "name": "rex-seat",
+  "version": "0.1.0",
+  "description": "Records which Rex pane shows which OpenCode session, so the rexume wrapper can supply REX_BLOCK to tool shells that the shared server spawns outside a pane. Client-side only; server/rpc stubs keep V2's loader from throwing.",
+  "type": "module",
+  "exports": {
+    "./server": "./server.ts",
+    "./tui": "./src/index.ts",
+    "./rpc": "./rpc.ts",
+    ".": "./src/index.ts"
+  },
+  "license": "MIT"
+}

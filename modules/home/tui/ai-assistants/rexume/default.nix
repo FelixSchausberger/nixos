@@ -41,8 +41,80 @@ in {
     # ~/.local/bin, the directory Rex already puts on terminal and agent PATHs,
     # supplies the socket and the package. The daemon still execs the package
     # directly.
+    #
+    # A tool shell that the shared OpenCode server spawns runs outside any Rex
+    # pane, so it has OPENCODE_SESSION_ID but no REX_BLOCK, and every task
+    # command would refuse. The rex-seat TUI plugin records which pane shows
+    # which session; resolve that claim here and hand Rexume the block. An
+    # ambiguous claim refuses rather than bind a task to the wrong pane.
     home.file.".local/bin/rexume".source = pkgs.writeShellScript "rexume" ''
+      set -eu
+
       export REX_SERVER="''${REX_SERVER:-unix:///run/user/$(id -u)/rex/server.sock}"
+
+      # Keep in sync with the rex-seat plugin in
+      # modules/home/tui/ai-assistants/opencode/rex-seat.
+      seat_dir="''${XDG_STATE_HOME:-$HOME/.local/state}/opencode/rex-seat"
+
+      seat_debug() {
+        if [ "''${REX_SEAT_DEBUG:-0}" = 1 ]; then
+          echo "rexume: $*" >&2
+        fi
+      }
+
+      resolve_seat() {
+        [ -z "''${REX_BLOCK:-}" ] || return 0
+        [ -n "''${OPENCODE_SESSION_ID:-}" ] || return 0
+        [ -d "$seat_dir" ] || return 0
+
+        local claim pid block
+        local -a claims=()
+        for claim in "$seat_dir/$OPENCODE_SESSION_ID".*; do
+          [ -f "$claim" ] || continue
+          pid="''${claim##*.}"
+          if [ ! -d "/proc/$pid" ]; then
+            # The TUI that wrote this claim has exited. The absolute path
+            # bypasses the agent shell's safe-rm shim, which would otherwise
+            # move each stale claim into a graveyard.
+            ${pkgs.coreutils}/bin/rm -f "$claim" 2>/dev/null || true
+            continue
+          fi
+          read -r block <"$claim" || continue
+          [ -n "''${block:-}" ] && claims+=("$block")
+        done
+        [ "''${#claims[@]}" -gt 0 ] || return 0
+
+        local live
+        if ! live="$(${config.programs.rex.package}/bin/rex --autostart=false --timeout 2s block ls --all -q 2>/dev/null)"; then
+          seat_debug "could not read the Rex block list"
+          return 0
+        fi
+
+        local -a candidates=()
+        for block in "''${claims[@]}"; do
+          case " ''${candidates[*]-} " in
+            *" $block "*) continue ;;
+          esac
+          # Exact line match: the quiet listing is one full block id per line.
+          case $'\n'"$live"$'\n' in
+            *$'\n'"$block"$'\n'*) candidates+=("$block") ;;
+          esac
+        done
+
+        case "''${#candidates[@]}" in
+          0) return 0 ;;
+          1)
+            export REX_BLOCK="''${candidates[0]}"
+            seat_debug "resolved session ''${OPENCODE_SESSION_ID} to $REX_BLOCK"
+            ;;
+          *)
+            echo "rexume: ''${#candidates[@]} live Rex panes claim this session; run the command in the pane itself" >&2
+            exit 1
+            ;;
+        esac
+      }
+
+      resolve_seat
       exec ${cfg.package}/bin/rexume "$@"
     '';
 
