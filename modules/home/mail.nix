@@ -23,6 +23,7 @@
     "dev@schausberger.dev"
     "admin@schausberger.dev"
     "news@schausberger.dev"
+    "ai@schausberger.dev"
   ];
   himalayaPassword = config.sops.secrets."mailbox/himalaya-m920q".path;
 in {

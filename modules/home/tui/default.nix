@@ -30,6 +30,7 @@ in {
     ./sops.nix # Simple and flexible tool for managing secrets
     ./chroncal.nix # CalDAV calendar TUI (events are synced directly, not via vdirsyncer)
     ./cfait.nix # CalDAV task manager TUI (tasks are synced directly, not via vdirsyncer)
+    ./mail-archive.nix # Daily mbsync mirror of mailbox.org into ~/Maildir/mail-archive
     ./pim.nix # Nextcloud CardDAV sync (vdirsyncer) + khard
     ./spotify-player.nix # Terminal-based Spotify client with full feature parity
     ./typix.nix # Typst: A markup-based typesetting system
