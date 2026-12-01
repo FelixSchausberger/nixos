@@ -83,15 +83,17 @@ jobs:
           echo "✅ All prek hooks passed"
       - name: Run flake checks that no workflow gated before
         # These guards existed in flake-parts/dev.nix but nothing built them:
-        # nix flake check is not part of this pipeline. The three below are cheap
-        # (a grep, an offline Grafana lint, a fixture run). cosmic-system and
-        # rookery-consumer-contract stay out of the per-PR path because they
-        # build a Rust applet and the workspace manager.
+        # nix flake check is not part of this pipeline. The checks below are
+        # cheap (a grep, an offline Grafana lint, a fixture run, an eval of the
+        # opt-in shelf config). cosmic-system and rookery-consumer-contract
+        # stay out of the per-PR path because they build a Rust applet and the
+        # workspace manager.
         run: |
           nix build --no-link \
             .#checks.x86_64-linux.vitals-consumer-contract \
             .#checks.x86_64-linux.grafana-dashboard-lint \
-            .#checks.x86_64-linux.media-kiosk-profile-seed
+            .#checks.x86_64-linux.media-kiosk-profile-seed \
+            .#checks.x86_64-linux.legacy-vmware-eval
           echo "✅ Additional flake checks passed"
       - name: Validate Fish shell configuration syntax
         run: |
