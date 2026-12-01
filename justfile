@@ -250,7 +250,9 @@ home-build:
 # Uses /nix/var/nix/profiles/system (the latest deployed generation) so that:
 # - Newly rebuilt specialisations take effect without a reboot
 # - headless <-> specialisation cycles work without redeploying in between
-#   just activate niri -> just activate headless -> just activate niri -> ...
+#   just activate power-saving -> just activate headless -> just activate power-saving
+# Only hosts that declare hostConfig.specialisations have names to select;
+# `just activate list` shows what the current host carries.
 # Usage: just activate list | headless | <name>
 activate NAME:
     #!/usr/bin/env bash
@@ -286,32 +288,26 @@ activate NAME:
             ;;
         *)
             wait_for_nix_daemon
+            if [[ ! -x "$PROFILE/specialisation/{{NAME}}/bin/switch-to-configuration" ]]; then
+                echo "No specialisation '{{NAME}}' in this generation; try: just activate list" >&2
+                exit 1
+            fi
             sudo "$PROFILE/specialisation/{{NAME}}/bin/switch-to-configuration" test
             echo "{{NAME}}" | sudo tee "$MODE_FILE" > /dev/null
             sudo systemctl restart "$HM_SERVICE"
-            if [ "{{NAME}}" = "niri" ]; then
-                sudo systemctl start bluetooth.service
-                sudo systemctl restart getty@tty1.service
-            fi
             ;;
     esac
 
-# Shorthand aliases for common specialisation switches
-gui:
-    just activate niri
-
+# Switch to the headless mode; specialisations are named per host and selected
+# with `just activate <name>`.
 tty:
     just activate headless
-
-# Desktop mode aliases
-home:
-    just activate home
 
 away:
     just activate headless
 
 desktop-status:
-    @cat /run/desktop-current-mode 2>/dev/null || echo "unknown"
+    @cat /run/$(hostname)-current-mode 2>/dev/null || echo "unknown"
 
 # === QUALITY MONITORING ===
 
