@@ -1,7 +1,9 @@
 # NixOS VM Integration Test: Deferred Maintenance Window & Network Sanity Gate
 #
 # Validates that the maintenance module's nightly window correctly handles
-# deferred networkd restarts with sanity-gate pre-checks and rollback.
+# deferred networkd restarts with sanity-gate pre-checks and rollback, and that
+# the next activation reclaims the rolled-back files instead of leaving them to
+# shadow the generated network units.
 _: {
   name = "deferred-maintenance";
 
@@ -19,6 +21,11 @@ _: {
 
       networking.useNetworkd = true;
       networking.useDHCP = false;
+
+      # VM tests drop switch-to-configuration unless the bootloader is
+      # installed; the rollback check below needs a real activation to prove
+      # the generated etc tree reclaims the copied network files.
+      system.switch.enable = true;
 
       systemd.network = {
         enable = true;
@@ -89,5 +96,28 @@ _: {
     original_cfg = machine.succeed("cat /run/booted-system/etc/systemd/network/10-eth1.network")
     assert "Address=192.168.1.2/24" in original_cfg, f"Booted system config missing address: {original_cfg}"
     assert "Gateway=192.168.1.2" in original_cfg, f"Booted system config missing gateway: {original_cfg}"
+
+    # 7. Rollback: keep the strings the pre-check looks for, but match an
+    #    interface that does not exist. networkd restarts successfully and
+    #    never applies the address, so the post-check times out and restores
+    #    the booted generation's files.
+    machine.succeed(
+        "printf '[Match]\\nName=nonexistent\\n[Network]\\nAddress=192.168.1.2/24\\nGateway=192.168.1.2\\n' "
+        "> /etc/systemd/network/10-eth1.network"
+    )
+    machine.fail("systemctl start network-maintenance.service")
+    rolled_back = machine.succeed("readlink /etc/systemd/network/10-eth1.network").strip()
+    assert rolled_back.startswith("/nix/store/"), f"rollback did not copy the booted unit: {rolled_back}"
+    machine.succeed("ip addr show eth1 | grep -q 192.168.1.2")
+
+    # 8. The rollback file is a store symlink, not a NixOS-managed one. Prove
+    #    the next activation reclaims the same name instead of leaving the
+    #    copied file active and shadowing the generated unit.
+    machine.succeed("systemctl reset-failed network-maintenance.service")
+    machine.succeed("/run/current-system/bin/switch-to-configuration test")
+    reclaimed = machine.succeed("readlink /etc/systemd/network/10-eth1.network").strip()
+    assert reclaimed.startswith("/etc/static/"), f"activation did not reclaim the network file: {reclaimed}"
+    machine.succeed("systemctl restart systemd-networkd.service")
+    machine.succeed("ip addr show eth1 | grep -q 192.168.1.2")
   '';
 }

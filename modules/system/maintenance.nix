@@ -576,6 +576,14 @@ in {
             echo "=== maintenance window started at $(date) ==="
 
             rollback_network_config() {
+              # Restore the booted generation's files as store symlinks. The
+              # next activation replaces every same-name entry with its
+              # generated /etc/static link, so a rollback cannot shadow a
+              # later config; it is a stopgap until the operator fixes main,
+              # which is what the alert asks for. Files the next config drops
+              # stay behind because the whole booted set is restored on
+              # purpose: a wrongly dropped file is a plausible cause of the
+              # failure.
               rm -rf /etc/systemd/network
               mkdir -p /etc/systemd/network
               cp -a /run/booted-system/etc/systemd/network/. /etc/systemd/network/
