@@ -14,13 +14,20 @@
   ncDav = "https://cloud.schausberger.dev/remote.php/dav";
   # The app password never enters the nix store: the generated vdirsyncer
   # config only carries the command that reads the decrypted secret at
-  # runtime via cat.
+  # runtime via cat. The reader must not be a package store path: vdirsyncer
+  # hashes the pair config into its discovery cache and refuses to sync once
+  # the config changes, so `${pkgs.coreutils}/bin/cat` would invalidate that
+  # cache on every coreutils rebuild and stop contacts until a human ran
+  # `vdirsyncer discover` again. The profile path is stable across rebuilds,
+  # and coreutils is a direct dependency so the binary is always present.
   passwordCommand = [
-    "${pkgs.coreutils}/bin/cat"
+    "${config.home.profileDirectory}/bin/cat"
     config.sops.secrets."nextcloud/calendar-app-password".path
   ];
 in {
   sops.secrets."nextcloud/calendar-app-password" = {};
+
+  home.packages = [pkgs.coreutils];
 
   programs = {
     vdirsyncer.enable = true;
