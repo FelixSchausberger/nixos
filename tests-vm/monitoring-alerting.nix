@@ -9,6 +9,12 @@
 # This is the only layer that catches a broken rule file, a wrong Alertmanager
 # receiver, or a bridge/template regression that eval-level tests cannot see.
 #
+# Layer: the delivery pipeline without a Fritz!Box. fritzbox monitoring is off
+# here because the VM has no router and no encrypted fritzbox secret, and its
+# WAN nib probes would page on a healthy VM. The fritzbox-gated rule set and
+# the full production inventory are asserted at eval level in
+# tests/modules-monitoring against m920q.
+#
 # Secrets come from tests-vm/fixtures/monitoring/: a throwaway age key plus a
 # secrets.yaml encrypted to it. They secure nothing and exist only so
 # sops-nix activation succeeds inside the VM. Fixtures live under tests-vm/

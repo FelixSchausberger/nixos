@@ -4,12 +4,13 @@
 # - Moonshine NixOS module (firewall, systemd unit, mock service)
 # - AirPlay receiver pipeline (Avahi, firewall ports, mDNS discovery, TCP connectivity)
 #
-# airplay-receiver.nix is imported directly in headless mode: its uxplay user
-# service is bound to niri-session.target (started only when the compositor
-# session is up), so it stays inert in a VM while Avahi, firewall, and package
-# configuration are tested against the real module. Production (m920q) runs
-# mode = "gui"; the gui unit's niri-session.target bindings are asserted by
-# hosts/m920q eval, not by this VM test.
+# Layer: the headless AirPlay mode. airplay-receiver.nix is imported directly
+# with mode = "headless": its uxplay user service is started by the HDMI
+# hotplug unit, so it stays inert in a VM while Avahi, firewall, package and
+# udev configuration are tested against the real module.
+# Production (m920q) runs mode = "gui" instead. That layer is asserted at eval
+# level in tests/hosts-m920q: waylandsink ExecStart, bindsTo/after/wantedBy
+# niri-session.target, and absence of the headless unit and udev rule.
 {pkgs, ...}: let
   # Evaluating system for the test package set below. Must come from the
   # outer pkgs: the node-level pkgs would recurse (nixpkgs.pkgs is defined
