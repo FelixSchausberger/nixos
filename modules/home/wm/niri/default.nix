@@ -12,7 +12,11 @@
   stylixColors =
     config.lib.stylix.colors.withHashtag or {
       base03 = "#45475a";
+      base08 = "#f38ba8";
+      base09 = "#fab387";
+      base0B = "#a6e3a1";
       base0D = "#89b4fa";
+      base0E = "#cba6f7";
     };
 
   # Package mappings for applications
@@ -548,7 +552,7 @@ in {
           {
             matches = [{title = "\\[INSERT\\]";}];
             border.active = {
-              color = "#a6e3a1";
+              color = stylixColors.base0B;
             };
           }
           {
@@ -558,19 +562,19 @@ in {
               {title = "\\[V-BLOCK\\]";}
             ];
             border.active = {
-              color = "#cba6f7";
+              color = stylixColors.base0E;
             };
           }
           {
             matches = [{title = "\\[COMMAND\\]";}];
             border.active = {
-              color = "#fab387";
+              color = stylixColors.base09;
             };
           }
           {
             matches = [{title = "\\[REPLACE\\]";}];
             border.active = {
-              color = "#f38ba8";
+              color = stylixColors.base08;
             };
           }
         ]
