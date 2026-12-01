@@ -253,6 +253,15 @@
           test -x ${pkgs.callPackage ../pkgs/cosmic-ext-applet-clipboard-manager {}}/bin/cosmic-ext-applet-clipboard-manager
           touch $out
         '';
+
+        # hp-probook-vmware is an opt-in shelf configuration, and wayle is
+        # reachable only from it. No other job evaluates the shelf, so a stale
+        # module would surface on the VM's next boot; evaluate the toplevel
+        # here.
+        legacy-vmware-eval = pkgs.runCommand "legacy-vmware-eval" {} ''
+          test -n "${builtins.unsafeDiscardStringContext self.legacyConfigurations.hp-probook-vmware.config.system.build.toplevel.drvPath}"
+          touch $out
+        '';
       };
 
     devShells.default = pkgs.mkShell {
