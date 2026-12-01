@@ -36,10 +36,11 @@
       '';
     };
 
-    # No host selects COSMIC, so its system module would otherwise never be
-    # evaluated. Build the synthetic system's toplevel path and the local
-    # clipboard applet so a stale option or package breaks CI instead of the
-    # first host that enables COSMIC.
+    # No host selects COSMIC, so neither its system module nor the home tree
+    # would otherwise be evaluated. Build the synthetic system's toplevel path,
+    # the home activation package, a cosmic home option and the local clipboard
+    # applet so a stale option or package breaks CI instead of the first host
+    # that enables COSMIC.
     cosmicEval = inputs.nixpkgs.lib.nixosSystem {
       specialArgs = {
         inherit inputs;
@@ -52,6 +53,7 @@
       };
       modules = [
         inputs.impermanence.nixosModules.impermanence
+        inputs.home-manager.nixosModules.default
         ../modules/system/wm/cosmic.nix
         {
           nixpkgs.hostPlatform = system;
@@ -66,6 +68,30 @@
           users.users.${inputs.self.lib.user} = {
             isNormalUser = true;
             group = inputs.self.lib.user;
+          };
+
+          # The COSMIC home tree is imported by a host only when its wms list
+          # contains cosmic, and no host does. Evaluate it here so a broken
+          # cosmic-manager option or a shared-module drift breaks the check
+          # rather than the first host that selects COSMIC.
+          home-manager = {
+            useGlobalPkgs = true;
+            useUserPackages = true;
+            extraSpecialArgs = {
+              inherit inputs;
+              hostConfig = {
+                hostName = "cosmic-eval";
+                user = inputs.self.lib.user;
+                isGui = true;
+                wms = ["cosmic"];
+              };
+            };
+            users.${inputs.self.lib.user} = {
+              home.username = inputs.self.lib.user;
+              home.homeDirectory = "/home/${inputs.self.lib.user}";
+              home.stateVersion = "26.11";
+              imports = [../modules/home/wm/cosmic];
+            };
           };
         }
       ];
@@ -222,6 +248,8 @@
 
         cosmic-system = pkgs.runCommand "cosmic-system-eval" {} ''
           test -n "${builtins.unsafeDiscardStringContext cosmicEval.config.system.build.toplevel.drvPath}"
+          test -n "${builtins.unsafeDiscardStringContext cosmicEval.config.home-manager.users.${inputs.self.lib.user}.home.activationPackage.drvPath}"
+          test -n "${pkgs.lib.optionalString cosmicEval.config.home-manager.users.${inputs.self.lib.user}.wayland.desktopManager.cosmic.enable "cosmic-home-evaluated"}"
           test -x ${pkgs.callPackage ../pkgs/cosmic-ext-applet-clipboard-manager {}}/bin/cosmic-ext-applet-clipboard-manager
           touch $out
         '';
