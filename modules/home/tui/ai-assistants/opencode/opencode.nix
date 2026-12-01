@@ -147,6 +147,7 @@
   indicatorDir = "${config.xdg.configHome}/${configDir}/indicator-v2";
   seatDir = "${config.xdg.configHome}/${configDir}/rookery-seat";
   osc7501Dir = "${config.xdg.configHome}/${configDir}/osc7501";
+  rexSeatDir = "${config.xdg.configHome}/${configDir}/rex-seat";
   cliConfig = {
     "$schema" = "https://opencode.ai/v2/cli.json";
     theme.name = "stylix";
@@ -170,7 +171,12 @@
       # the daemon maps back to the pane for task rounds. It must stay
       # client-side: the shared server loads the auto-discovered plugins/
       # directory too, and the plugin's UI imports are not a server role.
-      ++ lib.optionals (config.tui.rexume.enable or false) [config.tui.rexume.pluginDirectory]
+      # rex-seat rides along: it writes the pane a session is shown in, which
+      # is the REX_BLOCK the shared server's tool shells cannot see.
+      ++ lib.optionals (config.tui.rexume.enable or false) [
+        config.tui.rexume.pluginDirectory
+        rexSeatDir
+      ]
       # herdr's opencode lifecycle integration, vendored by the herdr module
       # (option tui.herdr.opencodeIntegration). Upstream registers the V2
       # integration as this directory path in cli.json; here it resolves
@@ -470,6 +476,7 @@ in {
       "${configDir}/indicator-v2".source = ./zellij-indicator-v2;
       "${configDir}/rookery-seat".source = ./rookery-seat;
       "${configDir}/osc7501".source = ./osc7501;
+      "${configDir}/rex-seat".source = ./rex-seat;
     };
   };
 }
