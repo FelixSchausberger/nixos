@@ -389,6 +389,14 @@ in {
       # accepting; without it a switch stops Loki first and Alloy drops the
       # final batch with "connect: connection refused".
       systemd.services.alloy.after = lib.optional cfg.enable "loki.service";
+      # Alloy reads the River file once at startup, and the nixpkgs module sets
+      # no restart trigger: environment.etc only rewrites the file, so a
+      # pipeline edit stayed on disk unused until the next reboot. Watch the
+      # rendered file's content, not its path, so a severity rule or a drop
+      # rule takes effect with the deploy that carries it.
+      systemd.services.alloy.restartTriggers = [
+        config.environment.etc."alloy/config.alloy".source
+      ];
       environment.etc."alloy/config.alloy".text =
         alloyConfig alloyEndpoint config.networking.hostName selfJournalRule syslogComponent;
       # Alloy keeps its journal read position under its state directory. That
