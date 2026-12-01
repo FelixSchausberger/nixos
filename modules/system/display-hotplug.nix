@@ -20,6 +20,11 @@
     stopUnit,
   }: ''
     if ${displayConnected}; then
+      # A unit that exhausted its start limit refuses every later start until
+      # it is reset, which would turn one crash into a dead session for the
+      # rest of the boot. Each hotplug gets a fresh budget; the limit still
+      # stops a crash loop and surfaces it as a failed unit.
+      ${pkgs.systemd}/bin/systemctl --user -M ${user}@ reset-failed ${startUnit} 2>/dev/null || true
       exec ${pkgs.systemd}/bin/systemctl --user -M ${user}@ start ${startUnit}
     fi
     # Projector warm-up bounces HPD (~68s on m920q), which would kill a healthy
@@ -40,6 +45,9 @@
     startUnit,
   }: ''
     if ${displayConnected}; then
+      # Same reason as hotplugScript: an exhausted start limit must not keep
+      # the first display of the boot from starting the session.
+      ${pkgs.systemd}/bin/systemctl --user -M ${user}@ reset-failed ${startUnit} 2>/dev/null || true
       if ! ${pkgs.systemd}/bin/systemctl --user -M ${user}@ start ${startUnit}; then
         echo "session-on-demand: failed to start ${startUnit}, retrying on next hotplug" >&2
       fi

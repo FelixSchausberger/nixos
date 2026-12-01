@@ -19,6 +19,14 @@
   # whose AirPlay clock is not wall-clock; see the option description.
   vsyncFlag = lib.optionalString (!cfg.timestampSync) "-vsync no ";
 
+  # A crash loop must end as a failed unit (and a ServiceFailed page) instead
+  # of restarting every 5 s for the rest of the boot; ten starts in ten
+  # minutes leaves ordinary client reconnects far inside the budget.
+  startLimit = {
+    StartLimitIntervalSec = 600;
+    StartLimitBurst = 10;
+  };
+
   # The on-demand session starts with the projector, but WirePlumber
   # enumerates the HDMI sink asynchronously after the DRM hotplug. UxPlay's
   # pulsesink follows the default sink when the audio stream is created, and
@@ -118,6 +126,7 @@ in {
         # restart the receiver and drop an active client mid-cast. The udev
         # hotplug cycle starts the new binary on the next display connect.
         restartIfChanged = false;
+        unitConfig = startLimit;
         serviceConfig = {
           # stdbuf forces line buffering: uxplay's stdout is block-buffered
           # under journald, so startup logs otherwise only appear (all stamped
@@ -169,6 +178,7 @@ in {
         # restart the receiver and drop an active client mid-cast. The session
         # restarts it (with the new binary) on the next projector hotplug.
         restartIfChanged = false;
+        unitConfig = startLimit;
         serviceConfig = {
           # -p keeps uxplay on the legacy AirPlay ports declared in the
           # firewall rules above; see the headless service for details.
