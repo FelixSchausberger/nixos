@@ -48,7 +48,7 @@
     "garmin"
   ];
   loki_scrape_enabled = true;
-  rule_count = 40;
+  rule_count = 39;
   rules = [
     {
       alert = "NextcloudDown";
@@ -134,11 +134,6 @@
       alert = "WanHighLatency";
       expr = "probe_duration_seconds{job=\"blackbox-icmp\"} > 0.5";
       priority = "high";
-    }
-    {
-      alert = "AmtWanDown";
-      expr = "probe_success{job=\"blackbox-amt\"} == 0";
-      priority = "urgent";
     }
     {
       alert = "LogStorm";
@@ -268,7 +263,6 @@
     "blackbox"
     "blackbox-dns"
     "blackbox-icmp"
-    "blackbox-amt"
     "blackbox-zigbee"
     "wall-power"
   ];

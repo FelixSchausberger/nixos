@@ -15,7 +15,6 @@
     "Access/Router/Fritz!Box icon=fritzbox.png href=http://192.168.178.1 monitor widget=fritzbox"
     "Access/Router/MyFRITZ! icon=mdi-cloud href=https://myfritz.net/"
     "Access/Router/Fritz!Exporter icon=fritzbox.png href=https://grafana.schausberger.dev/d/hn51eUggz widget=prometheusmetric"
-    "Access/AMT/IPv4 (WAN) icon=mdi-chip href=https://116.204.198.109:16993"
     "Access/AMT/LAN icon=mdi-chip href=https://192.168.178.10:16993"
     "Access/Tailscale icon=tailscale.png href=https://login.tailscale.com/login?next_url=%2Fadmin%2Fmachines%3Frefreshed%3Dtrue"
     "Infrastructure/M920q icon=mdi-server href=https://grafana.schausberger.dev/d/config-health monitor widget=prometheusmetric"

@@ -216,9 +216,6 @@
       (mkRule "WanHighLatency" "high" "WAN latency is high"
         "ICMP round-trip to the public internet exceeds 500 ms (bufferbloat starving DNS)"
         ''probe_duration_seconds{job="blackbox-icmp"} > 0.5'')
-      (mkRule "AmtWanDown" "urgent" "AMT WAN path is down"
-        "The ME's TLS ports are unreachable through the FRITZ!Box DNAT ({{ $labels.instance }}). Both ports down: the ME went silent; unplug power for 60 s and boot. 16993 open with 16995 down: the m920q-amt device record lost the binding; FRITZ!Box UI: re-assign its permanent IPv4 to 192.168.178.10"
-        ''probe_success{job="blackbox-amt"} == 0'')
     ])
     ++ lib.optionals loggingEnabled [
       # The distributor counter is the only fleet-wide line count, because every
@@ -865,29 +862,6 @@ in {
               {
                 targets = ["1.1.1.1"];
                 labels.probe = "wan";
-                labels.host = localHost;
-              }
-            ];
-            relabel_configs = proberRelabel 9115;
-          }
-          {
-            # The WAN path rides the same FRITZ!Box DNAT an off-LAN client
-            # takes: both TLS ports down means the ME went silent (it stops
-            # ARP-answering after MEBx sessions; recovery is an unplug-60s
-            # power reset), while 16993 up with 16995 down means the
-            # m920q-amt device record lost the 192.168.178.10 binding
-            # (FRITZ!Box UI: re-assign the permanent IPv4).
-            job_name = "blackbox-amt";
-            scrape_interval = "30s";
-            metrics_path = "/probe";
-            params.module = ["tcp_connect"];
-            static_configs = [
-              {
-                targets = [
-                  "116.204.198.109:16995"
-                  "116.204.198.109:16993"
-                ];
-                labels.probe = "amt-wan";
                 labels.host = localHost;
               }
             ];
