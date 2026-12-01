@@ -562,7 +562,10 @@ in {
             # before deleting anything, so it regularly needs more than the
             # ten minutes this unit used to allow; a timeout kill leaves the
             # unit failed and the store half-swept until the next daily slot.
-            TimeoutStartSec = 3600;
+            # One hour was not enough on 2026-12-01: the pass still had 18.5k
+            # paths to delete when the cap killed it, so the limit now covers
+            # a backlog twice that size.
+            TimeoutStartSec = 7200;
           };
         };
 
