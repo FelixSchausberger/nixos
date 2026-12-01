@@ -927,34 +927,18 @@
       ];
     }
     {
-      # AMT: the ME's management UI, reachable two ways. The WAN path runs
-      # through the FRITZ!Box DNAT; on the home LAN only HTTPS answers, since
-      # the ME's plain 16992 listener serves the host's LMS relay alone. The
-      # UI offers no console: SOL and KVM need a redirection client (the
-      # amtterm-m920q function, TLS on 16995), so no card can launch them.
+      # AMT: the ME's management UI is reachable over the FRITZ!Box WireGuard
+      # VPN or the home LAN; the public WAN DNAT is gone. The UI offers no
+      # console: SOL and KVM need a redirection client (the amtterm-m920q
+      # function, TLS on 16995), so no card can launch them.
       "AMT" = [
-        {
-          "IPv4 (WAN)" = {
-            icon = "mdi-chip";
-            href = "https://116.204.198.109:16993";
-            description = "Intel AMT via FRITZ!Box, works from any vantage";
-            # No siteMonitor: the only host-side probe target is the ME's plain
-            # HTTP on 192.168.178.10:16992, whose response Node's HTTP parser
-            # rejects (HPE_INVALID_CONSTANT - the ME does not speak conformant
-            # HTTP), so Homepage logged a proxy 500 on every poll. The Fritz
-            # rule plus ME TLS end to end is verified from outside
-            # (check-host) instead.
-          };
-        }
         {
           "LAN" = {
             icon = "mdi-chip";
-            # HTTPS on the LAN endpoint: the ME answers 16993 on the wire,
-            # while its plain 16992 listener serves only the host's LMS relay,
-            # so a LAN browser must use TLS. The ME's legacy renegotiation is
-            # one browsers still allow.
+            # HTTPS on the LAN endpoint: the ME answers 16993 on the wire.
+            # Its legacy renegotiation is one browsers still allow.
             href = "https://192.168.178.10:16993";
-            description = "Intel AMT direct on the home LAN";
+            description = "Intel AMT via FRITZ!Box WireGuard or the home LAN";
           };
         }
       ];

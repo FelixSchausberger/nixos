@@ -33,10 +33,6 @@
   retention = import ../../lib/sanoid-retention.nix;
   inherit (inputs.self.lib) user;
 
-  # Intel LMS wrapped in an FHS env (Ubuntu deb, see pkgs/intel-lms). The
-  # lms.service below runs it natively, so the AMT path needs no container.
-  lmsEnv = pkgs.callPackage ../../pkgs/intel-lms {};
-
   desktopHost = inputs.self.lib.hosts.desktop;
   # The desktop's static address is a /24 (hosts/desktop networkd), so its
   # directed broadcast is the first three octets of the address plus 255.
@@ -364,8 +360,8 @@ in {
         # the same NIC port and only answers inbound probes from other
         # ports), so neighborless lookups for .10 burn an ARP timeout and
         # then log an ICMP unreachable. Pin the ME MAC (shared with eno1);
-        # host-to-AMT traffic goes through the DNAT relay below, never over
-        # the wire.
+        # AMT clients reach the ME directly over the LAN or the FRITZ!Box
+        # WireGuard VPN.
         neighbors = [
           {
             Address = "192.168.178.10";
@@ -386,16 +382,11 @@ in {
     };
   };
 
-  # AMT remote path. The NIC's ME filter steals dst-.10 TCP/16992 frames
-  # before host RX (tcpdump and amt_guard never see them), and the ME never
-  # receives frames this host transmits, so host- and tailnet-originated
-  # WS-Man/HTTP is DNAT'd to the relay below, where a host socat
-  # re-originates the connection from loopback - LMS only serves loopback
-  # peers (PortForwardingService _isLocal), which no on-wire or routed
-  # client can satisfy. ICMP and foreign ports do reach the host and are
-  # dropped by amt_guard instead of being forwarded into a dead end.
-  # flushRuleset stays at its false default: only the amtfix table is
-  # replaced on reload, leaving the firewall table alone.
+  # AMT path. Clients reach the ME directly over the LAN or the FRITZ!Box
+  # WireGuard VPN; the host no longer relays WS-Man. The forward guard drops
+  # ME-addressed frames that reach the host instead of the ME's filter, so
+  # they are not forwarded into a dead end. flushRuleset stays at its false
+  # default: only the amtfix table is replaced on reload.
   networking.nftables = {
     enable = true;
     tables.amtfix = {
@@ -405,76 +396,7 @@ in {
           type filter hook forward priority filter - 10; policy accept;
           iifname "eno1" ip daddr 192.168.178.10 counter drop
         }
-
-        chain amt_dnat {
-          type nat hook prerouting priority dstnat; policy accept;
-          iifname "tailscale0" ip daddr 192.168.178.10 tcp dport 16992 dnat ip to 192.168.178.2:26992
-        }
-
-        chain amt_dnat_out {
-          type nat hook output priority dstnat; policy accept;
-          ip daddr 192.168.178.10 tcp dport 16992 dnat ip to 192.168.178.2:26992
-        }
       '';
-    };
-  };
-
-  # LMS and the relay are deliberately not started at boot (the AMT path is
-  # only needed when something actually reaches for it); the converge timer
-  # below pulls both units up shortly after boot and keeps them healed.
-  systemd.services.lms = {
-    description = "Intel Local Manageability Service (AMT loopback proxy)";
-    serviceConfig = {
-      Restart = "on-failure";
-      RestartSec = "10s";
-      ExecStart = "${lmsEnv}/bin/intel-lms";
-    };
-  };
-
-  # Client-facing side of the AMT path: amt_dnat/amt_dnat_out send tailnet
-  # and host-originated .10:16992 SYNs here, and socat re-originates each
-  # connection from loopback so LMS sees a local peer. Bound to the host's
-  # own address instead of 0.0.0.0: LMS already owns 127.0.0.1:16992 and a
-  # wildcard bind would collide with it (specific-address binds do not).
-  systemd.services.amt-relay = {
-    description = "AMT relay (loopback re-origination for DNAT'd clients)";
-    after = ["lms.service"];
-    requires = ["lms.service"];
-    serviceConfig = {
-      Restart = "on-failure";
-      RestartSec = "10s";
-      ExecStart = "${pkgs.socat}/bin/socat TCP-LISTEN:26992,bind=192.168.178.2,reuseaddr,fork TCP:127.0.0.1:16992";
-    };
-  };
-
-  systemd.services.amt-relay-converge = {
-    description = "Converge the AMT relay stack (LMS + socat)";
-    serviceConfig.Type = "oneshot";
-    script = ''
-      set -eu
-      # Nothing in this stack is wanted by boot targets, so this timer is its
-      # only activator: bring both units up (idempotent starts) and verify the
-      # full host path end to end.
-      systemctl start lms.service
-      systemctl start amt-relay.service
-      # End-to-end health through the host output DNAT: a relay whose LMS
-      # died underneath it still listens (and reports active) while every
-      # probe fails, so a failure restarts the chain instead of only the
-      # listener. Requires= propagation stops the relay together with lms.
-      if ! ${pkgs.curl}/bin/curl -fsS --max-time 3 -o /dev/null http://192.168.178.10:16992/; then
-        echo "amt path probe failed, restarting lms + amt-relay" >&2
-        systemctl restart lms.service
-        systemctl start amt-relay.service
-      fi
-    '';
-  };
-
-  systemd.timers.amt-relay-converge = {
-    wantedBy = ["timers.target"];
-    timerConfig = {
-      OnBootSec = "1min";
-      OnUnitActiveSec = "2min";
-      AccuracySec = "5s";
     };
   };
 
