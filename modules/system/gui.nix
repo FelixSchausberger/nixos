@@ -5,10 +5,9 @@
   ...
 }: {
   imports = [
-    # Import TUI base modules first
-    ./tui.nix
-
-    # Add GUI-specific modules
+    # Add GUI-specific modules. The TUI baseline that used to be repeated here
+    # is modules/system/default.nix, which every host importing gui.nix also
+    # imports through hosts/shared.nix.
     ./display-manager.nix
   ];
 

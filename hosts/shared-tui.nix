@@ -6,7 +6,6 @@
 
   imports = [
     ./shared.nix
-    ../modules/system/tui.nix
   ];
 
   config = {
