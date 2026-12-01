@@ -169,21 +169,12 @@
         '';
       })
 
-      # Media packages
-      (lib.mkIf config.features.media.enable (
-        with pkgs;
-          lib.optionals (lib.elem "music" config.features.media.services) [
-            # Spicetify is handled by gui/spicetify.nix (self-gated)
-          ]
-      ))
-
-      # Productivity packages
+      # Productivity packages. Spicetify and Obsidian are Home Manager
+      # modules, not packages; they read features.media.services and
+      # features.productivity.tools directly.
       (lib.mkIf config.features.productivity.enable (
         with pkgs;
-          lib.optionals (lib.elem "notes" config.features.productivity.tools) [
-            # Obsidian is handled by gui/obsidian.nix (self-gated)
-          ]
-          ++ lib.optionals (lib.elem "tasks" config.features.productivity.tools) [
+          lib.optionals (lib.elem "tasks" config.features.productivity.tools) [
             planify # Task manager with native Nextcloud CalDAV support
             noto-fonts-emoji-blob-bin # Font needed for planify
           ]

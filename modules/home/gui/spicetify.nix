@@ -6,7 +6,7 @@
   ...
 }: let
   spicePkgs = inputs.spicetify-nix.legacyPackages.${pkgs.stdenv.hostPlatform.system};
-  enabled = config.features.media.enable;
+  enabled = config.features.media.enable && lib.elem "music" config.features.media.services;
 in {
   imports = [
     inputs.spicetify-nix.homeManagerModules.default
