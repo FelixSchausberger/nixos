@@ -26,6 +26,11 @@
   # control plane until rookery grows a Rex backend.
   tui.rex.server.enable = true;
 
+  # Rexume turns Rex panes into bounded worker rounds: the orchestrator gets
+  # a result and a blocked notice instead of reading a transcript. It runs on
+  # the server host because it watches that server's panes and processes.
+  tui.rexume.enable = true;
+
   # The phone subscribes to the homelab-alerts topic; the daily board digest
   # rides that broker so waiting/in-review/unclean workspaces reach the phone
   # even after a week away. m920q is the only host whose loopback ntfy is the
