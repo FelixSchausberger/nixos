@@ -936,26 +936,5 @@ in {
         };
       };
     };
-
-    # Log rotation improvements
-    services.logrotate = {
-      enable = true;
-      settings = {
-        header = {
-          dateext = true;
-          compress = true;
-          delaycompress = true;
-          missingok = true;
-          notifempty = true;
-          create = "0644 root root";
-        };
-
-        "/var/log/nixos/*" = {
-          rotate = 7;
-          daily = true;
-          maxage = 30;
-        };
-      };
-    };
   };
 }
