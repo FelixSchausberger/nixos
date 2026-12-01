@@ -10,10 +10,9 @@
 
       # The self-hosted Vaultwarden the install tools talk to. Mirrors the
       # vaultwarden httpsPort option default (modules/system/homelab/
-      # vaultwarden.nix) and the m920q caddyProxy tailnetDomain; kept as a
-      # literal because resolving it from module config would drag the full
-      # m920q evaluation into every app build.
-      vaultwardenUrl = "https://m920q.tailf2f0ca.ts.net:8447";
+      # vaultwarden.nix) and the m920q caddyProxy tailnetDomain, read from the
+      # static host registry so no module evaluation is pulled in.
+      vaultwardenUrl = "https://${inputs.self.lib.hosts.m920q.tailnetFqdn}:8447";
     in {
       nixos-anywhere = import ../apps/nixos-anywhere.nix {
         inherit pkgs;

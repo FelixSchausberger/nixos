@@ -70,7 +70,7 @@ in {
   # Ship this host's journal to the homelab Loki over the tailnet. The
   # fully-qualified name keeps the push on tailscale0: a LAN resolver outside
   # the aggregator's clientSources must not be able to answer the short name.
-  modules.system.homelab.logging.shipEndpoint = "http://m920q.tailf2f0ca.ts.net:3100";
+  modules.system.homelab.logging.shipEndpoint = "http://${inputs.self.lib.hosts.m920q.tailnetFqdn}:3100";
 
   # Pull-based GitOps: converge to main automatically, alert on downgrades
   modules.system.comin = {

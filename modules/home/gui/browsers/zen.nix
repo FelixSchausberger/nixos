@@ -41,7 +41,7 @@ in {
       pins = {
         "Homepage" = {
           id = "44fb61d1-762c-4b90-84e9-90528be22fb4";
-          url = "https://m920q.tailf2f0ca.ts.net:8445/#tools";
+          url = "https://${inputs.self.lib.hosts.m920q.tailnetFqdn}:8445/#tools";
           position = 101;
           isEssential = true;
         };

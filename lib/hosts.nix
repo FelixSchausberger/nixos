@@ -45,6 +45,7 @@
     description = "Lenovo ThinkCentre M920q homelab server (headless base; niri session starts on projector hotplug)";
     ip = "192.168.178.2";
     tailnetIp = "100.105.37.12";
+    tailnetFqdn = "m920q.tailf2f0ca.ts.net";
     # Replays Wake-on-LAN to the desktop (hosts/m920q desktopPower).
   };
 }
