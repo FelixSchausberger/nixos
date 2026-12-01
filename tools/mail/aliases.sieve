@@ -74,6 +74,11 @@ if envelope :is "to" "news@schausberger.dev" {
     stop;
 }
 
+if envelope :is "to" "ai@schausberger.dev" {
+    fileinto :create "AI";
+    stop;
+}
+
 if envelope :is "to" "postmaster@schausberger.dev" {
     fileinto :create "Postmaster";
     stop;
