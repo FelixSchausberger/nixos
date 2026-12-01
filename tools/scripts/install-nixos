@@ -53,10 +53,10 @@ show_hosts() {
     info "Available host configurations:"
     echo
     echo "  ${GREEN}desktop${NC}           - Desktop PC with AMD RX 6700XT"
-    echo "                      Disk: EFI + 16GB swap + ext4 root"
+    echo "                      Disk: EFI + 16GB swap + ZFS (rpool, impermanence)"
     echo
     echo "  ${GREEN}surface${NC}           - Surface tablet/laptop"
-    echo "                      Disk: EFI + 8GB swap + ext4 root"
+    echo "                      Disk: EFI + 8GB swap + ZFS (rpool, impermanence)"
     echo
     echo "  ${GREEN}m920q${NC}             - Homelab server"
     echo "                      Disk: EFI + ZFS with impermanence"
