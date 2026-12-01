@@ -1,6 +1,8 @@
-# Specialisations are used only for boot-time choices (WM selection).
-# Performance profiles use runtime systemd targets (modules/system/performance-profiles.nix)
-# to avoid the evaluation overhead that each specialisation adds.
+# Specialisations are per-toplevel variations of one host: each builds its own
+# system closure that inherits the parent except for the fields below.
+# Performance profiles are build-time settings (kernel parameters and sysctls
+# in modules/system/performance-profiles.nix), not runtime systemd targets, so
+# selecting a profile costs a full closure.
 # Rule of thumb: ≤3 specialisations per host keeps heap usage under 2.5 GB.
 {
   lib,
