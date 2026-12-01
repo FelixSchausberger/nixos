@@ -20,6 +20,7 @@
     "finance@schausberger.dev"
     "shopping@schausberger.dev"
     "socials@schausberger.dev"
+    "gaming@schausberger.dev"
     "dev@schausberger.dev"
     "admin@schausberger.dev"
     "news@schausberger.dev"
