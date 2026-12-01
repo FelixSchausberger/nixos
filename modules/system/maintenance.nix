@@ -307,8 +307,10 @@ in {
                 # ConditionVirtualization=!container) is deliberately inert:
                 # systemctl start succeeds but the unit stays dead, so the
                 # rearm loop below would retry it on every run and page on a
-                # timer that can never fire on this host.
-                condition=$(${pkgs.systemd}/bin/systemctl show "$unit" --property=ConditionResult --value)
+                # timer that can never fire on this host. The condition belongs
+                # to the triggered service; a timer without conditions always
+                # reports "yes", which made this branch dead.
+                condition=$(${pkgs.systemd}/bin/systemctl show "''${unit%.timer}.service" --property=ConditionResult --value)
                 if [[ "$condition" == "no" ]]; then
                   continue
                 fi
