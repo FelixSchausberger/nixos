@@ -1521,7 +1521,7 @@ in {
            reads through, the text has a stable surface. */
         html.dark .service-card {
           background-color: rgb(15 23 42 / 0.5) !important;
-          box-shadow: 0 10px 28px rgb(0 0 0 / 0.3) !important;
+          box-shadow: none !important;
         }
 
         /* The widget strip and tab bar carry smaller text; a little more
