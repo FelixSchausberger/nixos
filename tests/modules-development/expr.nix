@@ -27,4 +27,5 @@ in {
   desktop = testDev "desktop" configs.desktop.config;
   hp-probook-wsl = testDev "hp-probook-wsl" configs.hp-probook-wsl.config;
   m920q = testDev "m920q" configs.m920q.config;
+  surface = testDev "surface" configs.surface.config;
 }

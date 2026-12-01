@@ -50,4 +50,5 @@ in {
       peer_monitor_local_fallback =
         configs.m920q.config.modules.system.homelab.tailscale.peerMonitor.alertNtfyUrl;
     };
+  surface = testTailscale "surface" configs.surface.config;
 }
