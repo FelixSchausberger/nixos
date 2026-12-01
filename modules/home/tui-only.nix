@@ -11,12 +11,6 @@ in {
     ./tui
   ];
 
-  # Enable only TUI theming for TUI-only hosts
-  theme = {
-    tui.enable = lib.mkDefault true; # Enable TUI themes
-    gui.enable = lib.mkDefault false; # Disable GUI themes
-  };
-
   # Basic home configuration
   home = {
     username = lib.mkDefault defaults.system.user;

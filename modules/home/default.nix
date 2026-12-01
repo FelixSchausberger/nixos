@@ -7,12 +7,11 @@
   inherit (inputs.self.lib) defaults;
 in {
   # Base home configuration - only TUI essentials
-  # GUI hosts should explicitly import ./gui, ./themes, ./wallpapers
+  # GUI hosts should explicitly import ./gui, ./wallpapers
   imports = [
     ./shells
     ./tui
     ./mail.nix
-    ./themes # Contains both TUI and GUI themes with separation
 
     # Prebuilt nix-index database for the user profile. The NixOS module
     # (modules/system/nix.nix) already installs a DB-wrapped nix-locate
@@ -23,12 +22,6 @@ in {
     # package and symlinks the prebuilt DB into the cache location.
     inputs.nix-index-database.homeModules.nix-index
   ];
-
-  # Default to TUI-only theming (GUI hosts can enable theme.gui.enable)
-  theme = {
-    tui.enable = lib.mkDefault true; # Enable TUI themes by default
-    gui.enable = lib.mkDefault false; # GUI themes disabled by default
-  };
 
   # Required by home-manager's contacts module (no default upstream);
   # relative path is resolved against homeDirectory
