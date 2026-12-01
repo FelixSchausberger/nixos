@@ -21,18 +21,11 @@
     extraModules ? [],
   }:
     nixosSystem {
-      specialArgs =
-        specialArgs
-        // {
-          # Make hostConfig available to all modules
-          # Merge host-specific config with defaults
-          hostConfig =
-            (inputs.self.lib.hosts.${hostName} or {})
-            // {
-              inherit (inputs.self.lib) user;
-              inherit hostName;
-            };
-        };
+      # hostConfig is a NixOS option (hosts/shared.nix) and reaches modules
+      # through _module.args. Passing a second copy here made this static
+      # registry win, so option-resolved fields - including a specialisation's
+      # wms/profile override - were invisible to system modules.
+      inherit specialArgs;
       modules =
         baseModules
         ++ [

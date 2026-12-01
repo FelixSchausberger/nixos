@@ -151,7 +151,7 @@ in {
     # Host-specific configuration using centralized host mapping
     hostConfig = {
       inherit hostName;
-      inherit (hostInfo) isGui wms;
+      inherit (hostInfo) isGui wms isWsl;
       # user and system use defaults from lib/defaults.nix
 
       # Local WSL terminals (Windows Terminal "NixOS", plain `wsl.exe`, VS Code)
