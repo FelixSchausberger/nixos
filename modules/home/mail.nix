@@ -76,6 +76,14 @@ in {
         display-name = realName;
         envelope.list."page-size" = 50;
         message.send."save-copy" = "sent";
+
+        # ManageSieve, used by `himalaya sieve` to upload and activate the
+        # alias-sorting script in tools/mail/aliases.sieve. mailbox.org runs
+        # Dovecot Pigeonhole on the standard port; the email app password
+        # authenticates there as well.
+        sieve.server = "sieve://imap.mailbox.org:4190";
+        sieve.sasl.plain.username = address;
+        sieve.sasl.plain.password.command = "${pkgs.coreutils}/bin/cat ${himalayaPassword}";
       };
     };
 
