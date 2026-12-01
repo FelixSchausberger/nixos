@@ -3,7 +3,7 @@
   lib,
   ...
 }: {
-  config = lib.mkIf (config.features.development.enable or config.hostConfig.guiApps) {
+  config = lib.mkIf config.features.development.enable {
     programs.vscodium.profiles.default.userSettings = {
       # Nix-specific settings
       "[nix]" = {

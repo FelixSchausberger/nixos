@@ -7,10 +7,11 @@
 }: let
   inherit (lib) mkOption types;
 
-  # Extended language servers and formatters only ship when development is
-  # enabled; the core set is always available. Both editors read this data and
-  # install the same package set, so they stay in lockstep.
-  developmentTools = config.features.development.enable or config.hostConfig.guiApps or false;
+  # Extended language servers and formatters ship with the development feature;
+  # the core set is always available. features.development.languages chooses
+  # toolchains (profiles/features.nix), not this server set. Both editors read
+  # the same data and install the same package set, so they stay in lockstep.
+  developmentTools = config.features.development.enable;
 
   # The debugger registry entry and each native language's debugger field share
   # one lldb-dap launch template; keep the copy here so they cannot drift.
