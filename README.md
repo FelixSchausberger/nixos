@@ -31,7 +31,6 @@ opt-in state, and sops-nix secret management.
 │   └── home/              # Home manager modules
 ├── apps/                  # Flake apps (install-remote, nixos-anywhere, keys)
 ├── droid/                 # nix-on-droid phone environment
-├── docs/site/             # Generated homelab topology page
 ├── pkgs/                  # Custom package definitions
 ├── tools/                 # Utility scripts, templates, and builders
 ├── system/                # Core system configurations (users, hardware, persistence)
