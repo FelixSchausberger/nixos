@@ -292,11 +292,15 @@ in {
   options.ai-assistants.opencode.store = {
     enable = lib.mkOption {
       type = lib.types.bool;
-      default = true;
+      default = false;
       description = ''
         Weekly maintenance for the OpenCode session store: age-cap the derived
         data, and once the database exceeds maxStoreGib, export the oldest
         eligible session trees and delete them.
+
+        Off by default: the timer used to run on every host in dry-run mode and
+        prune nothing. A host that wants it opts in here and then sets dryRun =
+        false, so the destructive path is a second explicit choice.
       '';
     };
 
