@@ -297,12 +297,10 @@
 
       name = "nixos-config";
 
-      # Only install pre-commit hooks in interactive shells, not CI
-      shellHook = ''
-        if [ -z "''${CI:-}" ]; then
-          prek install
-        fi
-      '';
+      # No hook installation here: jj never runs Git hooks, and hooks run via
+      # prek, jjpush and CI instead. A colocated workspace shares the primary
+      # checkout's hooks directory, so installing from one would rewrite the
+      # primary's shims on every shell.
     };
 
     formatter = pkgs.treefmt;
