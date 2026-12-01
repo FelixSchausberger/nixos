@@ -67,6 +67,13 @@
     lib.concatStringsSep "\n" (
       ["mkdir -p $out"]
       ++ lib.mapAttrsToList (name: path: "ln -s ${path} $out/${name}") shared.sharedSkills
+      # Rexume's stub tells the agent to run `rexume skill show`, so the guide
+      # always comes from the installed binary. It stays in this store
+      # directory because the daemon rewrites ~/.agents/skills/rexume after
+      # `rexume install`, which this host never runs.
+      ++ lib.optionals (config.tui.rexume.enable or false) [
+        "ln -s ${config.tui.rexume.package}/share/rexume/skills/rexume $out/rexume"
+      ]
     )
   );
 
@@ -159,6 +166,11 @@
         seatDir
         osc7501Dir
       ]
+      # Rexume's TUI plugin records the conversation shown in a Rex pane, which
+      # the daemon maps back to the pane for task rounds. It must stay
+      # client-side: the shared server loads the auto-discovered plugins/
+      # directory too, and the plugin's UI imports are not a server role.
+      ++ lib.optionals (config.tui.rexume.enable or false) [config.tui.rexume.pluginDirectory]
       # herdr's opencode lifecycle integration, vendored by the herdr module
       # (option tui.herdr.opencodeIntegration). Upstream registers the V2
       # integration as this directory path in cli.json; here it resolves

@@ -6,6 +6,7 @@
     ./safe-rm.nix
     ./herdr
     ./rex
+    ./rexume
     ./obsidian-skills.nix
     ./opencode
     ./opencode/opencode.nix

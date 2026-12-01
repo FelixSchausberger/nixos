@@ -87,6 +87,9 @@
         # Terminal CalDAV task manager (TUI) for the homelab PIM stack
         cfait = pkgs.callPackage ../pkgs/cfait {};
 
+        # Task orchestration for coding-agent panes in Rex (pinned musl release)
+        rexume = pkgs.callPackage ../pkgs/rexume {};
+
         # Applications
         quantumlauncher = pkgs.callPackage ../pkgs/quantumlauncher {};
 
