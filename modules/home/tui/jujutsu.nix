@@ -190,6 +190,11 @@ in {
       # <base>/nixos-ws-<task> and must not be migrated.
       workspacePrefix = "nixos-ws-";
       trunk = "main@origin";
+      # The reaper archives a top-level conversation whose workspace is gone
+      # through the shared OpenCode service instead of leaving a dead entry in
+      # the session list. The port is shared.webPort in
+      # modules/home/tui/ai-assistants/opencode/shared.nix.
+      agentApi = "http://127.0.0.1:4096";
       gc.enable = false;
       tui.enable = true;
     };
