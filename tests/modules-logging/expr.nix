@@ -69,7 +69,11 @@ in
   # The aggregator ships to itself, so Loki's own journal must be dropped
   # before the pipeline instead of stored and filtered by the dashboard.
   assert lib.hasInfix "loki\\\\.service" m920q.config.environment.etc."alloy/config.alloy".text;
-  assert !(lib.hasInfix "loki\\\\.service" desktop.config.environment.etc."alloy/config.alloy".text); {
+  assert !(lib.hasInfix "loki\\\\.service" desktop.config.environment.etc."alloy/config.alloy".text);
+  # environment.etc only rewrites the River file and the nixpkgs module adds no
+  # trigger, so without this the running pipeline ignores a deploy.
+  assert m920q.config.systemd.services.alloy.restartTriggers
+  == [m920q.config.environment.etc."alloy/config.alloy".source]; {
     loki_enabled = m920q.config.services.loki.enable;
     loki_port = ml.lokiPort;
     loki_log_level = m920q.config.services.loki.configuration.server.log_level;
