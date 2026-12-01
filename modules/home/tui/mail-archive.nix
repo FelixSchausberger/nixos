@@ -78,7 +78,14 @@ in {
     services.mbsync = {
       enable = true;
       frequency = "daily";
-      preExec = "mkdir -p %h/Maildir/mail-archive";
+      # systemd runs ExecStartPre without a PATH; the bare `mkdir` failed with
+      # 203/EXEC on the first archive timer run.
+      preExec = "${pkgs.coreutils}/bin/mkdir -p %h/Maildir/mail-archive";
     };
+
+    # The module's default `mbsync --all --verbose` only walks groups and
+    # proved unreliable with this channel; sync the channel by name, which is
+    # the command the manual archive test used.
+    systemd.user.services.mbsync.Service.ExecStart = lib.mkForce "${pkgs.isync}/bin/mbsync archive-main";
   };
 }
