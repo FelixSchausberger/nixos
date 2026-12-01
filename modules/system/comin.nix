@@ -107,6 +107,14 @@
         stuck=1
         reason="status-unavailable"
         detail="comin status failed: ''${status//$'\n'/ }"
+      elif ! grep -q '^  Builder$' <<<"$status" || ! grep -q '^  Deployer$' <<<"$status"; then
+        # Every extraction below keys on these headings. If upstream changes
+        # their spelling or indentation, every field is empty, every grep is
+        # false, and the state-clearing branch reports a healthy deployment:
+        # the exact silent failure this guard exists to turn into a page.
+        stuck=1
+        reason="status-unparseable"
+        detail="comin status lacks the Builder or Deployer section; the health check parser no longer matches"
       else
         builder="$(printf '%s\n' "$status" | sed -n '/^  Builder$/,/^  Deployer$/p')"
         deployer="$(printf '%s\n' "$status" | sed -n '/^  Deployer$/,$p')"
