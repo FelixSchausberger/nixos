@@ -202,9 +202,19 @@
           else
             deploy_since=$(cat "$health_dir/deploy-since" 2>/dev/null || echo "$now")
             if [ $((now - deploy_since)) -gt 1800 ]; then
-              stuck=1
-              reason="deploy-stuck"
-              detail="deployment $deploy_uuid has been running for more than 30 minutes"
+              # An interrupted deployment keeps status "running" in comin's
+              # store forever and a restart does not clear it. A running
+              # deployment whose outpath is already the active system has
+              # landed: only the record is stale, so there is nothing to page
+              # or restart. A switch that hangs before the flip still pages.
+              deployer_out="$(printf '%s\n' "$deployer" | sed -n 's/^    Outpath //p' | head -n1)"
+              if [ -n "$deployer_out" ] && [ "$(readlink -f /run/current-system 2>/dev/null)" = "$deployer_out" ]; then
+                rm -f "$health_dir/deploy-uuid" "$health_dir/deploy-since"
+              else
+                stuck=1
+                reason="deploy-stuck"
+                detail="deployment $deploy_uuid has been running for more than 30 minutes"
+              fi
             fi
           fi
         elif [ "$stuck" = 0 ]; then
