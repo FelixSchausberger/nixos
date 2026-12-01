@@ -1,8 +1,8 @@
-# Build-time deployment validation: fails evaluation when critical services
-# are missing from the generated unit tree instead of warning at activation
-# time. Runtime health checks live in modules/system/maintenance.nix
-# (system-health-check); interactive inspection stays available through the
-# validate-system CLI.
+# Build-time deployment validation: fails evaluation when a critical service
+# is missing from the generated unit tree. That checks existence, not
+# enablement: journald and dbus are pulled in without a wantedBy. Runtime state
+# belongs to the nightly health check (modules/system/maintenance.nix) and the
+# interactive validate-system CLI below.
 {
   config,
   lib,
@@ -104,6 +104,10 @@ in {
           printf "  %b%s%b %s%s\n" "$color" "$icon" "$fmt_reset" "$label" "$message"
         }
 
+        # The profile is root-owned, so nix-env refuses to list generations
+        # for the normal user this CLI is meant for. Resolve the running
+        # generation from the profile symlinks first; nix-env stays as the
+        # fallback when the links have been rotated away.
         generation_from_symlinks() {
           local current="$1"
           local nullglob_state
@@ -206,23 +210,12 @@ in {
         fi
 
         section "Reboot"
-        current_kernel=$(readlink -f /run/current-system/kernel 2>/dev/null || echo "unknown")
-        booted_kernel=$(readlink -f /run/booted-system/kernel 2>/dev/null || echo "unknown")
-        # boot.kernelParams changes leave the kernel path untouched but stay
-        # inert until a reboot, so the kernel-params file - a whitespace-
-        # separated kernel cmdline fragment, compared word-deduplicated
-        # because module param assignment is last-wins - belongs in this
-        # check alongside the kernel itself. The same rule backs the nightly
-        # maintenance Reboot Pending alert.
-        params_drift=0
-        if [[ -f /run/current-system/kernel-params && -f /run/booted-system/kernel-params ]] && ! ${pkgs.diffutils}/bin/cmp -s <(${pkgs.gnugrep}/bin/grep -aoE '[^[:blank:][:cntrl:]]+' /run/current-system/kernel-params | ${pkgs.coreutils}/bin/sort -u) <(${pkgs.gnugrep}/bin/grep -aoE '[^[:blank:][:cntrl:]]+' /run/booted-system/kernel-params | ${pkgs.coreutils}/bin/sort -u); then
-          params_drift=1
-        fi
-        if [[ "$current_kernel" == "$booted_kernel" && $params_drift -eq 0 ]]; then
+        ${(import ../../lib/reboot-pending.nix {inherit pkgs;})}
+        if [[ -z "$current_kernel" || -z "$booted_kernel" ]]; then
+          status_line info "Kernel" "unavailable"
+        elif [[ $kernel_dirty -eq 0 && $params_dirty -eq 0 ]]; then
           status_line ok "Kernel" "up to date ($booted_kernel)"
-        elif [[ "$current_kernel" == "unknown" || "$booted_kernel" == "unknown" ]]; then
-          status_line info "Kernel" "unavailable ($current_kernel vs $booted_kernel)"
-        elif [[ "$current_kernel" != "$booted_kernel" ]]; then
+        elif [[ $kernel_dirty -eq 1 ]]; then
           status_line warn "Kernel" "reboot pending: running $booted_kernel -> deployed $current_kernel"
         else
           status_line warn "Kernel" "reboot pending: deployed kernel-params differ from booted"
