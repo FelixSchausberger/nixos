@@ -80,6 +80,16 @@
         expression = "^[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9:.]+ \\[(?P<app_level>emerg|alert|crit|error|warn|notice|info|debug)\\]"
       }
     
+      // zigbee2mqtt colourises the level on stdout: `[2026-12-01 08:27:19]
+      // ESC[33mwarningESC[39m: ...`. A light that stops answering (`z2m:
+      // Failed to ping`) therefore stayed level="info" and the error view
+      // never showed a device dropping off the mesh. The colour escape is
+      // part of the shape, not noise to strip: it is what keeps the match
+      // from firing on the word "warning" inside a message body.
+      stage.regex {
+        expression = "\\] \\x1b\\[[0-9;]*m(?P<app_level>warning|error)\\x1b\\[39m"
+      }
+    
       // Rust env_logger (Vaultwarden): `[timestamp][error][ERROR]`.
       stage.regex {
         expression = "\\]\\[(?P<app_level>error|warn|info|debug|trace)\\]"

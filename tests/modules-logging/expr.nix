@@ -66,6 +66,9 @@ in
   # stores at PRIORITY=6; without this pattern the line stays level="info" and
   # an outage never reaches the error view.
   assert lib.hasInfix "app_level>emerg|alert|crit" m920q.config.environment.etc."alloy/config.alloy".text;
+  # zigbee2mqtt colourises its level on stdout, so a device that stops
+  # answering is only visible if the coloured shape is lifted too.
+  assert lib.hasInfix "app_level>warning|error" m920q.config.environment.etc."alloy/config.alloy".text;
   # The aggregator ships to itself, so Loki's own journal must be dropped
   # before the pipeline instead of stored and filtered by the dashboard.
   assert lib.hasInfix "loki\\\\.service" m920q.config.environment.etc."alloy/config.alloy".text;
