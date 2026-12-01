@@ -9,6 +9,11 @@
 # Heavy homelab services (Immich, Nextcloud, Monitoring) are not imported
 # because they require databases, external storage, etc. Their port values
 # are referenced via the shared homelabPorts attrset.
+#
+# Layer: Caddy's routing, served over plain HTTP. Production puts the
+# Tailscale HTTPS front in front of it (tailnetDomain); this VM forces an
+# http:// URL because it cannot obtain a certificate, so the Tailscale Serve
+# and TLS layer is not covered here.
 {inputs, ...}: {
   name = "caddy-proxy";
 

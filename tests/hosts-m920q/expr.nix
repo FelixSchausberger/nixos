@@ -1,6 +1,7 @@
 # Test: m920q host configuration builds correctly
 {flake, ...}: let
   inherit (flake.nixosConfigurations.m920q) config;
+  inherit (flake.nixosConfigurations.m920q.pkgs) lib;
 in {
   # Test: Host name is set correctly
   hostname = config.networking.hostName;
@@ -108,4 +109,19 @@ in {
   # the one m920q runs.
   uxplay_vsync_disabled =
     builtins.match ".*-vsync no.*" (toString config.systemd.user.services.uxplay.serviceConfig.ExecStart) != null;
+
+  # Test: production runs the GUI receiver, not the headless mode the
+  # streaming VM test exercises. The gui unit renders through waylandsink and
+  # follows the niri session; the headless HDMI-hotplug unit and udev rule
+  # must be absent here.
+  uxplay_gui_uses_waylandsink =
+    builtins.match ".*waylandsink.*" (toString config.systemd.user.services.uxplay.serviceConfig.ExecStart) != null;
+  uxplay_gui_binds_to_niri_session =
+    config.systemd.user.services.uxplay.bindsTo
+    == ["niri-session.target"]
+    && config.systemd.user.services.uxplay.after == ["niri-session.target"];
+  uxplay_gui_started_with_niri_session =
+    config.systemd.user.services.uxplay.wantedBy == ["niri-session.target"];
+  no_headless_uxplay_unit = !(config.systemd.services ? uxplay-hotplug);
+  no_headless_uxplay_rule = !(lib.hasInfix "uxplay-hotplug" config.services.udev.extraRules);
 }
