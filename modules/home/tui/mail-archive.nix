@@ -57,6 +57,19 @@ in {
         create = "maildir";
         remove = "none";
         expunge = "none";
+        # A bare Channel is not synced by `mbsync --all`; the timer would run
+        # and do nothing. Wrap it in a group so --all has something to sync.
+        # The group channel does not inherit the account-level create/remove/
+        # expunge settings, so set them here explicitly.
+        groups.archive.channels.main = {
+          patterns = ["*"];
+          extraConfig = {
+            Create = "Near";
+            Remove = "None";
+            Expunge = "None";
+            SyncState = "*";
+          };
+        };
       };
     };
 
