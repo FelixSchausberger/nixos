@@ -46,6 +46,15 @@
     wallpaper = ../../../modules/home/wallpapers/${backgroundFile};
   };
 
+  # Both units restart every 3 s, which never reaches systemd's default
+  # five-in-ten-seconds: a permanent failure would restart forever without
+  # ever showing up as failed. Five starts in five minutes ends the loop as a
+  # failed unit, which the ServiceFailed rule already pages on.
+  startLimit = {
+    StartLimitIntervalSec = 300;
+    StartLimitBurst = 5;
+  };
+
   # The API keys never reach the browser. sops renders them into a user-owned
   # environment file; the underlying secrets stay root-owned and at their
   # existing permissions. The Immich preview needs a scoped key (asset.read +
@@ -270,6 +279,7 @@ in {
       partOf = ["niri-session.target"];
       bindsTo = ["niri-session.target"];
       wantedBy = ["niri-session.target"];
+      unitConfig = startLimit;
       serviceConfig = {
         ExecStart = lib.getExe kioskPackage;
         Environment = ["KIOSK_CONFIG=${configFile}"];
@@ -298,6 +308,7 @@ in {
       partOf = ["niri-session.target" cfg.browserUnit];
       bindsTo = ["niri-session.target" cfg.browserUnit];
       wantedBy = ["niri-session.target"];
+      unitConfig = startLimit;
       serviceConfig = {
         ExecStart = lib.getExe' kioskPackage "media-kiosk-controller";
         Environment = ["KIOSK_API=http://127.0.0.1:${toString cfg.port}"];

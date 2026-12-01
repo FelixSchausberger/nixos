@@ -81,6 +81,14 @@ in {
       # every spawn bind that relies on it (sh, bash, noctalia, walker).
       # Same reason nixpkgs' own niri module sets this false.
       enableDefaultPath = false;
+      unitConfig = {
+        # 2 s restarts reach systemd's default five-in-ten-seconds in about
+        # 8 s, after which every hotplug start is refused for the rest of the
+        # boot. Five in five minutes still ends a crash loop as a failed unit,
+        # and the hotplug helper resets the counter when a display appears.
+        StartLimitIntervalSec = 300;
+        StartLimitBurst = 5;
+      };
       serviceConfig = {
         Restart = "on-failure";
         RestartSec = 2;
