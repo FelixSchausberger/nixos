@@ -40,9 +40,9 @@
   # User units carry their own service name in __journal__systemd_user_unit;
   # without that label every kiosk or status-bar line collapses into
   # user@1000.service and per-service views cannot name the failing unit.
-  alloyConfig = endpoint: host: syslog: ''
+  alloyConfig = endpoint: host: selfJournal: syslog: ''
     loki.relabel "journal" {
-      forward_to = []
+      forward_to = []${selfJournal}
 
       rule {
         source_labels = ["__journal__systemd_unit"]
@@ -102,6 +102,16 @@
       // Jellyfin/.NET prefixes each line with a three-letter level.
       stage.regex {
         expression = "\\[(?P<app_level>ERR|WRN|INF|DBG|FTL|TRC)\\]"
+      }
+
+      // nginx writes `2026/12/01 10:00:03 [crit] ...` to stderr, which
+      // journald stores at PRIORITY=6: a failed upstream such as `connect() to
+      // unix:/run/phpfpm/nextcloud.sock failed` stayed level="info" and never
+      // reached the error view. The timestamp anchors the match to nginx's
+      // shape, so a bracketed word inside another program's message does not
+      // override that program's journald severity.
+      stage.regex {
+        expression = "^[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9:.]+ \\[(?P<app_level>emerg|alert|crit|error|warn|notice|info|debug)\\]"
       }
 
       // Rust env_logger (Vaultwarden): `[timestamp][error][ERROR]`.
@@ -190,6 +200,25 @@
     then cfg.shipEndpoint
     else "http://127.0.0.1:${toString cfg.lokiPort}";
   alloyEnabled = cfg.enable || cfg.shipEndpoint != null;
+
+  # The aggregator ships every journal to its own Loki listener, including
+  # Loki's own. Grafana's logs dashboard refreshes every 30 s and cancels the
+  # query in flight, which Loki answers with `failed mapping AST` at warn and
+  # scheduler `context canceled` errors at error; those lines then arrive back
+  # as log entries, and the dashboard carries a pattern list to hide them. The
+  # store's own journal is not fleet signal - its health is on the Prometheus
+  # scrape - so the aggregator drops it before the pipeline instead of storing
+  # and filtering it. Client hosts never run the unit, so the rule is rendered
+  # only where Loki stores the logs. The line padding is applied here because
+  # an indented string strips the indentation its own lines carry.
+  selfJournalRule = lib.optionalString cfg.enable (lib.replaceStrings ["\n"] ["\n  "] ''
+
+    // Dropping the store's own journal breaks the ship-to-itself loop.
+    rule {
+      source_labels = ["__journal__systemd_unit"]
+      regex         = "loki\\.service"
+      action        = "drop"
+    }'');
 
   # Syslog receiver for the SLZB coordinator on the aggregator only. The
   # device buffers its boot log and flushes it when the sender starts, so the
@@ -361,7 +390,7 @@ in {
       # final batch with "connect: connection refused".
       systemd.services.alloy.after = lib.optional cfg.enable "loki.service";
       environment.etc."alloy/config.alloy".text =
-        alloyConfig alloyEndpoint config.networking.hostName syslogComponent;
+        alloyConfig alloyEndpoint config.networking.hostName selfJournalRule syslogComponent;
       # Alloy keeps its journal read position under its state directory. That
       # lives on tmpfs, so an unpersisted cursor is lost every boot and the last
       # max_age window is shipped again; persisting it lets a restart resume
