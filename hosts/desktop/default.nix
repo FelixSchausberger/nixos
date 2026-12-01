@@ -13,6 +13,7 @@
   hostLib = import ../lib.nix;
   hostName = "desktop";
   hostInfo = inputs.self.lib.hosts.${hostName};
+  retention = import ../../lib/sanoid-retention.nix;
   inherit (hostInfo) lanMac;
 in {
   imports =
@@ -344,15 +345,7 @@ in {
     # com.sun:auto-snapshot=false dataset property opts zfstools out
     # (one-time `zfs set`; retained history destroyed once manually).
     # Retention follows the m920q pattern agreed 2026-09-16.
-    sanoidDatasets."rpool/eyd/per" = {
-      frequently = 8;
-      hourly = 24;
-      daily = 7;
-      weekly = 2;
-      monthly = 3;
-      yearly = 0;
-      recursive = true;
-    };
+    sanoidDatasets."rpool/eyd/per" = retention.sourcePer;
     sanoidDatasets."dpool/games" = {
       # sanoid-only like rpool/eyd/per: opt zfstools out once with
       # `zfs set com.sun:auto-snapshot=false dpool/games`.
@@ -371,24 +364,11 @@ in {
     # a policy here each replica keeps everything the source ever pruned and
     # the 1TB pool fills with stale nightlies. Monthlies are the long-term
     # layer; the finer layers stay on the source.
-    sanoidDatasets."bpool/desktop/home" = {
-      hourly = 0;
-      daily = 0;
-      weekly = 0;
-      monthly = 24;
-      yearly = 0;
-    };
-    sanoidDatasets."bpool/desktop/per" = {
-      hourly = 0;
-      daily = 0;
-      weekly = 0;
-      monthly = 24;
-      yearly = 0;
-      # The replica is recursive (per/repos and future children). Without
-      # this, sanoid prunes only the parent and every received child
-      # snapshot the source ages out stays pinned here forever.
-      recursive = true;
-    };
+    sanoidDatasets."bpool/desktop/home" = retention.replicaMonthly;
+    # The replica is recursive (per/repos and future children). Without this,
+    # sanoid prunes only the parent and every received child snapshot the
+    # source ages out stays pinned here forever.
+    sanoidDatasets."bpool/desktop/per" = retention.replicaMonthly // {recursive = true;};
     sanoidDatasets."bpool/desktop/games" = {
       # Each game snapshot pins the depots Steam replaced. Six monthlies
       # keep a restore point beyond the current update cycle without
