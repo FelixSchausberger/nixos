@@ -1473,10 +1473,11 @@ in {
         # groups, and every group on this page is style: row.
         useEqualHeights = true;
         fullWidth = true;
-        # Glass cards over the wallpaper background below. `xl` deepens the
-        # backdrop blur; the dark surface override in customCSS carries the
-        # actual contrast, since the default dark card is only a 5% white tint.
-        cardBlur = "xl";
+        # Glass cards over the wallpaper background below. `lg` keeps the
+        # backdrop soft without the heavy smear `xl` gives; the slate surface in
+        # customCSS is deliberately half-transparent so the wallpaper still
+        # reads through the glass.
+        cardBlur = "lg";
         # A powered-off host leaves its PrometheusMetric blocks empty; hide the
         # fetch-error text so that reads as "no data", not a broken widget.
         hideErrors = true;
@@ -1487,17 +1488,16 @@ in {
         # Wallpaper served by the caddy proxy. With backgroundWallpaperDir set,
         # the selector publishes current.jpg there on every change; otherwise
         # the static file from modules/home/wallpapers is used. `opacity` is
-        # the image's share, so 45 paints a 55% theme-colour scrim over it;
-        # `blur` and `brightness` are backdrop filters on the content wrapper,
-        # which soften and darken the busy parts without touching the cards.
+        # the image's share, so 55 paints a 45% theme-colour scrim over it:
+        # enough to calm a busy photo without hiding it. No backdrop blur or
+        # brightness here; those soften the whole wallpaper, not just the busy
+        # parts, and the card glass already blurs its own backdrop.
         background = {
           image =
             if cfg.backgroundWallpaperDir != null
             then "${wallpaperOrigin}/bg/current.jpg"
             else "${wallpaperOrigin}/bg/${backgroundFile}";
-          opacity = 45;
-          blur = "sm";
-          brightness = "75";
+          opacity = 55;
         };
         target = "_blank";
         quicklaunch = {
@@ -1516,21 +1516,23 @@ in {
         }
 
         /* Homepage's dark cards are only a 5% white tint over the wallpaper;
-           with a photographic background that is not enough contrast for the
-           text. Give the service cards, the boxed widget strip and the tab bar
-           a slate surface, and deepen the card shadow. */
-        html.dark .service-card,
-        html.dark #information-widgets,
-        html.dark #myTab {
-          background-color: rgb(15 23 42 / 0.72) !important;
+           that is too thin for text, but a nearly opaque card kills the glass.
+           Half-transparent slate is the balance: the blurred wallpaper still
+           reads through, the text has a stable surface. */
+        html.dark .service-card {
+          background-color: rgb(15 23 42 / 0.5) !important;
+          box-shadow: 0 10px 28px rgb(0 0 0 / 0.3) !important;
         }
 
-        html.dark .service-card {
-          box-shadow: 0 10px 28px rgb(0 0 0 / 0.35) !important;
+        /* The widget strip and tab bar carry smaller text; a little more
+           surface keeps them legible without matching the cards exactly. */
+        html.dark #information-widgets,
+        html.dark #myTab {
+          background-color: rgb(15 23 42 / 0.55) !important;
         }
 
         html.dark .service-card:hover {
-          background-color: rgb(30 41 59 / 0.82) !important;
+          background-color: rgb(30 41 59 / 0.62) !important;
         }
 
         /* The opacity scrim is uniform; a soft vignette pulls the edges down
@@ -1543,7 +1545,7 @@ in {
           background: radial-gradient(
             ellipse at center,
             transparent 35%,
-            rgb(2 6 23 / 0.45) 100%
+            rgb(2 6 23 / 0.3) 100%
           );
         }
 
