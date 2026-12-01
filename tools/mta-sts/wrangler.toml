@@ -1,0 +1,12 @@
+name = "mta-sts"
+main = "worker.js"
+compatibility_date = "2026-11-30"
+
+# A Workers Custom Domain creates the proxied DNS record and the edge
+# certificate for mta-sts.schausberger.dev; the name cannot be grey-clouded,
+# and the certificate CA is Cloudflare's choice, which is why the zone's CAA
+# set allows Let's Encrypt, Google Trust Services, SSL.com and the two CAs
+# Cloudflare injects on its own.
+[[routes]]
+pattern = "mta-sts.schausberger.dev"
+custom_domain = true

@@ -11,6 +11,7 @@ in {
   imports = [
     ./shells
     ./tui
+    ./mail.nix
     ./themes # Contains both TUI and GUI themes with separation
 
     # Prebuilt nix-index database for the user profile. The NixOS module

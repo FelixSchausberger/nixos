@@ -7,6 +7,7 @@
     ./mpv.nix # General-purpose media player, fork of MPlayer and mplayer2
     ./obsidian.nix # A powerful knowledge base
     ./prusaslicer.nix # G-code generator for 3D printer (kept separate due to activation scripts)
+    ./thunderbird.nix # Declarative mail, calendar and contacts client
     ./sioyek.nix # A PDF viewer
     ./spicetify.nix # Play music from the Spotify music service
   ];

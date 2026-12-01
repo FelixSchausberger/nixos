@@ -210,19 +210,21 @@ in {
             else "https://${config.modules.system.homelab.caddyProxy.tailnetDomain}/nextcloud/"
           );
 
-        # Outgoing mail goes through Gmail over SSL on 465, authenticating as
-        # the account itself. Gmail refuses plain password auth unless the
-        # account has 2FA, so the password is a 16-character app password.
+        # Outgoing mail goes through mailbox.org over SSL on 465,
+        # authenticating as the account itself. With 2FA enabled the main
+        # password is refused, so the stored credential is a mailbox.org app
+        # password scoped to SMTP. The From alias must exist on the account,
+        # otherwise mailbox.org rejects the sender.
         # The password is not a setting: it is a credential applied to
         # config.php by nextcloud-mail-password, sourced from sops.
         mail_smtpmode = "smtp";
-        mail_smtphost = "smtp.gmail.com";
+        mail_smtphost = "smtp.mailbox.org";
         mail_smtpport = 465;
         mail_smtpsecure = "ssl";
         mail_smtpauth = true;
-        mail_smtpname = "fel.schausberger@gmail.com";
-        mail_from_address = "fel.schausberger";
-        mail_domain = "gmail.com";
+        mail_smtpname = "felix@schausberger.dev";
+        mail_from_address = "cloud";
+        mail_domain = "schausberger.dev";
 
         # Run maintenance (DB migrations, scans) outside active hours.
         maintenance_window_start = 1;
@@ -317,6 +319,11 @@ in {
       after = ["nextcloud-setup.service"];
       requires = ["nextcloud-setup.service"];
       wantedBy = ["multi-user.target"];
+      # Re-apply the credential when the encrypted file changes; without this a
+      # rotated app password would sit in sops while config.php kept the old
+      # one, and Nextcloud's mail would fail until the unit was restarted by
+      # hand.
+      restartTriggers = [config.sops.secrets."mailbox/nextcloud".path];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -325,7 +332,7 @@ in {
       };
       script = ''
         ${lib.getExe config.services.nextcloud.occ} config:system:set mail_smtppassword \
-          --value "$(cat ${config.sops.secrets."nextcloud/app-password".path})"
+          --value "$(cat ${config.sops.secrets."mailbox/nextcloud".path})"
       '';
     };
 
@@ -403,10 +410,11 @@ in {
       mode = "0440";
     };
 
-    # Gmail app password for outgoing mail, applied to config.php by
-    # nextcloud-mail-password. The account has 2FA, so Gmail only accepts an
-    # app password for SMTP authentication.
-    sops.secrets."nextcloud/app-password" = {
+    # mailbox.org app password for outgoing mail, applied to config.php by
+    # nextcloud-mail-password. It lives under mailbox/ with the other
+    # mailbox.org app passwords; the nextcloud owner makes it readable by the
+    # service that applies it.
+    sops.secrets."mailbox/nextcloud" = {
       owner = "nextcloud";
       group = "nextcloud";
       mode = "0440";
