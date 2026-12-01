@@ -477,13 +477,16 @@ in {
     };
   };
 
-  # glibc 2.44-57 carries CVE-2026-84243 (high) and nixos-unstable has no
-  # fixed build yet. Keep critical CVEs paging while muting the high-severity
-  # bucket that contains the one finding we cannot act on; the service
-  # recreates the silence after an Alertmanager restart and stops doing so at
-  # the fixed expiry. Remove this block once the channel ships the patch.
+  # Two findings in the high bucket have no fixed build in nixos-unstable:
+  # glibc 2.44-57 (CVE-2026-84243) and nmap 7.991 (NIXPKGS-2026-3680, five
+  # parser CVEs; the tool only reads hostile input when run by hand). Keep
+  # critical CVEs paging while muting the high-severity bucket that holds
+  # them; the service recreates the silence after an Alertmanager restart and
+  # stops doing so at the fixed expiry. That expiry is the review date for
+  # both: whoever renews it checks each package has moved instead of dropping
+  # the silence once glibc is patched and paging for nmap instead.
   systemd.services.alertmanager-cve-silence = {
-    description = "Time-boxed silence for the unfixable glibc CVE";
+    description = "Time-boxed silence for the unfixable high CVEs";
     after = ["alertmanager.service"];
     wants = ["alertmanager.service"];
     wantedBy = ["multi-user.target"];
@@ -521,7 +524,7 @@ in {
       payload=$(jq -n \
         --arg starts "$starts" \
         --arg ends "$end" \
-        --arg comment "glibc CVE-2026-84243 has no fix in nixos-unstable as of 2026-11-25; review by $end" \
+        --arg comment "glibc CVE-2026-84243 and nmap NIXPKGS-2026-3680 have no fix in nixos-unstable as of 2026-12-01; review by $end" \
         '{
           matchers: [
             {name: "alertname", value: "NixpkgsVulnerability", isRegex: false, isEqual: true},
