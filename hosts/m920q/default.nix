@@ -47,7 +47,7 @@
   homelabAlertsUrl = "http://127.0.0.1:2586/homelab-alerts";
 
   # MagicDNS name under which Caddy, zellijWeb and opencodeWeb serve.
-  tailnetFqdn = "m920q.tailf2f0ca.ts.net";
+  inherit (hostInfo) tailnetFqdn;
 
   ntfySmartNotify = pkgs.writeShellScript "ntfy-smart-notify" ''
     exec ${pkgs.curl}/bin/curl -s -o /dev/null \

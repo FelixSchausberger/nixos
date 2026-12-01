@@ -8,10 +8,11 @@
 # reading the token fresh each run keeps rotation in a single place (sops).
 {
   config,
+  inputs,
   pkgs,
   ...
 }: let
-  host = "m920q.tailf2f0ca.ts.net";
+  host = inputs.self.lib.hosts.m920q.tailnetFqdn;
   httpsPort = "8443";
   session = "homelab";
   tokenFile = config.sops.secrets."zellij-token".path;
