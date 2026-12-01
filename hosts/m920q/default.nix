@@ -30,6 +30,7 @@
   hostLib = import ../lib.nix;
   hostName = "m920q";
   hostInfo = inputs.self.lib.hosts.${hostName};
+  retention = import ../../lib/sanoid-retention.nix;
   inherit (inputs.self.lib) user;
 
   # Intel LMS wrapped in an FHS env (Ubuntu deb, see pkgs/intel-lms). The
@@ -976,15 +977,7 @@ in {
       # via frequently=8). Retention cut 2026-09-16: monthly 12->3, yearlies
       # dropped; two overlapping engines pinned 144G of snapshot-unique
       # data on rpool (2026-09-15 incident).
-      sanoidDatasets."rpool/eyd/per" = {
-        frequently = 8;
-        hourly = 24;
-        daily = 7;
-        weekly = 2;
-        monthly = 3;
-        yearly = 0;
-        recursive = true;
-      };
+      sanoidDatasets."rpool/eyd/per" = retention.sourcePer;
       sanoidDatasets."dpool/data" = {
         hourly = 24;
         daily = 7;
@@ -1008,32 +1001,12 @@ in {
       # a policy here each replica keeps everything the source ever pruned
       # (observed: 2678 stale snapshots pinning ~600G on the dpool replica).
       # Monthlies are the long-term layer; finer types stay on the source.
-      sanoidDatasets."bpool/backup/data" = {
-        hourly = 0;
-        daily = 0;
-        weekly = 0;
-        monthly = 24;
-        yearly = 0;
-      };
-      sanoidDatasets."bpool/backup/per" = {
-        hourly = 0;
-        daily = 0;
-        weekly = 0;
-        monthly = 24;
-        yearly = 0;
-        # The replica is recursive (per/repos and future children). Without
-        # this, sanoid prunes only the parent and every received child
-        # snapshot the source ages out stays pinned here forever.
-        recursive = true;
-      };
-      sanoidDatasets."bpool/backup/home" = {
-        hourly = 0;
-        daily = 0;
-        weekly = 0;
-        monthly = 24;
-        yearly = 0;
-        recursive = true;
-      };
+      sanoidDatasets."bpool/backup/data" = retention.replicaMonthly;
+      # The replica is recursive (per/repos and future children). Without
+      # this, sanoid prunes only the parent and every received child snapshot
+      # the source ages out stays pinned here forever.
+      sanoidDatasets."bpool/backup/per" = retention.replicaMonthly // {recursive = true;};
+      sanoidDatasets."bpool/backup/home" = retention.replicaMonthly // {recursive = true;};
       syncoidCommands = {
         "dpool-data-to-bpool-backup" = {
           source = "dpool/data";
