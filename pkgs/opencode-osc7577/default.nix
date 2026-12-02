@@ -18,6 +18,14 @@ stdenvNoCC.mkDerivation {
 
   dontBuild = true;
 
+  postPatch = ''
+    # The fleet starts the V2 TUI as `opencode2`. Rex checks the reported
+    # program against the running process, so report the command that is
+    # actually running; `opencode` would be rejected as program_differs.
+    substituteInPlace src/tui.ts \
+      --replace-fail '"opencode", "--session", current' '"opencode2", "--session", current'
+  '';
+
   installPhase = ''
     runHook preInstall
     mkdir -p $out/share/opencode-osc7577

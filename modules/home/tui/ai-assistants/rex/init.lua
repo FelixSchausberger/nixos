@@ -60,12 +60,14 @@ bind("shift+r", "client.config.reload")
 -- a program needs it.
 bind("ctrl+b", "pane.send_key", { key = "ctrl+b" })
 
--- OpenCode reports its displayed session over OSC 7577. Resume it in the same
+-- OpenCode reports its displayed session over OSC 7577. The fleet starts the
+-- V2 TUI as `opencode2`, and Rex matches the reported command against the
+-- running process, so the rule names that command. Resume it in the same
 -- store: keep the topology flags, drop the ones that picked a session or
 -- started a task. --auto is dropped so a resumed worker does not silently
 -- approve permissions it was not started with.
-rex.set("resume.trust.opencode", {
-  command = { "opencode", "--session", rex.match.id },
+rex.set("resume.trust.opencode2", {
+  command = { "opencode2", "--session", rex.match.id },
   -- Keep the store selection when a worker was started against a non-default
   -- database; the built-in rule does the same.
   env = { OPENCODE_DB = "keep" },
