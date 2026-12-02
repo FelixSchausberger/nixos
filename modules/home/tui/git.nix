@@ -75,11 +75,11 @@ in {
       # silently override them everywhere.
       Include ~/.ssh/config.d/private.conf
 
-      # Pixel 9a over the tailnet: sshd runs inside the nix-on-droid
+      # Pixel 10a over the tailnet: sshd runs inside the nix-on-droid
       # environment (see droid/default.nix), listening on 8022, and the
       # MagicDNS short name resolves through 100.100.100.100.
       Host pixel
-          HostName pixel-9a
+          HostName pixel-10a
           User nix-on-droid
           Port 8022
           IdentityFile ~/.ssh/id_ed25519

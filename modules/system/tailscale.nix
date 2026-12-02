@@ -226,7 +226,7 @@ in {
       peer = lib.mkOption {
         type = lib.types.str;
         default = "";
-        example = "pixel-9a";
+        example = "pixel-10a";
         description = "Tailnet peer (MagicDNS name or 100.x address) probed each interval.";
       };
       intervalSec = lib.mkOption {
