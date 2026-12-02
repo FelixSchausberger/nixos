@@ -1614,6 +1614,26 @@ in {
           background-color: rgb(30 41 59 / 0.55) !important;
         }
 
+        /* Group headings (AMT, Backups, Infrastructure, ...) sit directly on
+           the wallpaper, unlike the cards. Blur only the 2px band behind each
+           heading row, not the page, and add a dark text/icon shadow; the
+           wallpaper outside the headings stays sharp. */
+        html.dark .services-group button.group {
+          -webkit-backdrop-filter: blur(2px);
+          backdrop-filter: blur(2px);
+        }
+
+        html.dark .service-group-name {
+          text-shadow:
+            0 1px 2px rgb(0 0 0 / 0.9),
+            0 2px 10px rgb(0 0 0 / 0.6);
+        }
+
+        html.dark .service-group-icon,
+        html.dark .services-group button.group > svg {
+          filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.85));
+        }
+
         /* The opacity scrim is uniform; a soft vignette pulls the edges down
            so the eye lands on the centre without dimming it further. */
         #background::after {
