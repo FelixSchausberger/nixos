@@ -284,5 +284,23 @@
     machine.succeed("curl -s -o /tmp/current-wallpaper.jpg -H 'Host: m920q.test.local' http://127.0.0.1/bg/current.jpg")
     magic = machine.succeed("od -An -tx1 -N3 /tmp/current-wallpaper.jpg | tr -d ' \\n'")
     assert magic == "ffd8ff", f"dynamic wallpaper route did not serve a JPEG: {magic!r}"
+
+    # 10. Access logs land in the journal as JSON. Caddy redacts credential
+    # headers itself; the log filter must drop OAuth-style query keys before
+    # the line reaches the journal, where Alloy picks it up.
+    machine.succeed(
+        "curl -s -o /dev/null -H 'Host: m920q.test.local' "
+        "-H 'Cookie: session=vm-test-cookie' "
+        "-H 'Authorization: Bearer vm-test-auth' "
+        "'http://127.0.0.1/navidrome/?code=vm-test-code&token=vm-test-query&state=kept'"
+    )
+    machine.wait_until_succeeds(
+        "journalctl -u caddy --no-pager | grep -q 'http.log.access.*navidrome.*state=kept'",
+        timeout=30,
+    )
+    access_logs = machine.succeed("journalctl -u caddy --no-pager")
+    assert '"logger":"http.log.access' in access_logs, "access log line missing its logger"
+    for secret in ("vm-test-cookie", "vm-test-auth", "vm-test-code", "vm-test-query"):
+        assert secret not in access_logs, f"access log leaked {secret}"
   '';
 }
