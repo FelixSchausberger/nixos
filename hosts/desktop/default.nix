@@ -278,16 +278,21 @@ in {
     ];
   };
 
-  # SMART telemetry for the two internal NVMe drives, scraped by the m920q
-  # Prometheus (job "smartctl-desktop", firewall 9633 above). Scanning only
-  # NVMe excludes the USB backup SSD: its bridge reports no health status,
-  # and the exporter reads a missing smart_status as 0 (failed). The backup
-  # pool reaches the m920q card through the node exporter's zfs collector.
+  # SMART telemetry for the desktop's three drives, scraped by the m920q
+  # Prometheus (job "smartctl-desktop", firewall 9633 above). The two internal
+  # drives are NVMe; the USB backup is a SATA SSD behind a USB-SATA bridge, so
+  # it needs the sat type (sntasmedia fails on it and scsi reports no SMART).
+  # Devices are pinned by by-id path because autodiscovery would use the wrong
+  # type on the bridge and rescanning stops once devices are listed anyway.
   services.prometheus.exporters.smartctl = {
     enable = true;
     listenAddress = "0.0.0.0";
     maxInterval = "5m";
-    extraFlags = ["--smartctl.scan-device-type=nvme"];
+    devices = [
+      "/dev/disk/by-id/nvme-WD_BLACK_SN770_250GB_2346FX401225;nvme"
+      "/dev/disk/by-id/nvme-WD_Blue_SN5000_1TB_251550806986;nvme"
+      "/dev/disk/by-id/usb-SanDisk_Extreme_SSD_323130323542343031323934-0:0;sat"
+    ];
   };
 
   # energy_uj ships 0400 root-only (CVE-2020-8694) while the node exporter runs

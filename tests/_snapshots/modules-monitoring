@@ -49,7 +49,7 @@
     "garmin"
   ];
   loki_scrape_enabled = true;
-  rule_count = 52;
+  rule_count = 54;
   rules = [
     {
       alert = "NextcloudDown";
@@ -229,6 +229,16 @@
     {
       alert = "SmartSpareLow";
       expr = "smartctl_device_available_spare < 20";
+      priority = "high";
+    }
+    {
+      alert = "SmartSataSpareLow";
+      expr = "smartctl_device_attribute{attribute_name=\"Available_Reservd_Space\",attribute_value_type=\"value\"} < 10";
+      priority = "high";
+    }
+    {
+      alert = "SmartSataSectorErrors";
+      expr = "smartctl_device_attribute{attribute_name=~\"Reallocated_Sector_Ct|Reported_Uncorrect\",attribute_value_type=\"raw\"} > 0";
       priority = "high";
     }
     {
