@@ -49,6 +49,18 @@
         target_label  = "unit"
       }
 
+      // sshd names each connection's unit after the peer address, so every
+      // SSH session would otherwise become its own indexed stream (135 of
+      // 519 series in a measured day). The line still carries the peer
+      // address; folding the sessions into the listener's unit keeps the
+      // label bounded without losing the evidence.
+      rule {
+        source_labels = ["unit"]
+        regex         = "sshd@.*\\.service"
+        target_label  = "unit"
+        replacement   = "sshd.service"
+      }
+
       rule {
         source_labels = ["__journal_priority_keyword"]
         target_label  = "level"
@@ -87,6 +99,17 @@
 
     loki.process "levels" {
       forward_to = [loki.write.loki.receiver]
+
+      // A failed probe is an expected outcome, not an application error: the
+      // result is the probe_success metric and the Zigbee/HTTP alert rules
+      // built on it. blackbox_exporter logs both the probe error and
+      // `Probe failed` at error level for every failed probe, which otherwise
+      // dominates the fleet error view without adding a second signal.
+      stage.match {
+        selector            = "{unit=\"prometheus-blackbox-exporter.service\"} |~ \"msg=.*(Probe failed|Error for HTTP request|Error dialing TCP)\""
+        action              = "drop"
+        drop_counter_reason = "probe_outcome_is_a_metric"
+      }
 
       // logfmt shape: `level=error`, `level="warning"`, `level=DEBUG`.
       stage.regex {
@@ -164,7 +187,7 @@
       // app_level, which the labels stage would otherwise write as level="".
       stage.template {
         source   = "app_level"
-        template = "{{ with .Value }}{{ $l := . | ToLower }}{{ if or (eq $l \"warning\") (eq $l \"wrn\") }}warn{{ else if or (eq $l \"fatal\") (eq $l \"critical\") (eq $l \"crit\") (eq $l \"alert\") (eq $l \"emerg\") (eq $l \"err\") (eq $l \"ftl\") }}error{{ else if or (eq $l \"notice\") (eq $l \"inf\") }}info{{ else if eq $l \"trc\" }}trace{{ else if eq $l \"dbg\" }}debug{{ else }}{{ $l }}{{ end }}{{ end }}"
+        template = "{{ with .Value }}{{ $l := . | ToLower }}{{ if or (eq $l \"warning\") (eq $l \"wrn\") }}warn{{ else if or (eq $l \"fatal\") (eq $l \"critical\") (eq $l \"crit\") (eq $l \"alert\") (eq $l \"emerg\") (eq $l \"err\") (eq $l \"ftl\") }}error{{ else if or (eq $l \"notice\") (eq $l \"inf\") (eq $l \"log\") }}info{{ else if or (eq $l \"trc\") (eq $l \"verbose\") }}trace{{ else if eq $l \"dbg\" }}debug{{ else }}{{ $l }}{{ end }}{{ end }}"
       }
 
       stage.labels {
@@ -336,6 +359,16 @@ in {
             }
           ];
           limits_config.retention_period = "30d";
+          # Loki derives service_name at ingest from the first label in this
+          # list. The upstream default includes `job`, which Alloy sets to its
+          # component ID (loki.source.journal.journal), so every journal line
+          # would land under one service in Logs Drilldown. user_unit wins for
+          # user services, unit covers system services, and device names the
+          # SLZB syslog sender.
+          limits_config.discover_service_name = ["user_unit" "unit" "device"];
+          # Template-based grouping for Logs Drilldown. Patterns are ephemeral
+          # (three hours) and live in memory; no extra store is needed.
+          pattern_ingester.enabled = true;
           compactor = {
             working_directory = "${dataDir}/compactor";
             retention_enabled = true;
