@@ -86,6 +86,9 @@
         # Task orchestration for coding-agent panes in Rex (pinned musl release)
         rexume = pkgs.callPackage ../pkgs/rexume {};
 
+        # OpenCode -> OSC 7577 resume reporter for Rex server restarts
+        opencode-osc7577 = pkgs.callPackage ../pkgs/opencode-osc7577 {};
+
         # Applications
         quantumlauncher = pkgs.callPackage ../pkgs/quantumlauncher {};
 

@@ -57,13 +57,11 @@ in
       # because the shared OpenCode server loads that directory too and this
       # plugin belongs to the terminal client only.
       #
-      # OpenCode 2.3 provides only `effect` and `@opencode/plugin` to TUI
-      # plugins, so the upstream solid-js router effect is replaced with a
-      # poll of the same router signal.
+      # OpenCode 2.4 provides solid-js to TUI plugins, so the upstream plugin
+      # keeps its reactive router effect.
       plugin=$out/share/rexume/opencode
       mkdir -p "$plugin/src"
       cp ${source}/src/runtime/opencode/plugin.ts "$plugin/src/index.ts"
-      patch -p1 -d "$plugin" < ${./opencode-plugin-no-solid-js.patch}
       cat > "$plugin/tui.ts" <<'EOF'
       export { default } from "./src/index"
       EOF

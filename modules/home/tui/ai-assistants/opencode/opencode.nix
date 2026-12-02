@@ -148,6 +148,8 @@
   seatDir = "${config.xdg.configHome}/${configDir}/rookery-seat";
   osc7501Dir = "${config.xdg.configHome}/${configDir}/osc7501";
   rexSeatDir = "${config.xdg.configHome}/${configDir}/rex-seat";
+  osc7577Dir = "${config.xdg.configHome}/${configDir}/osc7577";
+  osc7577Package = inputs.self.packages.${system}.opencode-osc7577;
   cliConfig = {
     "$schema" = "https://opencode.ai/v2/cli.json";
     theme.name = "stylix";
@@ -176,6 +178,12 @@
       ++ lib.optionals (config.tui.rexume.enable or false) [
         config.tui.rexume.pluginDirectory
         rexSeatDir
+      ]
+      # OpenCode reports its displayed session over OSC 7577 so Rex can reopen
+      # it after a server restart. Inert without OSC7577_TOKEN, which only a
+      # Rex pane sets.
+      ++ lib.optionals (config.tui.rex.enable || config.tui.rex.server.enable) [
+        osc7577Dir
       ]
       # herdr's opencode lifecycle integration, vendored by the herdr module
       # (option tui.herdr.opencodeIntegration). Upstream registers the V2
@@ -226,8 +234,8 @@
   # anything it spawns directly, but NOT agent tool calls: opencode builds the
   # tool shell's PATH from the login shell environment, so a prefix here is
   # invisible to them. agentShell below is what covers the tools.
-  # Upstream regenerates nix/hashes.json from its dev branch, and the v2.3.0
-  # tag still carries the 2026-10-31 value, which predates the release's
+  # Upstream regenerates nix/hashes.json from its dev branch, and the v2.4.3
+  # tag still carries the 2026-11-24 value, which predates the release's
   # dependency changes, so the fixed-output node_modules derivation rejects the
   # tree bun produces from the tag's own lockfile. Pin the hash the build
   # reports for this source with the flake's rev-pinned nixpkgs; both sides are
@@ -236,7 +244,7 @@
   opencodePackage = opencodeUpstream.override {
     node_modules = opencodeUpstream.node_modules.override (
       lib.optionalAttrs (system == "x86_64-linux") {
-        hash = "sha256-PYcpyYP/i0e6ZIt27u1tFYbjU4Cl848w77dU1NiIEls=";
+        hash = "sha256-IQmeXlaBODwO8oIGeQuQYiSRRKqVwo2P8UpRsYfFhAg=";
       }
     );
   };
@@ -477,6 +485,7 @@ in {
       "${configDir}/rookery-seat".source = ./rookery-seat;
       "${configDir}/osc7501".source = ./osc7501;
       "${configDir}/rex-seat".source = ./rex-seat;
+      "${configDir}/osc7577".source = "${osc7577Package}/share/opencode-osc7577";
     };
   };
 }

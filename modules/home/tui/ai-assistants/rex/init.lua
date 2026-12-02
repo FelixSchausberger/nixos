@@ -60,6 +60,27 @@ bind("shift+r", "client.config.reload")
 -- a program needs it.
 bind("ctrl+b", "pane.send_key", { key = "ctrl+b" })
 
+-- OpenCode reports its displayed session over OSC 7577. Resume it in the same
+-- store: keep the topology flags, drop the ones that picked a session or
+-- started a task. --auto is dropped so a resumed worker does not silently
+-- approve permissions it was not started with.
+rex.set("resume.trust.opencode", {
+  command = { "opencode", "--session", rex.match.id },
+  -- Keep the store selection when a worker was started against a non-default
+  -- database; the built-in rule does the same.
+  env = { OPENCODE_DB = "keep" },
+  flags = {
+    ["--standalone"] = "keep",
+    ["--server"] = { "keep", values = 1 },
+    ["--auto"] = "drop",
+    ["--session"] = { "drop", values = 1 },
+    ["-s"] = { "drop", values = 1 },
+    ["--continue"] = "drop",
+    ["-c"] = "drop",
+    ["--prompt"] = { "drop", values = 1 },
+  },
+})
+
 -- The herdr-only agent-seat (prefix+shift+a), rookery board (prefix+shift+b),
 -- tuicr (prefix+shift+c), and TTT (prefix+shift+e/i) bindings stay with herdr
 -- until rookery grows a Rex backend.

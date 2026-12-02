@@ -207,16 +207,16 @@
     # version, so the build must not inherit the floating `nixpkgs` input: a
     # nixpkgs bump carrying a new bun changes node_modules/.bun and fails with
     # a fixed-output hash mismatch, stalling the daily lock refresh. Use a
-    # rev-pinned nixpkgs, which the daily update cannot move. The v2.3.0 tag
-    # pins bun 1.4.2 in its own flake.lock, whose compiler resolves the `ws`
-    # re-export to the runtime's built-in and crashes the binary at startup,
-    # so the rev below carries bun 1.4.4, the version the tagged build script
-    # targets.
+    # rev-pinned nixpkgs, which the daily update cannot move. The pin is the
+    # v2.4.3 tag's own nixpkgs rev, so its bun and node_modules hash match the
+    # tagged release. The earlier v2.3.0 tag pinned bun 1.4.2, whose compiler
+    # resolves the `ws` re-export to the runtime's built-in and crashes the
+    # binary at startup, which is why the rev pin predates this bump.
     nixpkgs-opencode2 = {
-      url = "github:NixOS/nixpkgs/e126e9e73c335158ff8279ac14d5f4afec153716";
+      url = "github:NixOS/nixpkgs/e21fec321d73511849707a7585e4ea155ee4bf40";
     };
     opencode-v2 = {
-      url = "github:anomalyco/opencode/v2.3.0";
+      url = "github:anomalyco/opencode/v2.4.3";
       inputs.nixpkgs.follows = "nixpkgs-opencode2";
     };
 
@@ -290,12 +290,12 @@
       inputs.treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
     };
     # Rex terminal multiplexer (prebuilt, proprietary). The pinned preview is
-    # the server build embedded in Rex for Windows preview.44, so the m920q
-    # server and the alpha client share one API revision. The immutable release
-    # URL keeps the daily lock refresh from moving the pair apart; bump it
-    # together with the Windows client.
+    # the server build embedded in Rex for Windows preview.46, so the m920q
+    # server and the client share one API revision. The immutable release URL
+    # keeps the daily lock refresh from moving the pair apart; bump it together
+    # with the Windows client.
     rex = {
-      url = "https://pkgs.superlogical.com/rex/nix/preview/0.1.0-preview.25.tar.gz";
+      url = "https://pkgs.superlogical.com/rex/nix/preview/0.1.0-preview.27.tar.gz";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     ala-lape = {

@@ -1,0 +1,34 @@
+{
+  lib,
+  stdenvNoCC,
+  fetchFromGitHub,
+}:
+stdenvNoCC.mkDerivation {
+  pname = "opencode-osc7577";
+  version = "unstable-2026-11-26";
+
+  # No release or tag exists; pin the only upstream commit. The plugin is
+  # TypeScript loaded by OpenCode's Bun runtime, so there is nothing to build.
+  src = fetchFromGitHub {
+    owner = "oriori1703";
+    repo = "opencode-osc7577";
+    rev = "eb9d782983dce1c12092ad17e640bc05c6632b41";
+    hash = "sha256-shWQIW0iR2uS2y9snyE+caCInc+mozo5ETsGwEUBSfs=";
+  };
+
+  dontBuild = true;
+
+  installPhase = ''
+    runHook preInstall
+    mkdir -p $out/share/opencode-osc7577
+    cp -r package.json src LICENSE $out/share/opencode-osc7577/
+    runHook postInstall
+  '';
+
+  meta = {
+    description = "OpenCode plugin that reports its session over the Program Resume Protocol (OSC 7577)";
+    homepage = "https://github.com/oriori1703/opencode-osc7577";
+    license = lib.licenses.mit;
+    platforms = lib.platforms.unix;
+  };
+}
