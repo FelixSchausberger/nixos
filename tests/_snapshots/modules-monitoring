@@ -49,7 +49,7 @@
     "garmin"
   ];
   loki_scrape_enabled = true;
-  rule_count = 45;
+  rule_count = 51;
   rules = [
     {
       alert = "NextcloudDown";
@@ -187,13 +187,43 @@
       priority = "urgent";
     }
     {
+      alert = "BackupPoolMissing";
+      expr = "(absent(node_zfs_zpool_state{host=\"m920q\",zpool=\"bpool\"}) and on() (up{job=\"node\"} == 1)) or (absent(node_zfs_zpool_state{host=\"desktop\",zpool=\"bpool\"}) and on() (up{job=\"node-desktop\"} == 1))";
+      priority = "high";
+    }
+    {
       alert = "SmartExporterDown";
       expr = "up{job=\"smartctl\"} == 0";
       priority = "high";
     }
     {
+      alert = "DesktopSmartExporterDown";
+      expr = "(up{job=\"smartctl-desktop\"} == 0) and on() (up{job=\"node-desktop\"} == 1)";
+      priority = "high";
+    }
+    {
+      alert = "DesktopDriveFailing";
+      expr = "smartctl_device_smart_status{host=\"desktop\"} == 0";
+      priority = "urgent";
+    }
+    {
       alert = "SmartMediaErrors";
       expr = "increase(smartctl_device_media_errors[24h]) > 0";
+      priority = "high";
+    }
+    {
+      alert = "SmartNvmeWearHigh";
+      expr = "smartctl_device_percentage_used >= 80";
+      priority = "default";
+    }
+    {
+      alert = "SmartSataWearHigh";
+      expr = "100 - smartctl_device_attribute{attribute_name=\"Media_Wearout_Indicator\",attribute_value_type=\"value\"} >= 80";
+      priority = "default";
+    }
+    {
+      alert = "SmartSpareLow";
+      expr = "smartctl_device_available_spare < 20";
       priority = "high";
     }
     {
@@ -286,6 +316,7 @@
     "node-desktop"
     "postgres"
     "smartctl"
+    "smartctl-desktop"
     "comin"
     "vitals"
     "alloy"

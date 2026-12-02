@@ -291,31 +291,26 @@
       };
     }
     {
-      # SMART telemetry from the smartctl exporter (monitoring.nix). The
-      # block values are fleet-wide maxima, so a missing exporter reads "-";
-      # per-drive detail and the 7d history live in the Grafana dashboard.
-      # The USB bpool disk is absent by design (its bridge passes no SMART)
-      # and stays covered by the ZFS pool rules.
-      "Drives" = {
+      # The m920q's two SMART-capable drives plus its USB backup pool. The
+      # backup disk itself exposes no SMART through its bridge, so the last
+      # block reports the ZFS pool state instead of wear.
+      "M920q drives" = {
         icon = "mdi-harddisk";
         href = svc "grafana" "/d/drives";
-        description = "SMART health & wear";
+        description = "NVMe, SATA, backup pool";
         widget = {
           type = "prometheusmetric";
           url = local hl.monitoring.prometheusPort;
-          # The exporter polls every 5m and wear moves over months, so a
-          # faster card refresh would only re-read the same sample.
           refreshInterval = 300000;
           metrics = [
             {
-              # 0 is healthy; one failed drive is enough for the card to say so.
               label = "Failed";
-              query = ''count(smartctl_device_smart_status == 0)'';
+              query = ''count(smartctl_device_smart_status{host="m920q"} == 0)'';
               format.type = "number";
             }
             {
               label = "NVMe wear";
-              query = ''max(smartctl_device_percentage_used)'';
+              query = ''max(smartctl_device_percentage_used{host="m920q"})'';
               format = {
                 type = "number";
                 suffix = "%";
@@ -326,7 +321,7 @@
               # Attribute 230 is normalized remaining life (100 = new), so
               # the card shows the used percentage like the NVMe block.
               label = "SATA wear";
-              query = ''max(100 - smartctl_device_attribute{attribute_name="Media_Wearout_Indicator",attribute_value_type="value"})'';
+              query = ''max(100 - smartctl_device_attribute{host="m920q",attribute_name="Media_Wearout_Indicator",attribute_value_type="value"})'';
               format = {
                 type = "number";
                 suffix = "%";
@@ -334,8 +329,52 @@
               };
             }
             {
+              # SMART is not available through the USB bridge; the pool
+              # state is the only health signal for the backup disk.
+              label = "Backup";
+              query = ''max(node_zfs_zpool_state{host="m920q",zpool="bpool",state="online"})'';
+              format.type = "number";
+            }
+          ];
+        };
+      };
+    }
+    {
+      # The desktop's two internal NVMe drives and its USB backup pool. It is
+      # off most of the time, so every block reads "-" while it sleeps; the
+      # wear block reports the worse of the two NVMe drives, and the pool
+      # block the backup disk's import state.
+      "Desktop drives" = {
+        icon = "mdi-harddisk";
+        href = svc "grafana" "/d/drives";
+        description = "NVMe, backup pool";
+        widget = {
+          type = "prometheusmetric";
+          url = local hl.monitoring.prometheusPort;
+          refreshInterval = 300000;
+          metrics = [
+            {
+              label = "Failed";
+              query = ''count(smartctl_device_smart_status{host="desktop"} == 0)'';
+              format.type = "number";
+            }
+            {
+              label = "NVMe wear";
+              query = ''max(smartctl_device_percentage_used{host="desktop"})'';
+              format = {
+                type = "number";
+                suffix = "%";
+                options.maximumFractionDigits = 0;
+              };
+            }
+            {
+              label = "Backup";
+              query = ''max(node_zfs_zpool_state{host="desktop",zpool="bpool",state="online"})'';
+              format.type = "number";
+            }
+            {
               label = "Max temp";
-              query = ''max(smartctl_device_temperature)'';
+              query = ''max(smartctl_device_temperature{host="desktop"})'';
               format = {
                 type = "number";
                 suffix = " C";
