@@ -522,6 +522,11 @@ in {
 
             echo "Starting automated cleanup..."
 
+            # User profiles are pruned weekly by Home Manager's
+            # `nh clean user --keep-since 4d --keep 3`
+            # (modules/home/tui/nh.nix), so this unit only owns the root-owned
+            # system profile and the store-wide GC. `nh clean all --keep 5`
+            # here would duplicate that pass as root and change its retention.
             # Clean old generations (keep last 5)
             ${config.nix.package}/bin/nix-env -p /nix/var/nix/profiles/system --delete-generations +5
 
