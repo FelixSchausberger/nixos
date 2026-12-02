@@ -1186,6 +1186,10 @@ in {
     services.prometheus.alertmanager = mkIf cfg.alerting.enable {
       enable = true;
       listenAddress = "127.0.0.1";
+      # The BackupNeverSucceeded route repeats weekly (168h), which outlives
+      # Alertmanager's default 120h data retention and logs a startup warning.
+      # 336h keeps the alert state across two repeat intervals.
+      extraFlags = ["--data.retention=336h"];
       configuration = {
         route = {
           receiver = "ntfy";
