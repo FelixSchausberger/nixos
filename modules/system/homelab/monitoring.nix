@@ -228,6 +228,27 @@
       (mkRuleFor "15m" "LogStorm" "high" "Log ingestion is storming"
         "Loki ingested {{ $value | humanize }} lines/h over the last 15 minutes, five times the fleet baseline; a unit is probably looping on an error"
         ''sum by (host) (rate(loki_distributor_lines_received_total[15m])) * 3600 > 60000'')
+      # The shipper is only scraped on the aggregator, so these two rules cover
+      # the m920q pipeline. A client host that stops shipping is still silent;
+      # closing that gap needs a per-host volume rule in the Loki ruler.
+      (mkRule "AlloyDown" "high" "Alloy is not shipping logs"
+        "Alloy's metrics endpoint is unreachable on {{ $labels.host }}; journald lines are no longer reaching Loki"
+        ''up{job="alloy"} == 0'')
+      (mkRule "LokiDown" "urgent" "Loki is unreachable"
+        "Loki's metrics endpoint is unreachable on {{ $labels.host }}; the fleet has no log store"
+        ''up{job="loki"} == 0'')
+      # Zero drops is the normal state; any sustained drop means the pipeline
+      # is discarding lines it was configured to keep. `reason` stays in the
+      # grouping so the notification names the failing path.
+      (mkRuleFor "10m" "LogShippingDropped" "high" "Alloy is dropping log entries"
+        "Alloy dropped {{ $value | humanize }} entries/s on {{ $labels.host }} (reason {{ $labels.reason }}); the pipeline is losing lines"
+        ''sum by (host, reason) (rate(loki_write_dropped_entries_total[10m])) > 0'')
+      # A one-hour window keeps a Loki restart from looking like a fleet-wide
+      # stall: the pre-restart lines stay in the rate. 500/h is far below the
+      # measured 8k/h baseline, so only a real shipping outage trips it.
+      (mkRuleFor "10m" "LogIngestionStalled" "high" "Log ingestion has stalled"
+        "Loki accepted only {{ $value | humanize }} lines/h over the last hour ({{ $labels.host }}); shipping is stalled or the store is unreachable"
+        ''sum by (host) (rate(loki_distributor_lines_received_total[1h])) * 3600 < 500'')
     ]
     ++ [
       (mkRule "NodeExporterDown" "urgent" "Node exporter is unreachable"
@@ -1184,6 +1205,27 @@ in {
             }
           ];
         };
+        # A parent failure makes its dependents fail by construction, so their
+        # alerts are the same incident seen twice. Inhibit the downstream
+        # alert while the parent is firing; `equal = ["host"]` keeps one host's
+        # outage from silencing another's independent failure.
+        inhibit_rules = [
+          {
+            source_matchers = ["alertname=ZigbeeCoordinatorDown"];
+            target_matchers = ["alertname=~\"Zigbee2MQTTDown|ZigbeeDevicesMissing\""];
+            equal = ["host"];
+          }
+          {
+            source_matchers = ["alertname=WanUnreachable"];
+            target_matchers = ["alertname=WanHighLatency"];
+            equal = ["host"];
+          }
+          {
+            source_matchers = ["alertname=AdGuardDown"];
+            target_matchers = ["alertname=DnsResolutionFailed"];
+            equal = ["host"];
+          }
+        ];
         receivers = [
           {
             name = "ntfy";

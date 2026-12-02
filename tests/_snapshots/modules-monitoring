@@ -48,7 +48,7 @@
     "garmin"
   ];
   loki_scrape_enabled = true;
-  rule_count = 39;
+  rule_count = 43;
   rules = [
     {
       alert = "NextcloudDown";
@@ -138,6 +138,26 @@
     {
       alert = "LogStorm";
       expr = "sum by (host) (rate(loki_distributor_lines_received_total[15m])) * 3600 > 60000";
+      priority = "high";
+    }
+    {
+      alert = "AlloyDown";
+      expr = "up{job=\"alloy\"} == 0";
+      priority = "high";
+    }
+    {
+      alert = "LokiDown";
+      expr = "up{job=\"loki\"} == 0";
+      priority = "urgent";
+    }
+    {
+      alert = "LogShippingDropped";
+      expr = "sum by (host, reason) (rate(loki_write_dropped_entries_total[10m])) > 0";
+      priority = "high";
+    }
+    {
+      alert = "LogIngestionStalled";
+      expr = "sum by (host) (rate(loki_distributor_lines_received_total[1h])) * 3600 < 500";
       priority = "high";
     }
     {
