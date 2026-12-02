@@ -256,16 +256,6 @@ in {
             command rm $argv
           end
         end
-        # Safe direnv initialization with enhanced error handling
-        if command -v direnv >/dev/null 2>&1
-          if direnv --help >/dev/null 2>&1
-            if not direnv hook fish | source 2>/dev/null
-              echo "direnv hook failed to load - continuing without direnv integration" >&2
-            end
-          else
-            echo "direnv found but not working properly - skipping integration" >&2
-          end
-        end
 
         # Name the Zellij tab after the current directory, so plain shell tabs
         # never show zellij's misleading "Tab #<id>" default. Leaf-only and
