@@ -57,6 +57,20 @@ in
   # normalise severity; both are load-bearing for the error views.
   assert lib.hasInfix "loki.process \"levels\"" m920q.config.environment.etc."alloy/config.alloy".text;
   assert lib.hasInfix "user_unit" m920q.config.environment.etc."alloy/config.alloy".text;
+  # sshd names each connection's unit after the peer; every session would be a
+  # new stream. The label is folded into the listener while the line keeps the
+  # peer address.
+  assert lib.hasInfix "sshd@.*\\\\.service" m920q.config.environment.etc."alloy/config.alloy".text;
+  assert lib.hasInfix "\"sshd.service\"" m920q.config.environment.etc."alloy/config.alloy".text;
+  # Probe outcomes are metrics, not application errors. The exporter emits two
+  # error lines per failed probe; they are dropped before storage.
+  assert lib.hasInfix "probe_outcome_is_a_metric" m920q.config.environment.etc."alloy/config.alloy".text;
+  # Logs Drilldown needs a real service dimension; the upstream default would
+  # resolve to Alloy's component ID through the job label.
+  assert m920q.config.services.loki.configuration.limits_config.discover_service_name
+  == ["user_unit" "unit" "device"];
+  # Template grouping for the Patterns tab.
+  assert m920q.config.services.loki.configuration.pattern_ingester.enabled;
   # The syslog receiver needs the host label to be visible to fleet queries.
   assert lib.hasInfix "host = \"m920q\"" m920q.config.environment.etc."alloy/config.alloy".text;
   # The error view filters on level, so app formats must lift their severity.
@@ -83,6 +97,10 @@ in
     loki_http_listen_address =
       m920q.config.services.loki.configuration.server.http_listen_address;
     loki_retention = m920q.config.services.loki.configuration.limits_config.retention_period;
+    loki_discover_service_name =
+      m920q.config.services.loki.configuration.limits_config.discover_service_name;
+    loki_pattern_ingester_enabled =
+      m920q.config.services.loki.configuration.pattern_ingester.enabled;
     loki_client_sources = ml.clientSources;
     syslog_port = ml.syslogPort;
     syslog_source = ml.syslogSource;
