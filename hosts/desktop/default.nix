@@ -172,10 +172,11 @@ in {
   };
 
   # Steam Remote Play firewall ports (for direct LAN connections via Steam
-  # Link), plus 9100 for the node exporter the m920q Prometheus scrapes
-  # (job "node-desktop").
+  # Link), plus 9100 for the node exporter and 9633 for the smartctl exporter
+  # the m920q Prometheus scrapes (jobs "node-desktop" and "smartctl-desktop").
   networking.firewall.allowedTCPPorts = [
     9100
+    9633
     27036
   ];
   networking.firewall.allowedUDPPorts = [
@@ -275,6 +276,18 @@ in {
       "hwmon"
       "thermal_zone"
     ];
+  };
+
+  # SMART telemetry for the two internal NVMe drives, scraped by the m920q
+  # Prometheus (job "smartctl-desktop", firewall 9633 above). Scanning only
+  # NVMe excludes the USB backup SSD: its bridge reports no health status,
+  # and the exporter reads a missing smart_status as 0 (failed). The backup
+  # pool reaches the m920q card through the node exporter's zfs collector.
+  services.prometheus.exporters.smartctl = {
+    enable = true;
+    listenAddress = "0.0.0.0";
+    maxInterval = "5m";
+    extraFlags = ["--smartctl.scan-device-type=nvme"];
   };
 
   # energy_uj ships 0400 root-only (CVE-2020-8694) while the node exporter runs

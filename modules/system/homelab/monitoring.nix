@@ -270,20 +270,47 @@
       (mkRule "ZfsPoolUnavailable" "urgent" "ZFS pool {{ $labels.zpool }} is {{ $labels.state }}"
         "Pool {{ $labels.zpool }} has a faulted, removed, unavailable or suspended device; writes fail until it is restored"
         ''node_zfs_zpool_state{state=~"faulted|removed|unavail|suspended"} == 1'')
+      # A pool that fails to import has no state series, so the two rules
+      # above cannot see it; the single-device backup pools are exactly the
+      # case (USB disk unplugged or dead). The desktop guard keeps its normal
+      # power-off from paging.
+      (mkRuleFor "30m" "BackupPoolMissing" "high" "The backup pool is not imported"
+        "{{ $labels.zpool }} is not imported on {{ $labels.host }}; the backup disk is missing or failed to import"
+        ''(absent(node_zfs_zpool_state{host="m920q",zpool="bpool"}) and on() (up{job="node"} == 1)) or (absent(node_zfs_zpool_state{host="desktop",zpool="bpool"}) and on() (up{job="node-desktop"} == 1))'')
     ]
     ++ lib.optionals config.services.prometheus.exporters.smartctl.enable [
-      # smartd stays the SMART pager: its -a includes -H (NVMe Critical
-      # Warning, spare-below-threshold included) and -l error, delivered
-      # through ntfy-smart-notify. These rules cover only what it does not:
-      # the exporter going silent, and new media errors. A bare > 0 would
-      # latch forever on a historical error, hence the 24h increase; the
-      # 1h hold keeps a single corrected error from waking someone.
-      (mkRule "SmartExporterDown" "high" "SMART exporter is unreachable"
+      # smartd stays the SMART pager on the m920q: its -a includes -H (NVMe
+      # Critical Warning, spare-below-threshold included) and -l error,
+      # delivered through ntfy-smart-notify. These rules cover what it does
+      # not: the desktop (whose smartd has no ntfy path), wear, low spare,
+      # new media errors and exporter silence. A bare > 0 would latch forever
+      # on a historical error, hence the media rule's 24h increase. The 10m
+      # holds span two 5m scrapes.
+      (mkRuleFor "10m" "SmartExporterDown" "high" "SMART exporter is unreachable"
         "The smartctl exporter is unreachable; drive wear and media-error metrics are stale"
         ''up{job="smartctl"} == 0'')
+      (mkRuleFor "10m" "DesktopSmartExporterDown" "high" "The desktop SMART exporter is unreachable"
+        "The smartctl exporter is unreachable while the desktop is up; drive wear and media-error metrics are stale"
+        ''(up{job="smartctl-desktop"} == 0) and on() (up{job="node-desktop"} == 1)'')
+      (mkRuleFor "10m" "DesktopDriveFailing" "urgent" "A desktop SSD reports SMART failure"
+        "{{ $labels.device }} reports failing SMART health on the desktop; back up and replace it"
+        ''smartctl_device_smart_status{host="desktop"} == 0'')
       (mkRuleFor "1h" "SmartMediaErrors" "high" "New SSD media errors"
         "{{ $value | humanize }} new media error(s) on {{ $labels.device }} in the last 24h"
         ''increase(smartctl_device_media_errors[24h]) > 0'')
+      # Wear is a planning signal, so 80% used leaves time to order a
+      # replacement; the drive's own critical-warning threshold is much later.
+      (mkRuleFor "1h" "SmartNvmeWearHigh" "default" "NVMe wear is high"
+        "{{ $labels.device }} has used {{ $value }}% of its rated endurance; plan a replacement"
+        ''smartctl_device_percentage_used >= 80'')
+      (mkRuleFor "1h" "SmartSataWearHigh" "default" "SATA SSD wear is high"
+        "{{ $labels.device }} has used {{ $value }}% of its wear indicator; plan a replacement"
+        ''100 - smartctl_device_attribute{attribute_name="Media_Wearout_Indicator",attribute_value_type="value"} >= 80'')
+      # The drive's own spare threshold (usually 10%) pages through smartd on
+      # the m920q; 20% gives earlier notice of a degrading NVMe.
+      (mkRuleFor "1h" "SmartSpareLow" "high" "NVMe available spare is low"
+        "{{ $labels.device }} has only {{ $value }}% spare blocks left; the drive is degrading"
+        ''smartctl_device_available_spare < 20'')
     ]
     ++ lib.optionals config.modules.system.maintenance.enable [
       # Tripwire for the disabled managed collector: garbageCollector.strategy
@@ -802,6 +829,20 @@ in {
               }
             ];
           }
+          {
+            # The desktop's internal NVMe drives over the LAN. A separate job
+            # from "smartctl" on purpose: the PC is off most of the time, so
+            # SmartExporterDown selects only the m920q job, and the desktop's
+            # exporter rule guards on node-desktop being up.
+            job_name = "smartctl-desktop";
+            scrape_interval = "5m";
+            static_configs = [
+              {
+                targets = ["${inputs.self.lib.hosts.desktop.ip}:9633"];
+                labels.host = "desktop";
+              }
+            ];
+          }
         ]
         ++ lib.optionals (config.services.comin.enable or false) [
           {
@@ -1264,6 +1305,12 @@ in {
               # A route that never succeeded needs a config fix, not another
               # page; remind weekly instead of every four hours.
               matchers = ["alertname=BackupNeverSucceeded"];
+              repeat_interval = "168h";
+            }
+            {
+              # Wear is a planning signal, not an incident; a weekly reminder
+              # is enough until the drive is replaced.
+              matchers = ["alertname=~\"SmartNvmeWearHigh|SmartSataWearHigh\""];
               repeat_interval = "168h";
             }
           ];

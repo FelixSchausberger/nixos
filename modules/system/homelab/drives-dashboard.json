@@ -32,7 +32,7 @@
       }
     ],
     "cursorSync": "Off",
-    "description": "SMART health, wear, media errors and temperature from the smartctl exporter on the two drives whose controller passes SMART through. The USB-attached bpool disk is absent by design: its bridge exposes no identity or health status, so only the ZFS pool rules judge it. smartd pages on SMART failures; this dashboard is the history behind the Drives Homepage card.",
+    "description": "SMART health, wear, media errors and temperature from the smartctl exporters on the m920q and the desktop, covering the drives whose controller passes SMART through. The USB-attached backup pools are absent by design: their bridges expose no identity or health status, so the ZFS pool rules and the Backup blocks judge them. smartd pages SMART failures on the m920q; the desktop, wear, spare and media-error rules page through the same Alertmanager.",
     "editable": false,
     "elements": {
       "panel-1": {
@@ -59,7 +59,7 @@
                       "spec": {
                         "editorMode": "code",
                         "expr": "smartctl_device_smart_status",
-                        "legendFormat": "{{device}}",
+                        "legendFormat": "{{host}} {{device}}",
                         "range": true
                       }
                     },
@@ -134,7 +134,7 @@
                       "spec": {
                         "editorMode": "code",
                         "expr": "100 - smartctl_device_attribute{attribute_name=\"Media_Wearout_Indicator\",attribute_value_type=\"value\"}",
-                        "legendFormat": "SATA {{device}}",
+                        "legendFormat": "SATA {{host}} {{device}}",
                         "range": true
                       }
                     },
@@ -155,7 +155,7 @@
                       "spec": {
                         "editorMode": "code",
                         "expr": "smartctl_device_percentage_used",
-                        "legendFormat": "NVMe {{device}}",
+                        "legendFormat": "NVMe {{host}} {{device}}",
                         "range": true
                       }
                     },
@@ -229,7 +229,7 @@
                       "spec": {
                         "editorMode": "code",
                         "expr": "smartctl_device_media_errors",
-                        "legendFormat": "{{device}}",
+                        "legendFormat": "{{host}} {{device}}",
                         "range": true
                       }
                     },
@@ -303,7 +303,7 @@
                       "spec": {
                         "editorMode": "code",
                         "expr": "smartctl_device_temperature",
-                        "legendFormat": "{{device}}",
+                        "legendFormat": "{{host}} {{device}}",
                         "range": true
                       }
                     },
