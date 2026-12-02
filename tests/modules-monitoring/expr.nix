@@ -38,6 +38,9 @@ in
   assert builtins.all (r: lib.hasSuffix "{{ $labels.host }}" r.annotations.summary) rules;
   # Delivery chain is wired end to end.
   assert builtins.elem "127.0.0.1:9093" alertmanagerTargets;
+  # The weekly BackupNeverSucceeded reminder outlives the default 120h
+  # retention; the longer window keeps its alert state between repeats.
+  assert builtins.elem "--data.retention=336h" config.services.prometheus.alertmanager.extraFlags;
   assert receiver.name == "ntfy";
   assert (builtins.head receiver.webhook_configs).url == "http://127.0.0.1:8000/hook";
   assert amNtfy.ntfy.baseurl == "http://127.0.0.1:2586";
