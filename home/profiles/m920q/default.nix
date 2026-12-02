@@ -117,9 +117,6 @@
       # File sharing management
       samba # provides smbclient, smbpasswd, net
 
-      # Remote coding from phone via SSH
-      (config.ai-assistants.safeRm.wrap inputs.claude-code-nix.packages.${pkgs.stdenv.hostPlatform.system}.default)
-
       # Terminal reader for the Obsidian vault; editing opens in NixVim
       basalt
 

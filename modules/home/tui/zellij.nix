@@ -203,10 +203,10 @@ in {
     };
 
     # Unlock-first keybinding preset with Colemak-DH navigation
-    # Prevents conflicts with Claude Code shortcuts (Ctrl+T, Ctrl+O, etc.)
+    # Prevents conflicts with agent TUI shortcuts (Ctrl+T, Ctrl+O, etc.)
     #
     # Workflow:
-    #   - Normal/Locked mode: Claude Code shortcuts work without interference
+    #   - Normal/Locked mode: agent shortcuts work without interference
     #   - Press Ctrl+Space to unlock and access Zellij modes
     #   - Press mode key (t/p/s/etc) then action key
     #   - Esc returns to locked mode
@@ -221,7 +221,7 @@ in {
       }
 
       keybinds clear-defaults=true {
-        // Locked mode (default): Claude Code shortcuts work unimpeded
+        // Locked mode (default): agent shortcuts work unimpeded
         // Copy/Paste workflow for Windows Terminal:
         //   - Select text with mouse
         //   - Press Ctrl+Shift+C (Windows Terminal native) to copy

@@ -67,7 +67,7 @@ Do not create new Markdown files beyond these exceptions:
   installation procedure
 
 Tool-owned Markdown is out of scope of this policy: skill files
-(`SKILL.md`), Claude Code commands/agents, and `tools/templates/`
+(`SKILL.md`), agent commands/agents, and `tools/templates/`
 documentation. Long-form material does not belong in the repo as
 new Markdown files: architectural decisions stay as inline comments;
 procedures live in the GitHub Wiki.

@@ -11,7 +11,6 @@
       # Zed-specific additions belong here.
       extraPackages = with pkgs; [
         pyright
-        claude-code
       ];
 
       userSettings = {

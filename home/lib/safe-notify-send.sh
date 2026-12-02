@@ -2,7 +2,6 @@
 set -euo pipefail
 
 LIBNOTIFY="@LIBNOTIFY@"
-CLAUDE_NOTIFIER="@CLAUDE_NOTIFY@"
 
 TITLE="Notification"
 BODY=""
@@ -56,21 +55,6 @@ if [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
   fi
 fi
 
-if [[ -n "${WSL_DISTRO_NAME:-}" && -f "$CLAUDE_NOTIFIER" ]]; then
-  powershell=$(command -v powershell.exe 2>/dev/null || true)
-  if [[ -n "$powershell" ]]; then
-    path_win="$CLAUDE_NOTIFIER"
-    if command -v wslpath >/dev/null 2>&1; then
-      path_win=$(wslpath -w "$CLAUDE_NOTIFIER" 2>/dev/null || printf '%s' "$CLAUDE_NOTIFIER")
-    fi
-    "$powershell" -ExecutionPolicy Bypass -WindowStyle Hidden \
-      -File "$path_win" \
-      -Title "$TITLE" \
-      -Message "$BODY" \
-      >/dev/null 2>&1 || true
-    exit 0
-  fi
-fi
 
 >&2 printf 'Notification: %s' "$TITLE"
 if [[ -n "$BODY" ]]; then

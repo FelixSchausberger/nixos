@@ -74,37 +74,12 @@
     name = "ai-safe-rm";
     paths = [rmShim pkgs.rip2];
   };
-
-  # Wraps an assistant package so its process (and every shell it spawns)
-  # resolves `rm` to the rip shim. Prefixed PATH keeps the shim scoped to the
-  # wrapped tool; RIP_GRAVEYARD pins the graveyard so deletions made by the
-  # assistant are restorable from the user's interactive `rip -u`.
-  wrapWithSafeRm = pkg:
-    pkgs.symlinkJoin {
-      name = "${pkg.name}-safe-rm";
-      paths = [pkg];
-      buildInputs = [pkgs.makeWrapper];
-      postBuild = ''
-        for exe in $out/bin/*; do
-          wrapProgram "$exe" \
-            --prefix PATH : "${shimPackage}/bin" \
-            --set RIP_GRAVEYARD "${graveyard}"
-        done
-      '';
-      meta = pkg.meta or {};
-    };
 in {
   options.ai-assistants.safeRm = {
     package = lib.mkOption {
       type = lib.types.package;
       readOnly = true;
       description = "PATH-prefixable package providing the rip2-backed `rm` shim and `rip`";
-    };
-
-    wrap = lib.mkOption {
-      type = lib.types.functionTo lib.types.package;
-      readOnly = true;
-      description = "Function wrapping an assistant package so its spawned shells use the rm shim";
     };
 
     graveyard = {
@@ -137,7 +112,6 @@ in {
   config = {
     ai-assistants.safeRm = {
       package = shimPackage;
-      wrap = wrapWithSafeRm;
       graveyard.path = graveyard;
     };
 

@@ -24,11 +24,11 @@
     "nix-language-server"
     "nixos"
   ];
-  nix_lang_mcp_enabled = true;
   nix_lang_mcp_exists = true;
   nix_lang_mcp_has_args = true;
-  nixos_mcp_enabled = true;
+  nix_lang_mcp_has_command = true;
   nixos_mcp_exists = true;
+  nixos_mcp_has_command = true;
   prevent_rebuild_enabled = true;
   prevent_rebuild_exists = true;
   prevent_rebuild_priority = 9;

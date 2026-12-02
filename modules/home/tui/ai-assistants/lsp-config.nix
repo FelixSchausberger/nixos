@@ -16,11 +16,11 @@
     };
   in
     lib.hm.dag.entryAfter ["writeBoundary"] ''
-      # Create .lsp.json at /per/etc/nixos/ (project root) for Claude Code/OpenCode LSP servers
+      # Create .lsp.json at /per/etc/nixos/ (project root) for OpenCode LSP servers
       # Use umask to create file with 0644 permissions directly (avoids chmod on restrictive filesystems)
       if [ -w /per/etc/nixos ] && { [ ! -e /per/etc/nixos/.lsp.json ] || [ -w /per/etc/nixos/.lsp.json ]; }; then
         (umask 022 && $DRY_RUN_CMD echo '${lspJsonContent}' > /per/etc/nixos/.lsp.json 2>/dev/null) || true
-        echo "Created /per/etc/nixos/.lsp.json for Claude Code/OpenCode LSP servers"
+        echo "Created /per/etc/nixos/.lsp.json for OpenCode LSP servers"
       else
         echo "Warning: /per/etc/nixos/ is not writable, skipping .lsp.json creation" >&2
       fi

@@ -4,7 +4,7 @@
   homeConfig = flake.nixosConfigurations.hp-probook-wsl.config.home-manager.users.schausberger;
 
   # Get shared definitions
-  mcpServers = homeConfig.ai-assistants.mcpServers.definitions;
+  mcpServers = homeConfig.programs.mcp.servers;
   behaviors = homeConfig.ai-assistants.behaviors.definitions;
   store = homeConfig.ai-assistants.opencode.store;
 in {
@@ -15,12 +15,12 @@ in {
 
   # Test: nix-language-server MCP is configured correctly
   nix_lang_mcp_exists = builtins.hasAttr "nix-language-server" mcpServers;
-  nix_lang_mcp_enabled = mcpServers.nix-language-server.enabled or false;
+  nix_lang_mcp_has_command = builtins.stringLength (mcpServers.nix-language-server.command or "") > 0;
   nix_lang_mcp_has_args = builtins.length (mcpServers.nix-language-server.args or []) > 0;
 
   # Test: NixOS MCP server is configured correctly
   nixos_mcp_exists = builtins.hasAttr "nixos" mcpServers;
-  nixos_mcp_enabled = mcpServers.nixos.enabled or false;
+  nixos_mcp_has_command = builtins.stringLength (mcpServers.nixos.command or "") > 0;
 
   # Test: Behavior definitions exist
   has_behaviors = builtins.length (builtins.attrNames behaviors) > 0;
