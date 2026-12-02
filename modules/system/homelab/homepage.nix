@@ -1615,15 +1615,15 @@ in {
         }
 
         /* Group headings (AMT, Backups, Infrastructure, ...) sit directly on
-           the wallpaper, unlike the cards. Blur only the 2px band behind each
-           heading row, not the page, and add a dark text/icon shadow; the
-           wallpaper outside the headings stays sharp. */
-        html.dark .services-group button.group {
+           the wallpaper, unlike the cards. Wrap only the title text in a small
+           frosted pill (2px backdrop blur plus a translucent slate surface);
+           the icon and the rest of the row stay on the sharp wallpaper. */
+        html.dark .service-group-name {
+          background-color: rgb(15 23 42 / 0.38);
+          border-radius: 0.375rem;
+          padding: 0.125rem 0.5rem;
           -webkit-backdrop-filter: blur(2px);
           backdrop-filter: blur(2px);
-        }
-
-        html.dark .service-group-name {
           text-shadow:
             0 1px 2px rgb(0 0 0 / 0.9),
             0 2px 10px rgb(0 0 0 / 0.6);
