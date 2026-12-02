@@ -57,11 +57,14 @@ in
       # because the shared OpenCode server loads that directory too and this
       # plugin belongs to the terminal client only.
       #
-      # OpenCode 2.4 provides solid-js to TUI plugins, so the upstream plugin
-      # keeps its reactive router effect.
+      # OpenCode 2.4 still does not provide solid-js to this generated local
+      # package: the host resolves it for packages that declare the dependency
+      # (the osc7577 plugin does), but the upstream rexume plugin imports it
+      # without declaring it and fails to load. Keep the router poll.
       plugin=$out/share/rexume/opencode
       mkdir -p "$plugin/src"
       cp ${source}/src/runtime/opencode/plugin.ts "$plugin/src/index.ts"
+      patch -p1 -d "$plugin" < ${./opencode-plugin-no-solid-js.patch}
       cat > "$plugin/tui.ts" <<'EOF'
       export { default } from "./src/index"
       EOF
