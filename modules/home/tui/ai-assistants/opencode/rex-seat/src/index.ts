@@ -82,9 +82,9 @@ export default {
       }
     }
 
-    // OpenCode 2.3 gives TUI plugins only `effect` and `@opencode/plugin`, so
-    // there is no reactive view subscription to wait on; the router accessor
-    // returns the current route outside a reactive context.
+    // A one-second poll keeps the claim independent of the host's reactive
+    // view API; the router accessor returns the current route outside a
+    // reactive context.
     const timer = setInterval(track, POLL_MS)
     timer.unref?.()
     track()

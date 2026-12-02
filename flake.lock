@@ -1335,17 +1335,17 @@
     },
     "nixpkgs-opencode2": {
       "locked": {
-        "lastModified": 1794554816,
-        "narHash": "sha256-PqJ89Z/qwQa2fB2C0j/GjiviARAtBzVPDUxnbIY6EPA=",
+        "lastModified": 1794840529,
+        "narHash": "sha256-ySrWnmZB5UsZTYGHHnBjllT05O5iFjElCRS+mabtfP0=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "e126e9e73c335158ff8279ac14d5f4afec153716",
+        "rev": "e21fec321d73511849707a7585e4ea155ee4bf40",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "e126e9e73c335158ff8279ac14d5f4afec153716",
+        "rev": "e21fec321d73511849707a7585e4ea155ee4bf40",
         "type": "github"
       }
     },
@@ -1585,16 +1585,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1794555187,
-        "narHash": "sha256-7vw0TcaFsMN+XbZoU1gwHE1r8ppPPK0CTQqPbVQozT8=",
+        "lastModified": 1795977996,
+        "narHash": "sha256-pNxwS2rlG+P3513tUl2XojZBLzbMfaO3gr/EkgYZgfA=",
         "owner": "anomalyco",
         "repo": "opencode",
-        "rev": "a6b15d33daf6ab7d35569f6d711fdb630b9f04e7",
+        "rev": "4e517ca4987fd57daffef1b47dd16c31c165b114",
         "type": "github"
       },
       "original": {
         "owner": "anomalyco",
-        "ref": "v2.3.0",
+        "ref": "v2.4.3",
         "repo": "opencode",
         "type": "github"
       }
@@ -1633,14 +1633,14 @@
         ]
       },
       "locked": {
-        "lastModified": 1795643951,
-        "narHash": "sha256-q+hfY4e/AtTHOuH8tom0GDmay7Jta+WrpZnGmQoKKuA=",
+        "lastModified": 1796160584,
+        "narHash": "sha256-FNoeLvuq8uCOg+qIsPBUkjZ4+y1x/r82Z/bnY2PhQco=",
         "type": "tarball",
-        "url": "https://pkgs.superlogical.com/rex/nix/preview/0.1.0-preview.25.tar.gz"
+        "url": "https://pkgs.superlogical.com/rex/nix/preview/0.1.0-preview.27.tar.gz"
       },
       "original": {
         "type": "tarball",
-        "url": "https://pkgs.superlogical.com/rex/nix/preview/0.1.0-preview.25.tar.gz"
+        "url": "https://pkgs.superlogical.com/rex/nix/preview/0.1.0-preview.27.tar.gz"
       }
     },
     "rookery": {
