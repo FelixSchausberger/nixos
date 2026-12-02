@@ -142,6 +142,7 @@
             export HOME=$TMPDIR
             gcx dev lint run --disable panel-title-description --disable uneditable-dashboard -o compact \
               ${../modules/system/homelab/config-health-dashboard.json} \
+              ${../modules/system/homelab/drives-dashboard.json} \
               ${../modules/system/homelab/fritz-dashboard.json} \
               ${../modules/system/homelab/garmin-dashboard.json} \
               ${../modules/system/homelab/logs-dashboard.json} \
