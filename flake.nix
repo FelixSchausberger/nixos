@@ -14,7 +14,6 @@
       "https://walker.cachix.org?priority=13"
       "https://walker-git.cachix.org?priority=14"
       "https://yazi.cachix.org?priority=20"
-      "https://claude-code.cachix.org?priority=21"
       "https://niri-epireyn.cachix.org?priority=22"
       "https://noctalia.cachix.org?priority=23"
       "https://pre-commit-hooks.cachix.org?priority=24"
@@ -29,7 +28,6 @@
       "walker-git.cachix.org-1:vmC0ocfPWh0S/vRAQGtChuiZBTAe4wiKDeyyXM0/7pM="
       "yazi.cachix.org-1:Dcdz63NZKfvUCbDGngQDAZq6kOroIrFoyO064uvLh8k="
       "yazi.cachix.org-1:ot2ynJHj5l8T+FaRjblM6YV3sLzuEEr/KK10lC3aIaA="
-      "claude-code.cachix.org-1:YeXf2aNu7UTX8Vwrze0za1WEDS+4DuI2kVeWEE4fsRk="
       "niri-epireyn.cachix.org-1:tlVyFN7CtsDT+ZcLPS+ekFWeT1X6X4OqvWqbBMyIzFA="
       "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
       "pre-commit-hooks.cachix.org-1:Pkk3Panw5AW24TOv6kz3PvLhlH8puAsJTBbOPmBo7Rc="
@@ -184,11 +182,6 @@
     # nixpkgs because the Home Manager yazi module overrides it with
     # extraPackages, a shape the upstream flake package does not accept.
 
-    # AI assistants (hourly updates)
-    claude-code-nix = {
-      url = "github:sadjow/claude-code-nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     # OpenCode, pinned to a tag for reproducibility. The flake builds
     # packages/cli as the `opencode2` binary; the fleet ships one harness, so
     # nothing here depends on a V1 build being present.

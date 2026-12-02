@@ -1,17 +1,12 @@
 # Substituters and their public keys, shared by the flake's nixConfig and the
-# NixOS module that writes nix.settings. Two hand-maintained lists drifted
-# apart: the module kept advertising caches for Hyprland, Helix and devenv
-# after those tools left the tree, while the flake advertised the niri,
-# Noctalia and pre-commit-hooks caches the daemon never learned about.
-#
-# A cache that serves none of the closure costs one fast 404 per path, so the
-# list stays explicit rather than maximal: every entry here backs a package
-# the tree actually builds.
+# NixOS module that writes nix.settings. A cache that serves none of the
+# closure costs one fast 404 per path, so the list stays explicit rather than
+# maximal: every entry here backs a package the tree actually builds.
 #
 # Priorities order the caches. cache.nixos.org stays first because Hydra's
 # store is the superset; personal and project caches follow. The yazi cache
-# carries two keys because Cachix re-keyed it: paths signed before the
-# rotation verify only against the old key.
+# carries two keys: paths signed under the previous key verify only against
+# it.
 {
   substituters = [
     "https://cache.nixos.org?priority=1"
@@ -27,8 +22,7 @@
     "https://noctalia.cachix.org?priority=23"
     "https://pre-commit-hooks.cachix.org?priority=24"
 
-    # claude-code-nix and the unfree set.
-    "https://claude-code.cachix.org?priority=21"
+    # The unfree set.
     "https://nixpkgs-unfree.cachix.org?priority=30"
 
     # Binaries for Determinate Nix itself.
@@ -48,7 +42,6 @@
     "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
     "pre-commit-hooks.cachix.org-1:Pkk3Panw5AW24TOv6kz3PvLhlH8puAsJTBbOPmBo7Rc="
 
-    "claude-code.cachix.org-1:YeXf2aNu7UTX8Vwrze0za1WEDS+4DuI2kVeWEE4fsRk="
     "nixpkgs-unfree.cachix.org-1:hqvoInulhbV4nJ9yJOEr+4wxhDV4xq2d1DK7S6Nqlt4="
   ];
 }

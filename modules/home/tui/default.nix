@@ -15,7 +15,7 @@ in {
     ./tuicr # Code review TUI: reviews local diffs and forge PRs, exports to GitHub/GitLab via CLI
     ./yazi # Blazing fast terminal file manager written in Rust, based on async I/O
     ./bluetui.nix # Bluetooth TUI management tool (kept separate due to config)
-    ./ai-assistants # AI coding assistants (Claude Code, OpenCode) with shared MCP servers and behaviors
+    ./ai-assistants # AI coding assistants (OpenCode) with shared MCP servers and behaviors
     ./fd.nix # A simple, fast and user-friendly alternative to find
     ./git.nix # Distributed version control system
     ./jujutsu.nix # Git-compatible DVCS that is both simple and powerful

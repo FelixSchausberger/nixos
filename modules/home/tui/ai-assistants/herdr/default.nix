@@ -60,7 +60,7 @@
   ];
 
   # herdr detects the default shell from SHELL and spawns panes with it;
-  # agents (opencode2, claude) must resolve like a login shell. Pane
+  # agents (opencode2) must resolve like a login shell. Pane
   # environments contributed by other modules (tui.herdr.paneEnvironment)
   # ride along: the server passes them to every spawned pane.
   serverEnvironment =
