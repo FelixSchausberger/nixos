@@ -294,10 +294,14 @@
       # The m920q's two SMART-capable drives plus its USB backup pool. The
       # backup disk itself exposes no SMART through its bridge, so the last
       # block reports the ZFS pool state instead of wear.
+      # The m920q's three drives, each with the health signal its controller
+      # exposes: the rpool NVMe and dpool SATA through the exporter's normal
+      # path, the bpool USB SSD through sntasmedia. The backup pool's own
+      # state is covered by the ZFS rules rather than repeated here.
       "M920q drives" = {
         icon = "mdi-harddisk";
         href = svc "grafana" "/d/drives";
-        description = "NVMe, SATA, backup pool";
+        description = "NVMe, SATA, USB backup";
         widget = {
           type = "prometheusmetric";
           url = local hl.monitoring.prometheusPort;
@@ -310,7 +314,7 @@
             }
             {
               label = "NVMe wear";
-              query = ''max(smartctl_device_percentage_used{host="m920q"})'';
+              query = ''max(smartctl_device_percentage_used{host="m920q",device=~"nvme-SAMSUNG.*"})'';
               format = {
                 type = "number";
                 suffix = "%";
@@ -319,9 +323,9 @@
             }
             {
               # Attribute 230 is normalized remaining life (100 = new), so
-              # the card shows the used percentage like the NVMe block.
+              # the card shows the used percentage like the NVMe blocks.
               label = "SATA wear";
-              query = ''max(100 - smartctl_device_attribute{host="m920q",attribute_name="Media_Wearout_Indicator",attribute_value_type="value"})'';
+              query = ''max(100 - smartctl_device_attribute{host="m920q",device=~"ata-WD_Green.*",attribute_name="Media_Wearout_Indicator",attribute_value_type="value"})'';
               format = {
                 type = "number";
                 suffix = "%";
@@ -329,11 +333,15 @@
               };
             }
             {
-              # SMART is not available through the USB bridge; the pool
-              # state is the only health signal for the backup disk.
-              label = "Backup";
-              query = ''max(node_zfs_zpool_state{host="m920q",zpool="bpool",state="online"})'';
-              format.type = "number";
+              # The USB bridge reports no ATA wear attribute; its NVMe health
+              # log (percentage used) is exposed through the sntasmedia type.
+              label = "USB wear";
+              query = ''max(smartctl_device_percentage_used{host="m920q",device=~"usb-Micron_CT4000X10PROSSD9.*"})'';
+              format = {
+                type = "number";
+                suffix = "%";
+                options.maximumFractionDigits = 0;
+              };
             }
           ];
         };
