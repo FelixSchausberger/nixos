@@ -317,6 +317,18 @@
       (mkRuleFor "1h" "SmartSpareLow" "high" "NVMe available spare is low"
         "{{ $labels.device }} has only {{ $value }}% spare blocks left; the drive is degrading"
         ''smartctl_device_available_spare < 20'')
+      # ATA media health lives in attributes, not an NVMe log. The reserved
+      # space threshold is the drive's prefail point; warning at 10% gives
+      # notice before it, and this is the only pager for the desktop's SATA
+      # backup (its smartd has no ntfy path). Reallocated or reported-
+      # uncorrectable sectors are already media loss, so any nonzero raw
+      # value is actionable.
+      (mkRuleFor "1h" "SmartSataSpareLow" "high" "SATA SSD available spare is low"
+        "{{ $labels.device }} has {{ $value }}% reserved blocks left; the drive is degrading"
+        ''smartctl_device_attribute{attribute_name="Available_Reservd_Space",attribute_value_type="value"} < 10'')
+      (mkRuleFor "1h" "SmartSataSectorErrors" "high" "SATA SSD reports reallocated or uncorrectable sectors"
+        "{{ $labels.device }} reports {{ $value }} {{ $labels.attribute_name }}; the drive is losing media"
+        ''smartctl_device_attribute{attribute_name=~"Reallocated_Sector_Ct|Reported_Uncorrect",attribute_value_type="raw"} > 0'')
     ]
     ++ lib.optionals config.modules.system.maintenance.enable [
       # Tripwire for the disabled managed collector: garbageCollector.strategy

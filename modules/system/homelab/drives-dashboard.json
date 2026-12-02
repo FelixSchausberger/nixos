@@ -32,7 +32,7 @@
       }
     ],
     "cursorSync": "Off",
-    "description": "SMART health, wear, media errors and temperature from the smartctl exporters on the m920q and the desktop. The m920q USB backup SSD is read through the sntasmedia device type; its SM2320 bridge reports 0xFFFF for the media-error counter, which is filtered out as a sentinel. The desktop's SanDisk bridge exposes no NVMe health through sntasmedia, so its bpool state remains the signal. smartd pages SMART failures on the m920q; the desktop, wear, spare, media-error and pool rules page through the same Alertmanager.",
+    "description": "SMART health, wear, media errors and temperature from the smartctl exporters on the m920q and the desktop. The m920q USB backup SSD is read through the sntasmedia device type; its SM2320 bridge reports 0xFFFF for the media-error counter, which is filtered out as a sentinel. The desktop's SanDisk is a SATA SSD behind a USB-SATA bridge, read through the sat type; attribute 233 is its wear indicator. smartd pages SMART failures on the m920q; the desktop, wear, spare, sector-error and pool rules page through the same Alertmanager.",
     "editable": false,
     "elements": {
       "panel-1": {
@@ -115,7 +115,7 @@
         "spec": {
           "id": 2,
           "title": "Wear used",
-          "description": "SATA is attribute 230 (Media_Wearout_Indicator, normalized remaining life) inverted to used percent; NVMe is the controller's Percentage Used. Both count up toward end of life.",
+          "description": "SATA is Media_Wearout_Indicator (attribute 230 on the WD, 233 on the SanDisk) inverted to used percent; NVMe is the controller's Percentage Used. Both count up toward end of life.",
           "links": [],
           "data": {
             "kind": "QueryGroup",

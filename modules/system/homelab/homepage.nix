@@ -348,14 +348,14 @@
       };
     }
     {
-      # The desktop's two internal NVMe drives and its USB backup pool. It is
-      # off most of the time, so every block reads "-" while it sleeps; the
-      # wear block reports the worse of the two NVMe drives, and the pool
-      # block the backup disk's import state.
+      # The desktop's two internal NVMe drives and its SATA USB backup. It is
+      # off most of the time, so every block reads "-" while it sleeps; each
+      # wear block is a separate drive, and the SanDisk's 233 wear indicator
+      # is inverted like the m920q SATA block.
       "Desktop drives" = {
         icon = "mdi-harddisk";
         href = svc "grafana" "/d/drives";
-        description = "NVMe, backup pool";
+        description = "root NVMe, games NVMe, USB backup";
         widget = {
           type = "prometheusmetric";
           url = local hl.monitoring.prometheusPort;
@@ -367,8 +367,8 @@
               format.type = "number";
             }
             {
-              label = "NVMe wear";
-              query = ''max(smartctl_device_percentage_used{host="desktop"})'';
+              label = "Root wear";
+              query = ''max(smartctl_device_percentage_used{host="desktop",device=~"nvme-WD_BLACK_SN770.*"})'';
               format = {
                 type = "number";
                 suffix = "%";
@@ -376,16 +376,20 @@
               };
             }
             {
-              label = "Backup";
-              query = ''max(node_zfs_zpool_state{host="desktop",zpool="bpool",state="online"})'';
-              format.type = "number";
-            }
-            {
-              label = "Max temp";
-              query = ''max(smartctl_device_temperature{host="desktop"})'';
+              label = "Games wear";
+              query = ''max(smartctl_device_percentage_used{host="desktop",device=~"nvme-WD_Blue_SN5000.*"})'';
               format = {
                 type = "number";
-                suffix = " C";
+                suffix = "%";
+                options.maximumFractionDigits = 0;
+              };
+            }
+            {
+              label = "USB wear";
+              query = ''max(100 - smartctl_device_attribute{host="desktop",device=~"usb-SanDisk_Extreme_SSD.*",attribute_name="Media_Wearout_Indicator",attribute_value_type="value"})'';
+              format = {
+                type = "number";
+                suffix = "%";
                 options.maximumFractionDigits = 0;
               };
             }
