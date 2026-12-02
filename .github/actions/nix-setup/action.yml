@@ -5,6 +5,10 @@ inputs:
     description: "Cachix auth token. When empty the felixschausberger cache stays pull-only."
     required: false
     default: ""
+  cachix-paths-to-push:
+    description: "Whitespace-separated store paths to push synchronously in the action's post step. Empty keeps daemon mode, which pushes each built path as it appears but aborts a stuck upload after a 60-second drain; set it for an artifact large enough to outlive that window."
+    required: false
+    default: ""
   disk-budget-min-gb:
     description: "Minimum free GB on / the job may start building with; empty skips the assertion. Closure-warming jobs opt in because a host instantiation needs ~30-45 GB and the runner fleet hands out 72 GB and 145 GB volumes."
     required: false
@@ -78,5 +82,7 @@ runs:
         name: felixschausberger
         authToken: ${{ inputs.cachix-auth-token }}
         # Pull-only when no token is supplied; the warming jobs pass the token
-        # so cachix-action also pushes every store path the job adds.
+        # so cachix-action also pushes every store path the job adds, unless
+        # the caller names exact paths to push instead.
         skipPush: ${{ inputs.cachix-auth-token == '' }}
+        pathsToPush: ${{ inputs.cachix-paths-to-push }}
