@@ -1652,16 +1652,16 @@
         "treefmt-nix": "treefmt-nix_3"
       },
       "locked": {
-        "lastModified": 1796137760,
-        "narHash": "sha256-DGsr5Rl0FVhRLBDzCcd9Al7U3t5A787PKD+cTOfi3Y0=",
+        "lastModified": 1796219500,
+        "narHash": "sha256-Ywe8R5OIYLDmRHvPwsenx1IJ/r7wJ9CZmKLqax1qIws=",
         "owner": "FelixSchausberger",
         "repo": "rookery",
-        "rev": "c425bf6e611f15da3292ed41d1bf919c1c7b435e",
+        "rev": "418a4b7a55ffe866f1a3ac058c86db798889008d",
         "type": "github"
       },
       "original": {
         "owner": "FelixSchausberger",
-        "ref": "v0.8.1",
+        "ref": "v0.8.3",
         "repo": "rookery",
         "type": "github"
       }

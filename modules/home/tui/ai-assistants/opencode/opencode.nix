@@ -419,14 +419,15 @@ in {
           and report.
       '';
 
-      # The lead's close-out. It runs from the lead's ungrouped workspace (or
-      # the primary checkout) only after the person has reviewed the reports
-      # and approved closing the task. It verifies that every grouped
-      # workspace is merged or empty, records the outcome, and releases the
-      # task. The lead's own conversation is never part of this cleanup.
+      # The lead's close-out. It runs from the lead's ungrouped workspace only
+      # after the person has reviewed the reports and approved closing the
+      # task. It verifies that every grouped workspace is merged or empty,
+      # records the outcome, and sets the task done. The lead seat stays linked
+      # so a crash cannot archive the task out from under the conversation;
+      # the person releases it after closing the conversation.
       "${configDir}/commands/task-done.md".text = ''
         ---
-        description: Close a reviewed task and reclaim its workspaces (lead only)
+        description: Finish a reviewed task and release its workers (lead only)
         ---
         Run this only after the person has reviewed the task and approved
         closing it. Until then the lead parks its workspace and stops. A single
@@ -444,13 +445,14 @@ in {
            Stop and report if any state is not `merged` or `empty`.
         3. Record the outcome:
            `rookery task note $ARGUMENTS "closed out: <one line>"`
-        4. Release the task:
+        4. Finish the task:
            `rookery task done $ARGUMENTS`
            `rookery clean --apply`
-        5. Archive the task:
-           `rookery task archive $ARGUMENTS`
-           If the last workspace removal already archived it, that is success.
-           Otherwise, if it refuses, name the kept workspace and the reason.
+        5. Stop. The task keeps its lead seat, and `task archive` refuses while
+           it is linked. Do not run `task release` from this live seat. The
+           person closes this conversation, then from outside runs
+           `rookery task release $ARGUMENTS` and
+           `rookery task archive $ARGUMENTS`.
         6. Never delete the lead's own conversation. The conversation is the
            review record; only the person closes or removes it.
 

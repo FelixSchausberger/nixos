@@ -109,7 +109,8 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   the work. Opening a tab creates nothing, and closing one - even a workspace's
   last tab - never releases the jj claim or an open PR.
 - Lead/worker orchestration: a lead owns one `rookery task`. Create the task
-  first, keep the lead's own workspace ungrouped, and start each worker with
+  first and record the lead's own ungrouped workspace with
+  `rookery task lead <task>`, then start each worker with
   `rookery herdr --workspace <id> --task <task> --json --no-focus --wait`;
   `--task` groups the new workspace automatically. The lead prompts each worker
   with `herdr agent prompt <pane> --wait`, reads the report file it names, and
@@ -117,10 +118,12 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   its jj workspace; the lead never edits it, never answers a `blocked` agent,
   and never runs `rookery done` per worker. The lead closes the task with
   `/task-done <task>` only after the person has reviewed the reports and
-  approved; until then it records the outcome, parks its own workspace with
-  `rookery wait`, and stops. An open task holds its workspaces out of `gc` and
-  `clean --apply`. The protocol, report format and review gate live in the
-  `herdr-lead` skill.
+  approved; it marks the task done and keeps the lead seat linked. The person
+  closes the lead conversation, releases the seat with `rookery task release`,
+  and archives. Until approval the lead records the outcome, parks its own
+  workspace with `rookery wait`, and stops. An open task holds its workspaces
+  out of `gc` and `clean --apply`. The protocol, report format and review gate
+  live in the `herdr-lead` skill.
 - Scratch plans and audits under `.opencode/` stay ignored and never enter a
   commit; the global diff rule is what proves the change carries one concern.
   Park a session waiting on the outside world with
@@ -139,8 +142,9 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   pushed, or explicitly deferred with a note. Sessions have repeatedly left
   half-staged work reported as done; this check is the remedy. After the PR
   merges, close grouped work with `rookery task done <task>`, `rookery clean
-  --apply`, and `rookery task archive <task>`; a single ungrouped workspace
-  uses `rookery done <workspace>`. A top-level conversation is never deleted
+  --apply`, and `rookery task archive <task>`; a task with a linked lead seat
+  stays done until the person closes the lead conversation and releases it. A
+  single ungrouped workspace uses `rookery done <workspace>`. A top-level conversation is never deleted
   automatically; it is the person's review record, and the lead deletes a
   worker's session explicitly after reading its report. `rookery reap` is
   limited to child subagent transcripts. `rookery ls`
@@ -149,7 +153,8 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   session, and runs on `rookery <task>` and daily from a systemd user timer.
   `/workspace-done` in OpenCode marks the current ungrouped workspace with
   `rookery clean --current`; `/task-done <id>` is the lead's close-out for a
-  task and runs only after the person approves. The daily `ocws-gc` unit sweeps
+  task, runs only after the person approves, and stops before archive so the
+  person can release the lead seat. The daily `ocws-gc` unit sweeps
   the marks with `rookery clean --apply` after `rookery gc`, under the same
   safety checks.
 - `jjpush` only pushes changes descended from `main`. If it refuses, run
