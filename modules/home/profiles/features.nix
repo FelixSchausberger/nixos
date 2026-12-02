@@ -194,11 +194,6 @@
 
     # Development shell configurations
     programs = lib.mkIf config.features.development.enable {
-      direnv = {
-        enable = true;
-        nix-direnv.enable = true;
-      };
-
       git.enable = lib.mkDefault true;
     };
 

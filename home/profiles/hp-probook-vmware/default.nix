@@ -37,12 +37,6 @@
 
   # Home configuration for VMware VM
   programs = {
-    # Enable direnv for project-specific environments
-    direnv = {
-      enable = true;
-      nix-direnv.enable = true;
-    };
-
     # Enhanced shell experience
     fish.enable = true;
     starship.enable = true;

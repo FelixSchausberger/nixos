@@ -41,7 +41,6 @@ in {
       GOPATH = "${config.xdg.dataHome}/go";
       LESSHISTFILE = "${config.xdg.dataHome}/less/history";
       LESSKEY = "${config.xdg.dataHome}/less/lesskey";
-      DIRENV_LOG_FORMAT = "";
       NIX_AUTO_RUN = "1";
     };
 

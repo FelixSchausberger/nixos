@@ -21,12 +21,6 @@
   # WSL-specific home configuration
   # Focus on terminal applications and CLI tools
   programs = {
-    # Enable direnv for project-specific environments
-    direnv = {
-      enable = true;
-      nix-direnv.enable = true;
-    };
-
     # Link handler: the GUI module that declares the text/html default is not
     # imported here, so xdg-open has no handler to fall back to. Windows interop
     # is available on this host, and Explorer routes a URL argument to the
