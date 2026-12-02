@@ -292,17 +292,22 @@
     # maintenance.enable adds the maintenance-gated rules (CpuTemperature,
     # MemoryPressure, NixdGcStorm, ServiceFailed); nextcloud.enable adds
     # NextcloudDown and PostgresDown. The status.php stub answers the Nextcloud
-    # probe, keeping NextcloudDown quiet.
+    # probe, keeping NextcloudDown quiet. The unconditional base group also
+    # loads the ZFS pool and FlakeHub token rules; this VM has no pool and no
+    # FlakeHub metric, so they load and stay silent.
     assert names == [
         "CpuTemperature",
         "FilesystemFull",
         "FilesystemWarn",
+        "FlakehubTokenExpiringSoon",
         "MemoryPressure",
         "NextcloudDown",
         "NixdGcStorm",
         "NodeExporterDown",
         "PostgresDown",
         "ServiceFailed",
+        "ZfsPoolDegraded",
+        "ZfsPoolUnavailable",
     ], f"unexpected loaded rules: {names}"
 
     machine.sleep(150)
