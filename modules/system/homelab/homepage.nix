@@ -1501,10 +1501,10 @@ in {
 
         /* Homepage's dark cards are only a 5% white tint over the wallpaper;
            that is too thin for text, but a nearly opaque card kills the glass.
-           Half-transparent slate is the balance: the blurred wallpaper still
-           reads through, the text has a stable surface. */
+           Just under half-transparent slate is the balance: the blurred
+           wallpaper still reads through, the text has a stable surface. */
         html.dark .service-card {
-          background-color: rgb(15 23 42 / 0.5) !important;
+          background-color: rgb(15 23 42 / 0.45) !important;
           box-shadow: none !important;
         }
 
@@ -1512,11 +1512,11 @@ in {
            surface keeps them legible without matching the cards exactly. */
         html.dark #information-widgets,
         html.dark #myTab {
-          background-color: rgb(15 23 42 / 0.55) !important;
+          background-color: rgb(15 23 42 / 0.5) !important;
         }
 
         html.dark .service-card:hover {
-          background-color: rgb(30 41 59 / 0.62) !important;
+          background-color: rgb(30 41 59 / 0.55) !important;
         }
 
         /* The opacity scrim is uniform; a soft vignette pulls the edges down
