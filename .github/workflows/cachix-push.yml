@@ -73,6 +73,7 @@ jobs:
     runs-on: ubuntu-26.04
     outputs:
       build: ${{ steps.check.outputs.build }}
+      outPath: ${{ steps.check.outputs.outPath }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,6 +86,7 @@ jobs:
         run: |
           out=$(nix eval --raw '.#installer-iso-portable' --apply 'p: toString p.outPath')
           echo "iso outPath: $out"
+          echo "outPath=$out" >> "$GITHUB_OUTPUT"
           if nix path-info --store https://felixschausberger.cachix.org "$out" >/dev/null 2>&1; then
             echo "build=false" >> "$GITHUB_OUTPUT"
           else
@@ -99,17 +101,23 @@ jobs:
     needs: iso-cache-state
     if: needs.iso-cache-state.outputs.build == 'true'
     runs-on: ubuntu-26.04
-    # ISO builds top out at 42 min observed; 60 min exposes a hang fast.
-    timeout-minutes: 60
+    # ISO builds top out at 42 min observed. The cache push now runs
+    # synchronously in cachix-action's post step (pathsToPush, no daemon), so
+    # this budget also covers the multi-GB upload; the daemon's 60-second
+    # drain aborted it on run 46695502298 while the build itself was fine.
+    timeout-minutes: 75
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      # The ISO is the one artifact large enough to outlive the daemon's drain
+      # window, so name it and let cachix-action push that exact path instead.
       - name: Setup Nix
         uses: ./.github/actions/nix-setup
         with:
           cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          cachix-paths-to-push: ${{ needs.iso-cache-state.outputs.outPath }}
           disk-budget-min-gb: "45"
       - name: Build portable recovery ISO
         run: nix build .#installer-iso-portable --print-out-paths
