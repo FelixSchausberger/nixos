@@ -344,9 +344,12 @@
       (mkRule "CominEvalFailed" "high" "comin evaluation failed"
         "comin could not evaluate the latest generation"
         ''comin_last_eval_failed == 1'')
+      # The deployment record survives a comin restart; the last-deployment
+      # gauge is reset with the process, which hides a failed deployment whose
+      # unit failure made the healthcheck restart comin.
       (mkRule "CominDeploymentFailed" "urgent" "comin deployment failed"
         "comin could not activate the latest generation"
-        ''comin_last_deployment_failed == 1'')
+        ''comin_deployment_info{status="failed"} == 1'')
       (mkRuleFor "15m" "CominFetchFailed" "high" "comin fetch failed"
         "comin could not fetch {{ $labels.remote_name }}; convergence is stalled"
         ''comin_last_fetch_failed == 1'')

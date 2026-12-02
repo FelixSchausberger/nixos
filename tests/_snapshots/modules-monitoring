@@ -253,7 +253,7 @@
     }
     {
       alert = "CominDeploymentFailed";
-      expr = "comin_last_deployment_failed == 1";
+      expr = "comin_deployment_info{status=\"failed\"} == 1";
       priority = "urgent";
     }
     {
