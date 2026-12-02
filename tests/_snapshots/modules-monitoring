@@ -44,11 +44,12 @@
     "fritz"
     "config-health"
     "power"
+    "drives"
     "logs"
     "garmin"
   ];
   loki_scrape_enabled = true;
-  rule_count = 43;
+  rule_count = 45;
   rules = [
     {
       alert = "NextcloudDown";
@@ -186,6 +187,16 @@
       priority = "urgent";
     }
     {
+      alert = "SmartExporterDown";
+      expr = "up{job=\"smartctl\"} == 0";
+      priority = "high";
+    }
+    {
+      alert = "SmartMediaErrors";
+      expr = "increase(smartctl_device_media_errors[24h]) > 0";
+      priority = "high";
+    }
+    {
       alert = "NixdGcStorm";
       expr = "nixd_gc_runs_last_90min > 3";
       priority = "high";
@@ -274,6 +285,7 @@
     "node"
     "node-desktop"
     "postgres"
+    "smartctl"
     "comin"
     "vitals"
     "alloy"

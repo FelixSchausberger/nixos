@@ -271,6 +271,20 @@
         "Pool {{ $labels.zpool }} has a faulted, removed, unavailable or suspended device; writes fail until it is restored"
         ''node_zfs_zpool_state{state=~"faulted|removed|unavail|suspended"} == 1'')
     ]
+    ++ lib.optionals config.services.prometheus.exporters.smartctl.enable [
+      # smartd stays the SMART pager: its -a includes -H (NVMe Critical
+      # Warning, spare-below-threshold included) and -l error, delivered
+      # through ntfy-smart-notify. These rules cover only what it does not:
+      # the exporter going silent, and new media errors. A bare > 0 would
+      # latch forever on a historical error, hence the 24h increase; the
+      # 1h hold keeps a single corrected error from waking someone.
+      (mkRule "SmartExporterDown" "high" "SMART exporter is unreachable"
+        "The smartctl exporter is unreachable; drive wear and media-error metrics are stale"
+        ''up{job="smartctl"} == 0'')
+      (mkRuleFor "1h" "SmartMediaErrors" "high" "New SSD media errors"
+        "{{ $value | humanize }} new media error(s) on {{ $labels.device }} in the last 24h"
+        ''increase(smartctl_device_media_errors[24h]) > 0'')
+    ]
     ++ lib.optionals config.modules.system.maintenance.enable [
       # Tripwire for the disabled managed collector: garbageCollector.strategy
       # is "disabled" (sops-common), so determinate-nixd must never trim the
@@ -623,6 +637,24 @@ in {
           "--collector.textfile.directory=${textfileDirectory}"
         ];
       };
+      # SMART telemetry for the two drives whose controller passes it through.
+      # The USB-attached bpool disk is deliberately absent: its bridge reports
+      # no model, serial, health status or self-test log (smartd journal), so
+      # only the ZFS pool rules can judge it. Devices are pinned by by-id path
+      # because autodiscovery would open that bridge, and a replaced disk then
+      # fails visibly here instead of silently reappearing under a new /dev/sdX.
+      # 5m is the poll interval: wear and media-error counters move over months,
+      # so a faster poll would store duplicate samples. The module runs the
+      # exporter with the device capabilities and udev ACL, not as root.
+      exporters.smartctl = {
+        enable = true;
+        listenAddress = "127.0.0.1";
+        maxInterval = "5m";
+        devices = [
+          "/dev/disk/by-id/ata-WD_Green_2.5_2TB_24254H4A0P12"
+          "/dev/disk/by-id/nvme-SAMSUNG_MZVPW256HEGL-000H1_S34ENB0K311982"
+        ];
+      };
       exporters.fritz = mkIf cfg.fritzbox.enable {
         enable = true;
         port = 9787;
@@ -748,6 +780,20 @@ in {
               {
                 targets = [
                   "127.0.0.1:${toString config.services.prometheus.exporters.postgres.port}"
+                ];
+                labels.host = localHost;
+              }
+            ];
+          }
+          {
+            # The exporter caches one smartctl poll per 5m; a faster scrape
+            # would only duplicate the same samples.
+            job_name = "smartctl";
+            scrape_interval = "5m";
+            static_configs = [
+              {
+                targets = [
+                  "127.0.0.1:${toString config.services.prometheus.exporters.smartctl.port}"
                 ];
                 labels.host = localHost;
               }
@@ -1130,6 +1176,16 @@ in {
               type = "file";
               disableDeletion = true;
               options.path = dashboardProviderPath "power" ./power-dashboard.json;
+            }
+            {
+              # SMART health, wear, media errors and temperature from the
+              # smartctl exporter. The panels stay empty on hosts without the
+              # exporter; the dashboard is the deep dive behind the Drives
+              # Homepage card.
+              name = "drives";
+              type = "file";
+              disableDeletion = true;
+              options.path = dashboardProviderPath "drives" ./drives-dashboard.json;
             }
           ]
           # Journald logs shipped by Alloy and stored in Loki (logging.nix).

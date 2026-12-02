@@ -290,6 +290,62 @@
         widget = hostVitalsWidget "desktop";
       };
     }
+    {
+      # SMART telemetry from the smartctl exporter (monitoring.nix). The
+      # block values are fleet-wide maxima, so a missing exporter reads "-";
+      # per-drive detail and the 7d history live in the Grafana dashboard.
+      # The USB bpool disk is absent by design (its bridge passes no SMART)
+      # and stays covered by the ZFS pool rules.
+      "Drives" = {
+        icon = "mdi-harddisk";
+        href = svc "grafana" "/d/drives";
+        description = "SMART health & wear";
+        widget = {
+          type = "prometheusmetric";
+          url = local hl.monitoring.prometheusPort;
+          # The exporter polls every 5m and wear moves over months, so a
+          # faster card refresh would only re-read the same sample.
+          refreshInterval = 300000;
+          metrics = [
+            {
+              # 0 is healthy; one failed drive is enough for the card to say so.
+              label = "Failed";
+              query = ''count(smartctl_device_smart_status == 0)'';
+              format.type = "number";
+            }
+            {
+              label = "NVMe wear";
+              query = ''max(smartctl_device_percentage_used)'';
+              format = {
+                type = "number";
+                suffix = "%";
+                options.maximumFractionDigits = 0;
+              };
+            }
+            {
+              # Attribute 230 is normalized remaining life (100 = new), so
+              # the card shows the used percentage like the NVMe block.
+              label = "SATA wear";
+              query = ''max(100 - smartctl_device_attribute{attribute_name="Media_Wearout_Indicator",attribute_value_type="value"})'';
+              format = {
+                type = "number";
+                suffix = "%";
+                options.maximumFractionDigits = 0;
+              };
+            }
+            {
+              label = "Max temp";
+              query = ''max(smartctl_device_temperature)'';
+              format = {
+                type = "number";
+                suffix = " C";
+                options.maximumFractionDigits = 0;
+              };
+            }
+          ];
+        };
+      };
+    }
   ];
 
   mediaServices =
