@@ -6,13 +6,12 @@
 # - Managing XDG autostart applications
 #
 # This module auto-enables when any UWSM-managed compositor is configured.
-# GNOME uses its own session manager and doesn't need UWSM.
 {
   lib,
   hostConfig,
   ...
 }: let
-  # Compositors managed by UWSM (GNOME has its own session manager)
+  # Compositors managed by UWSM
   uwsmCompositors = ["niri" "cosmic"];
 
   # Check if any UWSM-managed compositor is enabled

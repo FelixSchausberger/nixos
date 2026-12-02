@@ -8,10 +8,6 @@
   home.persistence."/per/home" = {
     # Additional directories for GUI applications
     directories = [
-      # Firefox XDG directories (Firefox 147+ supports XDG Base Directory)
-      ".local/state/firefox"
-      ".cache/firefox"
-
       # Most important VSCode data - extensions and global storage
       ".config/Code/User/extensions"
       ".config/Code/User/globalStorage"

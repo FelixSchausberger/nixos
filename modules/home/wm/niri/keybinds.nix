@@ -20,11 +20,7 @@
   terminalPkg =
     if cfg.terminal == "ghostty"
     then pkgs.ghostty
-    else if cfg.terminal == "cosmic-term"
-    then pkgs.cosmic-term
-    else if cfg.terminal == "wezterm"
-    then pkgs.wezterm
-    else pkgs.ghostty;
+    else pkgs.cosmic-term;
   terminalBin = "${terminalPkg}/bin/${cfg.terminal}";
 
   # Directional key mappings for programmatic keybind generation.
