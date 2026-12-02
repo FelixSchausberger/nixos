@@ -15,6 +15,7 @@
   textfileDirectory = "/var/lib/node-exporter/textfile";
 
   tailscaleServe = import ../../../lib/tailscale-serve.nix {inherit pkgs;};
+  smartctlWrapper = import ../../../lib/smartctl-wrapper.nix {inherit pkgs;};
 
   # Grafana's file provider watches `options.path` as a directory. Pointing it
   # at the JSON file itself provisions the dashboard but fails the watcher with
@@ -295,6 +296,11 @@
       (mkRuleFor "10m" "DesktopDriveFailing" "urgent" "A desktop SSD reports SMART failure"
         "{{ $labels.device }} reports failing SMART health on the desktop; back up and replace it"
         ''smartctl_device_smart_status{host="desktop"} == 0'')
+      # smartd's SAT view of the USB backup drive cannot read its health log;
+      # the exporter's sntasmedia path can, so page here when it fails.
+      (mkRuleFor "10m" "M920qUsbDriveFailing" "urgent" "The m920q USB backup SSD reports SMART failure"
+        "{{ $labels.device }} reports failing SMART health on the m920q USB backup drive; back up and replace it"
+        ''smartctl_device_smart_status{host="m920q",device=~"usb-Micron_CT4000X10PROSSD9.*"} == 0'')
       (mkRuleFor "1h" "SmartMediaErrors" "high" "New SSD media errors"
         "{{ $value | humanize }} new media error(s) on {{ $labels.device }} in the last 24h"
         ''increase(smartctl_device_media_errors[24h]) > 0'')
@@ -667,22 +673,26 @@ in {
           "--collector.textfile.directory=${textfileDirectory}"
         ];
       };
-      # SMART telemetry for the two drives whose controller passes it through.
-      # The USB-attached bpool disk is deliberately absent: its bridge reports
-      # no model, serial, health status or self-test log (smartd journal), so
-      # only the ZFS pool rules can judge it. Devices are pinned by by-id path
-      # because autodiscovery would open that bridge, and a replaced disk then
-      # fails visibly here instead of silently reappearing under a new /dev/sdX.
-      # 5m is the poll interval: wear and media-error counters move over months,
-      # so a faster poll would store duplicate samples. The module runs the
-      # exporter with the device capabilities and udev ACL, not as root.
+      # SMART telemetry for the three m920q drives. The backup SSD needs the
+      # sntasmedia device type: its bridge hides the ATA/normal SAT health log
+      # but exposes the full NVMe SMART/Health log through that path (percentage
+      # used, available spare, media errors, temperature). The wrapper strips
+      # only the unsupported NVMe error-log read, which would otherwise make
+      # the exporter discard the whole JSON. Devices are pinned by by-id path
+      # because autodiscovery would open the USB bridge with the wrong type,
+      # and a replaced disk then fails visibly here instead of silently
+      # reappearing under a new /dev/sdX. 5m is the poll interval: wear and
+      # media-error counters move over months. The module runs the exporter
+      # with the device capabilities and udev ACL, not as root.
       exporters.smartctl = {
         enable = true;
         listenAddress = "127.0.0.1";
         maxInterval = "5m";
+        extraFlags = ["--smartctl.path=${smartctlWrapper}"];
         devices = [
           "/dev/disk/by-id/ata-WD_Green_2.5_2TB_24254H4A0P12"
           "/dev/disk/by-id/nvme-SAMSUNG_MZVPW256HEGL-000H1_S34ENB0K311982"
+          "/dev/disk/by-id/usb-Micron_CT4000X10PROSSD9_2419E8CE9042-0:0;sntasmedia"
         ];
       };
       exporters.fritz = mkIf cfg.fritzbox.enable {
@@ -826,6 +836,18 @@ in {
                   "127.0.0.1:${toString config.services.prometheus.exporters.smartctl.port}"
                 ];
                 labels.host = localHost;
+              }
+            ];
+            metric_relabel_configs = [
+              {
+                # The SM2320 bridge reports 0xFFFF for the NVMe media-error
+                # counter while its error log is empty and health passes; keep
+                # the sentinel out of the dashboard instead of charting 65,535
+                # phantom errors. The drive's ATA pending/uncorrectable
+                # attributes stay covered by smartd's SAT view.
+                source_labels = ["__name__" "device"];
+                regex = "smartctl_device_media_errors;usb-Micron_CT4000X10PROSSD9.*";
+                action = "drop";
               }
             ];
           }

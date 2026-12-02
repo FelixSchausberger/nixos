@@ -49,7 +49,7 @@
     "garmin"
   ];
   loki_scrape_enabled = true;
-  rule_count = 51;
+  rule_count = 52;
   rules = [
     {
       alert = "NextcloudDown";
@@ -204,6 +204,11 @@
     {
       alert = "DesktopDriveFailing";
       expr = "smartctl_device_smart_status{host=\"desktop\"} == 0";
+      priority = "urgent";
+    }
+    {
+      alert = "M920qUsbDriveFailing";
+      expr = "smartctl_device_smart_status{host=\"m920q\",device=~\"usb-Micron_CT4000X10PROSSD9.*\"} == 0";
       priority = "urgent";
     }
     {
