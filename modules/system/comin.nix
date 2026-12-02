@@ -175,9 +175,18 @@
           reason="build-failed"
           detail="evaluation or build failed for $builder_commit"
         elif printf '%s\n' "$deployer" | grep -q 'Deployment failed'; then
-          stuck=1
-          reason="deploy-failed"
-          detail="deployment failed for $deployer_commit"
+          # switch-to-configuration checks unit starts after swapping
+          # /run/current-system, so a deployment that reports failed (status 4)
+          # can already be the running generation. comin skips an outpath that
+          # is already deployed, and the exporter keeps the failure in
+          # comin_deployment_info, so a restart only churns the daemon while
+          # the failing unit owns its own alert.
+          deployer_out="$(printf '%s\n' "$deployer" | sed -n 's/^    Outpath //p' | head -n1)"
+          if [ -z "$deployer_out" ] || [ "$(readlink -f /run/current-system 2>/dev/null)" != "$deployer_out" ]; then
+            stuck=1
+            reason="deploy-failed"
+            detail="deployment failed for $deployer_commit"
+          fi
         elif printf '%s\n' "$builder" | grep -qE 'Evaluation started|Build started'; then
           if [ "$(cat "$health_dir/active-uuid" 2>/dev/null || true)" != "$builder_uuid" ]; then
             printf '%s' "$builder_uuid" > "$health_dir/active-uuid"
