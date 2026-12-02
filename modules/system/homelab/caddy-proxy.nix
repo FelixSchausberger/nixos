@@ -64,11 +64,31 @@
     redir /.well-known/nodeinfo ${path}/index.php/.well-known/nodeinfo permanent
   '';
 
+  # The NixOS module's per-vhost default writes access logs to
+  # /var/log/caddy, where nothing reads them and Alloy cannot (0600, owned by
+  # caddy): stdout puts them in the journal the logging module already ships to
+  # Loki. Caddy redacts credential headers (Cookie, Set-Cookie, Authorization,
+  # Proxy-Authorization) by default; OAuth codes and share tokens in the query
+  # string are not, so drop those keys before encoding. The remaining fields
+  # (method, URI, host, status, duration, remote IP, user agent) are what the
+  # detections query.
+  accessLogFormat = ''
+    output stdout
+    format filter {
+      wrap json
+      request>uri query {
+        delete code
+        delete token
+      }
+    }
+  '';
+
   # One subdomain virtual host terminating TLS with the wildcard certificate
   # from security.acme. Caddy listens on the hostname and redirects plain
   # HTTP itself, which .dev requires because the whole TLD is HSTS-preloaded.
   mkHost = upstreamPort: {
     useACMEHost = cfg.publicDomain;
+    logFormat = accessLogFormat;
     extraConfig = ''
       header Strict-Transport-Security "max-age=15552000; includeSubDomains"
       reverse_proxy http://127.0.0.1:${toString upstreamPort}
@@ -307,6 +327,7 @@ in {
           lib.optionalAttrs hl.homepage.enable {
             "home.${cfg.publicDomain}" = {
               useACMEHost = cfg.publicDomain;
+              logFormat = accessLogFormat;
               extraConfig = homepageConfig;
             };
           }
@@ -315,6 +336,7 @@ in {
           (lib.filterAttrs (_: s: s.host != null) publicServices)
         else {
           ${cfg.tailnetDomain} = {
+            logFormat = accessLogFormat;
             extraConfig =
               ''
                 tls {
