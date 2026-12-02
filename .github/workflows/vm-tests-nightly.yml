@@ -6,6 +6,10 @@
 # auto-deploy via comin. Failures are advisory — investigate in the
 # morning, they do not gate merges.
 #
+# A failed or cancelled run opens one tracking issue (label
+# vm-nightly-failure) and comments on it on each subsequent bad night; the
+# next green run closes it, so a regression cannot rot unseen between runs.
+#
 # The test list is derived from the flake's test-* packages, so a workflow edit
 # is never needed for new tests. The registry of record is the attrset in
 # tests-vm/default.nix; flake-parts/packages.nix auto-maps it to packages.test-*.
@@ -79,3 +83,64 @@ jobs:
           name: vm-test-${{ matrix.test }}-log
           path: ${{ runner.temp }}/vm-test.log
           if-no-files-found: error
+  # The suite is advisory, but a red run must leave a durable record: the
+  # 2026-11-11 monitoring-alerting regression stayed red for three weeks
+  # because a scheduled failure showed up only in the Actions tab. One open
+  # issue accumulates a comment per bad night, and the next green run closes
+  # it. A timed-out leg reports cancelled, so the parent failure() alone is
+  # not enough to catch the hang class.
+  track-failure:
+    name: Track failure
+    needs: [list-tests, vm-test]
+    # Runs on green too, to close the tracker. A job-level permissions block
+    # replaces the workflow-level scopes, so the read scopes ride along here.
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      # gh run view --json jobs reads the jobs endpoint, which serves records
+      # while the run is still in progress; the run-log endpoint refuses then.
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - name: Ensure the failure label exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh label create "vm-nightly-failure" \
+            --repo "$REPO" \
+            --color "b60205" \
+            --description "Nightly VM test failure" \
+            2>/dev/null || true
+      - name: Open, update or close the tracking issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULT: ${{ needs.vm-test.result }}
+        run: |
+          existing="$(gh issue list --repo "$REPO" --label "vm-nightly-failure" --state open \
+            --json number --jq '.[0].number' 2>/dev/null || true)"
+          if [ "$RESULT" = "success" ]; then
+            [ -n "$existing" ] || exit 0
+            gh issue comment "$existing" --repo "$REPO" \
+              --body "Recovered: the nightly VM suite is green again ($RUN_URL)."
+            gh issue close "$existing" --repo "$REPO" --reason completed
+            exit 0
+          fi
+          failing="$(gh run view "$RUN_ID" --repo "$REPO" --json jobs \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "- " + .name + " (" + .conclusion + ")"' 2>/dev/null || true)"
+          body="$(printf '## Nightly VM tests are not green\n\n- Run: %s\n- Result: %s\n' "$RUN_URL" "$RESULT")"
+          if [ -n "$failing" ]; then
+            body+=$'\n\n**Failed or cancelled job(s):**\n'"$failing"
+          fi
+          body+=$'\n\nA failed test uploads its serial console as the `vm-test-<name>-log` artifact on the run. The next green nightly closes this issue.\n'
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$REPO" --body "$body"
+          else
+            gh issue create --repo "$REPO" --label "vm-nightly-failure" \
+              --title "Nightly VM tests are failing" --body "$body"
+          fi
