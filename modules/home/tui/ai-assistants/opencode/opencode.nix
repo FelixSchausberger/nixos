@@ -298,7 +298,43 @@
         '';
       };
 
+  # The shared server is systemd-managed and its wrapper loads the dev shell
+  # before binding, so after a boot the port stays closed for about 17 s and
+  # /api/info keeps answering 503 for longer. The TUI's own probe waits only
+  # 15 s, then treats the starting service as unresponsive, stops it and starts
+  # a competing `serve --service`; fifteen restored panes doing that at once left
+  # conversations dead after the 2026-12-02 reboot. Interactive starts wait for
+  # the unit to answer the same health endpoint the client probes before handing
+  # over. Management subcommands keep their behaviour, and explicit
+  # --standalone/--server runs never touch the shared service.
   launcher = pkgs.writeShellScript "opencode-launcher" ''
+    case "''${1-}" in
+      "" | --session | -s | --continue | -c | --prompt | run | mini)
+        case " $* " in
+          *" --standalone "* | *" --server "* | *" --server="*) ;;
+          *)
+            stateFile="''${XDG_STATE_HOME:-$HOME/.local/state}/opencode/service-prod.json"
+            deadline=$((SECONDS + 90))
+            while [ "$SECONDS" -lt "$deadline" ]; do
+              case "$(${pkgs.systemd}/bin/systemctl --user show -p ActiveState --value opencode-web.service 2>/dev/null || true)" in
+                active | activating | reloading | deactivating) ;;
+                *) break ;;
+              esac
+              if [ -r "$stateFile" ]; then
+                url="$(${pkgs.jq}/bin/jq -r '.url // empty' "$stateFile" 2>/dev/null || true)"
+                password="$(${pkgs.jq}/bin/jq -r '.password // empty' "$stateFile" 2>/dev/null || true)"
+                if [ -n "$url" ] && [ -n "$password" ] &&
+                  [ "$(${pkgs.curl}/bin/curl --silent --output /dev/null --write-out '%{http_code}' --max-time 2 --user "opencode:$password" "$url/api/info" 2>/dev/null || true)" = 200 ]; then
+                  break
+                fi
+              fi
+              ${pkgs.coreutils}/bin/sleep 1
+            done
+            ;;
+        esac
+        ;;
+    esac
+
     exec env -u GITHUB_TOKEN \
       RIP_GRAVEYARD="${config.ai-assistants.safeRm.graveyard.path}" \
       PATH="${config.ai-assistants.safeRm.package}/bin:$PATH" \
@@ -379,6 +415,12 @@ in {
         ];
         Restart = "always";
         RestartSec = 5;
+        # Tool shells run `nix build` inside this unit, and the kernel OOM
+        # killer prefers those children (oom_score_adj=200). The default
+        # OOMPolicy=stop turns any such kill into a full service stop, aborting
+        # every session's tools; the server itself is not the victim. Keep it
+        # running so the tool reports the failed command instead.
+        OOMPolicy = "continue";
         # sd-switch stops the unit with SIGTERM on every activation and the
         # process can exit 130 if it handles SIGINT; acknowledge both so a
         # planned stop is not logged as a failed unit.
