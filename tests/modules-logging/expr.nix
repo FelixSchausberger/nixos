@@ -90,7 +90,21 @@ in
   # environment.etc only rewrites the River file and the nixpkgs module adds no
   # trigger, so without this the running pipeline ignores a deploy.
   assert m920q.config.systemd.services.alloy.restartTriggers
-  == [m920q.config.environment.etc."alloy/config.alloy".source]; {
+  == [m920q.config.environment.etc."alloy/config.alloy".source];
+  # The Caddy access rules only load where both ends of the pipeline exist:
+  # the proxy that writes the lines and the Alertmanager that receives the
+  # alerts. The local store scans the fixed "fake" tenant (auth is disabled),
+  # so the rules live under fake/ in an immutable store path.
+  assert m920q.config.services.loki.configuration.ruler.alertmanager_url
+  == "http://127.0.0.1:9093";
+  assert lib.hasSuffix "-loki-caddy-rules"
+  m920q.config.services.loki.configuration.ruler.storage.local.directory;
+  assert lib.elem "d /var/lib/loki/ruler 0750 loki loki -"
+  m920q.config.systemd.tmpfiles.rules;
+  assert lib.hasInfix "CaddySensitivePathProbe"
+  (builtins.readFile ../../modules/system/homelab/loki-caddy-rules.yaml);
+  # Client hosts run no Loki, so they carry no ruler.
+  assert !(desktop.config.services.loki.configuration ? ruler); {
     loki_enabled = m920q.config.services.loki.enable;
     loki_port = ml.lokiPort;
     loki_log_level = m920q.config.services.loki.configuration.server.log_level;

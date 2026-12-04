@@ -13,12 +13,33 @@
   inputs,
   config,
   lib,
+  pkgs,
   ...
 }: let
   cfg = config.modules.system.homelab.logging;
+  hl = config.modules.system.homelab;
   inherit (lib) mkIf;
 
   dataDir = "/var/lib/loki";
+
+  # Loki's local ruler store reads <directory>/<tenant>/<namespace>. Auth is
+  # disabled, so the tenant is the fixed "fake" org ID. The rules live in the
+  # store, immutable; rule_path below is the only part the ruler writes to.
+  lokiRules = pkgs.runCommand "loki-caddy-rules" {} ''
+    mkdir -p $out/fake
+    install -m444 ${./loki-caddy-rules.yaml} $out/fake/caddy.yaml
+  '';
+
+  # The ruler has two ends: Caddy writes the access lines the rules query, and
+  # Alertmanager receives the alerts. Without both, the rules would evaluate
+  # against nothing or fire into a dead endpoint.
+  caddyAlertsEnabled =
+    cfg.enable
+    && (hl ? caddyProxy)
+    && hl.caddyProxy.enable
+    && (hl ? monitoring)
+    && hl.monitoring.enable
+    && hl.monitoring.alerting.enable;
 
   # Grafana Alloy pipeline. The host label is the only per-machine input: it
   # becomes the `host` stream label, so {host="desktop"} scopes a query to one
@@ -400,6 +421,22 @@ in {
           mode = "0700";
         }
       ];
+    })
+    (mkIf caddyAlertsEnabled {
+      # Rules over the Caddy access lines. monitoring.nix pins Alertmanager to
+      # loopback:9093; the ruler uses the v2 API. The local store is a Nix
+      # store path, so the API is queryable but writes are unsupported.
+      services.loki.configuration.ruler = {
+        storage = {
+          type = "local";
+          local.directory = "${lokiRules}";
+        };
+        rule_path = "${dataDir}/ruler";
+        alertmanager_url = "http://127.0.0.1:9093";
+        ring.kvstore.store = "inmemory";
+        enable_api = true;
+      };
+      systemd.tmpfiles.rules = ["d ${dataDir}/ruler 0750 loki loki -"];
     })
     (mkIf alloyEnabled {
       services.alloy.enable = true;
