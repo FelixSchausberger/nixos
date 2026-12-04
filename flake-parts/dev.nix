@@ -162,6 +162,19 @@
           touch $out
         '';
 
+        # Report retention: the prune removes only archived task directories
+        # past the grace period; open, done, unknown and symlinked entries stay.
+        rexume-reports-prune =
+          pkgs.runCommand "rexume-reports-prune-unit-test" {
+            nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.jq];
+          } ''
+            cp ${../tools/scripts/rexume-reports-prune.sh} rexume-reports-prune.sh
+            cp ${../tools/scripts/test-rexume-reports-prune.sh} test-rexume-reports-prune.sh
+            chmod +x rexume-reports-prune.sh test-rexume-reports-prune.sh
+            bash test-rexume-reports-prune.sh
+            touch $out
+          '';
+
         # The Rookery project owns the full classifier test. This repo reads
         # the binary in the badge, the digest, the keybindings and the
         # lead/worker protocol, so its shapes are pinned here: the eight-field

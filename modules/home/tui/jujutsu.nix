@@ -93,6 +93,16 @@
         ${pkgs.coreutils}/bin/printf '%s\n%s\n' "$sig" "$(${pkgs.coreutils}/bin/date +%s)" > "$state"
       ''
     );
+
+  # Reports live under the Rexume state directory, outside every jj workspace.
+  # The task store records the archive time; pruning on that fact keeps a
+  # long-lived task's report regardless of file age, and removes it only after
+  # the task is archived plus the grace period. The script is tested directly.
+  rexumeReportsPrune = pkgs.writeShellApplication {
+    name = "rexume-reports-prune";
+    runtimeInputs = [pkgs.coreutils pkgs.jq];
+    text = builtins.readFile ../../../tools/scripts/rexume-reports-prune.sh;
+  };
 in {
   options.tui.jujutsu = {
     # Board digest: the daily gc timer publishes the workspace board to the
@@ -207,7 +217,7 @@ in {
     # gate. The explicit cleanup marks from /workspace-done are swept
     # afterwards, with the same safety checks.
     systemd.user.services.ocws-gc = {
-      Unit.Description = "Reclaim finished jj workspaces, sweep cleanup marks, and refresh the Rookery status badge";
+      Unit.Description = "Reclaim finished jj workspaces, sweep cleanup marks, prune archived task reports, and refresh the Rookery status badge";
       Service = {
         Type = "oneshot";
         ExecStart = toString (pkgs.writeShellScript "ocws-gc" ''
@@ -237,11 +247,17 @@ in {
           mkdir -p "$(dirname "$badge")"
           printf '%s' "$out" > "$badge"
         '');
-        # The digest runs as its own step so a broken publish cannot abort the
-        # reclamation pass. Its own count parse reads past the last field that
-        # Rookery today emits, so the digest keeps working when the count shape
-        # grows. Silent by design on a clean board.
-        ExecStartPost = lib.mkIf cfg.boardDigest.enable (toString boardDigest);
+        # Report retention and the digest run after the reclamation pass. The
+        # prune is prefixed with `-`: a malformed store or an unreadable report
+        # directory leaves the reports in place without failing the timer. The
+        # digest's own count parse reads past the last field that Rookery today
+        # emits, so it keeps working when the count shape grows; it is silent by
+        # design on a clean board.
+        ExecStartPost =
+          [
+            "-${rexumeReportsPrune}/bin/rexume-reports-prune ${lib.escapeShellArg (config.programs.rookery.base + "/tasks.json")} ${lib.escapeShellArg (config.xdg.stateHome + "/rexume/reports")}"
+          ]
+          ++ lib.optional cfg.boardDigest.enable (toString boardDigest);
       };
     };
     systemd.user.timers.ocws-gc = {
