@@ -78,8 +78,8 @@
   systemd.user.services.opencode-web.Service.WorkingDirectory = "/per/etc/nixos";
 
   # Agent tool calls run in the shared server, but their shell environment
-  # comes from the login shell; this directory warms the profile there and the
-  # tool-shell wrapper loads it per call instead of relying on the tab's direnv.
+  # comes from the login shell; the tool-shell wrapper loads this dev shell on
+  # every call instead of relying on the tab's direnv.
   ai-assistants.opencode.sharedServer.devShell = "/per/etc/nixos";
 
   home = {

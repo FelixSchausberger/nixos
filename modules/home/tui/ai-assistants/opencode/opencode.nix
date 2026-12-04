@@ -257,10 +257,9 @@
   # only a shell we own can put it there for tool calls alone.
   #
   # Tool shells inherit the login environment, not the shared server's, so on
-  # hosts with a configured dev shell the outer wrapper loads it per call; the
-  # server preload only covers the server's own processes. The shim must stay
-  # ahead of the dev shell's PATH, so the shell that prepends it runs *inside*
-  # the direnv environment. The check falls back to the plain login
+  # hosts with a configured dev shell the wrapper loads it per call. The shim
+  # must stay ahead of the dev shell's PATH, so the shell that prepends it runs
+  # *inside* the direnv environment. The check falls back to the plain login
   # environment when the flake is broken.
   #
   # Named `bash`: opencode inspects the shell name to choose its command
@@ -298,11 +297,10 @@
         '';
       };
 
-  # The shared server is systemd-managed and its wrapper loads the dev shell
-  # before binding, so after a boot the port stays closed for about 17 s and
-  # /api/info keeps answering 503 for longer. The TUI's own probe waits only
-  # 15 s, then treats the starting service as unresponsive, stops it and starts
-  # a competing `serve --service`; fifteen restored panes doing that at once left
+  # The shared server is systemd-managed and can be restarted by a deploy or a
+  # crash while clients are starting. The TUI's own probe waits only 15 s, then
+  # treats the starting service as unresponsive, stops it and starts a competing
+  # `serve --service`; fifteen restored panes doing that at once left
   # conversations dead after the 2026-12-02 reboot. Interactive starts wait for
   # the unit to answer the same health endpoint the client probes before handing
   # over. Management subcommands keep their behaviour, and explicit
@@ -351,23 +349,11 @@
     ln -s ${launcher} $out/bin/opencode2
   '';
 
-  # The shared server runs MCP/LSP and warms the dev-shell profile; agent tool
-  # shells get their environment from the login shell, which the agentShell
-  # below handles. This wrapper still loads the dev shell once at server start
-  # so the server's own processes have it; a failed load falls back to the
-  # static PATH below so a broken flake cannot take the agent server down.
-  sharedServerExec = let
-    cmd = "${opencode}/bin/opencode2 serve --service --hostname 127.0.0.1 --port ${toString shared.webPort}";
-  in
-    if devShellDir == null
-    then cmd
-    else
-      pkgs.writeShellScript "opencode-web-start" ''
-        if ${pkgs.direnv}/bin/direnv exec ${lib.escapeShellArg devShellDir} ${pkgs.coreutils}/bin/true; then
-          exec ${pkgs.direnv}/bin/direnv exec ${lib.escapeShellArg devShellDir} ${cmd}
-        fi
-        exec ${cmd}
-      '';
+  # The shared server runs MCP/LSP and file snapshots; its own processes use the
+  # profile and system PATH, which already carry nixd, jj, git, nix and the
+  # formatters. The dev shell is only needed by agent tool shells, where
+  # agentShell loads it per call.
+  sharedServerExec = "${opencode}/bin/opencode2 serve --service --hostname 127.0.0.1 --port ${toString shared.webPort}";
 in {
   options.ai-assistants.opencode = {
     package = lib.mkOption {
@@ -380,10 +366,10 @@ in {
       type = lib.types.nullOr lib.types.str;
       default = null;
       description = ''
-        Directory whose direnv environment wraps the shared server and the
-        agent tool shell. Tool shells load it per call because opencode builds
-        their environment from the login shell, not the server's. A failed
-        load falls back to the plain login/server environment.
+        Directory whose direnv environment wraps the agent tool shell. Tool
+        shells load it per call because opencode builds their environment from
+        the login shell, not the server's. A failed load falls back to the
+        plain login environment. The shared server itself does not load it.
       '';
     };
   };
@@ -407,8 +393,8 @@ in {
         After = ["network.target"];
       };
       Service = {
-        # A single ExecStart value: either the direct command or the wrapper
-        # that loads the configured dev shell before starting the server.
+        # The direct server command. The dev shell is not loaded here; agent
+        # tool shells load it per call through agentShell.
         ExecStart = sharedServerExec;
         Environment = [
           "PATH=${config.home.profileDirectory}/bin:/run/wrappers/bin:/run/current-system/sw/bin"
