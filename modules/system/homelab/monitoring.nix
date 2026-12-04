@@ -293,9 +293,6 @@
       (mkRuleFor "10m" "DesktopSmartExporterDown" "high" "The desktop SMART exporter is unreachable"
         "The smartctl exporter is unreachable while the desktop is up; drive wear and media-error metrics are stale"
         ''(up{job="smartctl-desktop"} == 0) and on() (up{job="node-desktop"} == 1)'')
-      (mkRuleFor "10m" "DesktopDriveFailing" "urgent" "A desktop SSD reports SMART failure"
-        "{{ $labels.device }} reports failing SMART health on the desktop; back up and replace it"
-        ''smartctl_device_smart_status{host="desktop"} == 0'')
       # smartd's SAT view of the USB backup drive cannot read its health log;
       # the exporter's sntasmedia path can, so page here when it fails.
       (mkRuleFor "10m" "M920qUsbDriveFailing" "urgent" "The m920q USB backup SSD reports SMART failure"

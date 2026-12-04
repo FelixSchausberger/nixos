@@ -45,14 +45,10 @@
   # MagicDNS name under which Caddy, zellijWeb and opencodeWeb serve.
   inherit (hostInfo) tailnetFqdn;
 
-  ntfySmartNotify = pkgs.writeShellScript "ntfy-smart-notify" ''
-    exec ${pkgs.curl}/bin/curl -s -o /dev/null \
-      -H "Title: SMART Alert: $SMARTD_DEVICESTRING" \
-      -H "Priority: urgent" \
-      -H "Tags: warning,cd" \
-      -d "$SMARTD_FAILTYPE on $SMARTD_DEVICESTRING: $SMARTD_MESSAGE" \
-      ${homelabAlertsUrl}
-  '';
+  ntfySmartNotify = import ../../lib/smartd-notify.nix {
+    inherit pkgs;
+    url = homelabAlertsUrl;
+  };
 
   # Desktop power control, invoked over Tailscale SSH from the phone:
   #   ssh m920q desktop-power on|off|status
