@@ -62,7 +62,7 @@ in {
 
   programs.zen-browser.profiles."kiosk" = {
     # The default profile stays the sync/essentials profile; the kiosk is a
-    # separate profile with its own ID so the Firefox module's uniqueness
+    # separate profile with its own ID so the Zen profile's uniqueness
     # assertions hold.
     id = 1;
     isDefault = false;

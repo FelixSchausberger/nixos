@@ -18,11 +18,7 @@
   terminalPkg =
     if wmCfg.terminal == "ghostty"
     then pkgs.ghostty
-    else if wmCfg.terminal == "cosmic-term"
-    then pkgs.cosmic-term
-    else if wmCfg.terminal == "wezterm"
-    then pkgs.wezterm
-    else pkgs.ghostty;
+    else pkgs.cosmic-term;
 
   # The terminal option value is also the executable name.
   terminalCmd = "${terminalPkg}/bin/${wmCfg.terminal}";

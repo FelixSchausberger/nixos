@@ -18,13 +18,6 @@
   # so the custom-stack daemons gate themselves off.
   wm.shell = "noctalia";
 
-  # Hyprland is archived rather than deleted: the last working configuration
-  # lives at the archive/hyprland tag. Recover it with
-  #   git show archive/hyprland:home/profiles/desktop/hyprland.nix
-  # and readd "hyprland" to the host wms list plus a module under
-  # modules/home/wm before reviving it. Nothing in the active tree references
-  # Hyprland, so no gate is left waiting on it.
-
   # Seed Lutris game entries for the manually-installed Windows games
   # (slugs must match the lutris:rungame/<slug> Moonlight tiles from
   # modules/system/emulation.nix). Copies each seed only when absent so

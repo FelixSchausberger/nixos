@@ -19,7 +19,6 @@
 in {
   # Shared browser configuration for Zen
   # Contains common settings, extensions, and search engines
-  # A Firefox consumer of this config is archived at the archive/firefox tag
 
   inherit extensions;
 

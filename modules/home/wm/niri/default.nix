@@ -32,11 +32,7 @@
   terminalPkg =
     if cfg.terminal == "ghostty"
     then pkgs.ghostty
-    else if cfg.terminal == "cosmic-term"
-    then pkgs.cosmic-term
-    else if cfg.terminal == "wezterm"
-    then pkgs.wezterm
-    else pkgs.ghostty;
+    else pkgs.cosmic-term;
 
   # File manager lookup: package and desktop ID follow the fileManager
   # option so switching managers updates install, env, and MIME defaults
@@ -118,10 +114,10 @@ in {
     };
 
     terminal = lib.mkOption {
-      type = lib.types.str;
+      type = lib.types.enum ["ghostty" "cosmic-term"];
       default = "ghostty";
       description = "Default terminal emulator";
-      example = "cosmic-term, ghostty, wezterm";
+      example = "cosmic-term, ghostty";
     };
 
     browser = lib.mkOption {

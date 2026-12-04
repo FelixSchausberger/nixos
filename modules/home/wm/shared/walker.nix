@@ -14,10 +14,9 @@
   terminalBins = {
     ghostty = "${pkgs.ghostty}/bin/ghostty";
     cosmic-term = "${pkgs.cosmic-term}/bin/cosmic-term";
-    wezterm = "${pkgs.wezterm}/bin/wezterm";
   };
 
-  terminalBin = terminalBins.${terminalName} or terminalBins.ghostty;
+  terminalBin = terminalBins.${terminalName};
 
   # Walker serves the custom and wayle shells. Noctalia and dms ship
   # their own launchers, so walker stays disabled there to keep one

@@ -35,7 +35,6 @@
 
       # Browsers - open on workspace 3
       (rule "Zen Browser" "zen" {open-on-workspace = "3";})
-      (rule "Firefox" "firefox" {open-on-workspace = "3";})
 
       # Development tools - open on workspace 5
       (rule "Code" "code" {open-on-workspace = "5";})
