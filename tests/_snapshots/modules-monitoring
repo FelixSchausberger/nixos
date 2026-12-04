@@ -49,7 +49,7 @@
     "garmin"
   ];
   loki_scrape_enabled = true;
-  rule_count = 54;
+  rule_count = 58;
   rules = [
     {
       alert = "NextcloudDown";
@@ -319,6 +319,26 @@
     {
       alert = "FlakehubTokenExpiringSoon";
       expr = "(nix_flakehub_token_expiry_timestamp_seconds - time()) < 7 * 86400";
+      priority = "high";
+    }
+    {
+      alert = "OpenCodeWebDown";
+      expr = "opencode_web_up == 0";
+      priority = "high";
+    }
+    {
+      alert = "OpenCodeWebOomKilled";
+      expr = "increase(opencode_web_oom_kills_total[10m]) > 0";
+      priority = "high";
+    }
+    {
+      alert = "OpenCodeWebRestarted";
+      expr = "increase(opencode_web_restarts_total[10m]) > 0";
+      priority = "high";
+    }
+    {
+      alert = "OpenCodeWebHealthStale";
+      expr = "time() - opencode_web_last_check_timestamp_seconds > 300";
       priority = "high";
     }
   ];

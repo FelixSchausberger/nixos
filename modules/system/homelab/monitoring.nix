@@ -413,6 +413,20 @@
       (mkRule "FlakehubTokenExpiringSoon" "high" "FlakeHub token expires soon"
         "The FlakeHub token expires in less than 7 days and has to be renewed by hand with determinate-nixd auth login"
         "(nix_flakehub_token_expiry_timestamp_seconds - time()) < 7 * 86400")
+    ]
+    ++ lib.optionals cfg.alerting.opencodeWebHealth [
+      (mkRule "OpenCodeWebDown" "high" "The OpenCode shared server is down"
+        "opencode-web.service is not active; agent sessions cannot reach the shared server"
+        "opencode_web_up == 0")
+      (mkRule "OpenCodeWebOomKilled" "high" "The OpenCode shared server was OOM-killed"
+        "The kernel OOM killer killed a process in opencode-web.service; a tool shell or the server itself lost memory"
+        "increase(opencode_web_oom_kills_total[10m]) > 0")
+      (mkRule "OpenCodeWebRestarted" "high" "The OpenCode shared server restarted"
+        "opencode-web.service was restarted automatically; in-flight tool calls may have been aborted"
+        "increase(opencode_web_restarts_total[10m]) > 0")
+      (mkRuleFor "10m" "OpenCodeWebHealthStale" "high" "The OpenCode health check is stale"
+        "The opencode-web-health timer has not updated its metrics for {{ $value | humanizeDuration }}"
+        "time() - opencode_web_last_check_timestamp_seconds > 300")
     ];
 
   # No closure-size alert is defined here: closure bytes and store-path counts
@@ -567,6 +581,7 @@ in {
     };
     alerting = {
       enable = lib.mkEnableOption "Prometheus alert rules delivered through Alertmanager and alertmanager-ntfy";
+      opencodeWebHealth = lib.mkEnableOption "OpenCode shared-server restart and OOM alerts";
       ruleGroups = lib.mkOption {
         type = lib.types.listOf lib.types.anything;
         default = [];
