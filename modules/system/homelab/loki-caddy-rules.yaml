@@ -1,0 +1,65 @@
+# Loki ruler rules over the Caddy access lines shipped by Alloy. The stream is
+# the journald unit; the JSON access entry is parsed in the expression so the
+# rules do not depend on Alloy stages. These only load where caddy-proxy.nix
+# logs to stdout and Alertmanager is enabled (see caddyAlertsEnabled in
+# logging.nix). Thresholds are quiet against the current traffic: 48 hours of
+# access lines carried no 5xx, no malformed requests and no scanner paths.
+groups:
+  - name: caddy-access
+    interval: 1m
+    rules:
+      # A private proxy has no legitimate caller for dotfiles, admin panels or
+      # CGI paths. Any hit is worth a look even when it is a single bot probe.
+      - alert: CaddySensitivePathProbe
+        expr: |
+          sum by (host, request_host, request_remote_ip) (
+            count_over_time(
+              {unit="caddy.service"}
+              | json
+              | logger=~"http.log.access.*"
+              | request_uri=~`(?i)^/(\.env|\.git|wp-login\.php|wp-admin|wp-content|phpmyadmin|adminer|xmlrpc\.php|cgi-bin|server-status|phpinfo\.php|actuator|solr/|owa/|autodiscover|vendor/phpunit|\.aws/|\.ssh/|\.DS_Store)`
+              [15m]
+            )
+          ) > 0
+        labels:
+          priority: default
+        annotations:
+          summary: "Sensitive path probe on {{ $labels.request_host }}"
+          description: "{{ $value }} request(s) from {{ $labels.request_remote_ip }} hit paths scanners probe for. Check the Caddy access logs for the exact URIs."
+      # 5xx means Caddy reached the vhost but the upstream failed. A single
+      # error is normal; a burst is an outage the per-service probes may miss.
+      - alert: CaddyServerErrorBurst
+        expr: |
+          sum by (host, request_host) (
+            count_over_time(
+              {unit="caddy.service"}
+              | json
+              | logger=~"http.log.access.*"
+              | status >= 500
+              [10m]
+            )
+          ) > 5
+        for: 5m
+        labels:
+          priority: high
+        annotations:
+          summary: "Caddy returns 5xx on {{ $labels.request_host }}"
+          description: "{{ $value }} responses with status >= 500 in 10 minutes. The upstream behind this vhost is failing; check its unit and the access logs."
+      # 400/414/431 are requests Caddy itself rejected. Browsers do not
+      # generate bursts of them; fuzzers and broken clients do.
+      - alert: CaddyMalformedRequestBurst
+        expr: |
+          sum by (host, request_remote_ip) (
+            count_over_time(
+              {unit="caddy.service"}
+              | json
+              | logger=~"http.log.access.*"
+              | status=~"400|414|431"
+              [10m]
+            )
+          ) > 10
+        labels:
+          priority: default
+        annotations:
+          summary: "Malformed HTTP requests from {{ $labels.request_remote_ip }}"
+          description: "{{ $value }} requests rejected with 400/414/431 in 10 minutes; possible fuzzing or a broken client."

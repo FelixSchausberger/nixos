@@ -24,6 +24,7 @@
 in {
   boot-fallback = runTest ./boot-fallback.nix;
   caddy-proxy = runTest ./caddy-proxy.nix;
+  loki-ruler = runTest ./loki-ruler.nix;
   zfs-backup = runTest ./zfs-backup.nix;
   streaming-services = runTest ./streaming-services.nix;
   deferred-maintenance = runTest ./deferred-maintenance.nix;
