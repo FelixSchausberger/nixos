@@ -1,7 +1,7 @@
 {pkgs, ...}: {
   # Import configurations of graphical applications
   imports = [
-    ./browsers # Web browsers (Zen, Ladybird)
+    ./browsers # Web browsers (Zen)
     ./editors # Editors (VS Code, Zed)
     ./terminals # Terminal emulators (Ghostty)
     ./mpv.nix # General-purpose media player, fork of MPlayer and mplayer2
