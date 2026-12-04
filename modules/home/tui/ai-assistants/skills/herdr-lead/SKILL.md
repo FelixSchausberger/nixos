@@ -20,6 +20,15 @@ brief, result and blocked notice through `rexume task add/send/wait`. The
 close-out is identical: the lead marks the task done, and the person releases
 the seat after closing it.
 
+A fresh Rex worker's TUI has no session claim until its first turn, so
+`rookery rex --wait` can time out while the pane is already at its prompt; the
+launcher's error names the block, and the session's `rex block ls` finds it.
+Register the worker right after it starts, then deliver the first assignment
+through Rex (paste plus Enter). Do not use `rexume task send` for that first
+assignment: it queues behind the open first round, which only the worker's first
+finished turn can complete. `task send` is for follow-ups. `--result-file`
+marks a non-interactive run and never belongs on the interactive TUI.
+
 ## Resolve the seat
 
 ```sh
@@ -39,13 +48,16 @@ the person starts that seat with `rookery herdr <lead-name>` or `rookery rex
 <lead-name>`. Create the task before the first worker:
 
 ```sh
-task=$(rookery task add "<title>" --notes "<acceptance criteria>")
+task=rex-<short-name>
+rookery task add --id "$task" --notes "<acceptance criteria>" "<title>"
 rookery task lead "$task"
 ```
 
-`rookery task add` prints the id. `rookery task lead` records the calling
-workspace as the task's lead seat; run it from the lead seat, never from the
-primary checkout. The seat is deliberately **ungrouped**: `task done` refuses a
+`rookery task add` takes its options before the trailing title: the title is a
+variable argument and swallows a later `--notes`. Choose the id with `--id`; the
+command prints a human confirmation, not the id. `rookery task lead` records the
+calling workspace as the task's lead seat; run it from the lead seat, never from
+the primary checkout. The seat is deliberately **ungrouped**: `task done` refuses a
 caller inside a grouped workspace, and `task archive` refuses until the seat is
 released. Workers join the task automatically:
 
