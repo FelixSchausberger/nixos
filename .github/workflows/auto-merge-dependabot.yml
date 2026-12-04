@@ -1,3 +1,6 @@
+# GitHub blocks pull_request_target in public repositories by default. The
+# repository Actions policy "Allow pull_request_target for Dependabot
+# auto-merge" scopes an exception to this workflow path; keep them in sync.
 name: Auto-Merge Dependabot PRs
 on:
   pull_request_target:
