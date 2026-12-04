@@ -22,8 +22,9 @@
 
   # Rex personal server for the Windows alpha client. It runs as this account,
   # so its terminals keep the user's files and jj workspaces; the NixOS shared
-  # server would run every program as the rex account. herdr remains the agent
-  # control plane until rookery grows a Rex backend.
+  # server would run every program as the rex account. herdr remains the
+  # default agent surface while the Rex Windows/SSH path and the restart gate
+  # are validated; rookery rex is the backend that can replace it.
   tui.rex.server.enable = true;
 
   # Rexume turns Rex panes into bounded worker rounds: the orchestrator gets

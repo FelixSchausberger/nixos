@@ -126,4 +126,40 @@ ROOKERY_BASE='' OCWS_BASE="$alias_base" ocws wait alpha "alias fallback" >/dev/n
 [ -f "$alias_base/alpha.wait" ] || fail "OCWS_BASE fallback was not honored"
 ROOKERY_BASE='' OCWS_BASE="$alias_base" ocws go alpha >/dev/null
 
+# The task-first read model, the lead seat and the audit. These are the 0.8.3
+# shapes the fleet's lead protocol and digest consume.
+jj workspace add "$ROOKERY_BASE/nixos-ws-gate" --name gate -r main@origin -m "gate: started" >/dev/null 2>&1
+jj workspace add "$ROOKERY_BASE/nixos-ws-lead" --name lead -r main@origin -m "lead: started" >/dev/null 2>&1
+rookery task add --id contract "Contract" >/dev/null
+rookery task assign contract gate >/dev/null
+(
+	cd "$ROOKERY_BASE/nixos-ws-lead"
+	rookery task lead contract >/dev/null
+)
+printf '%s\n' "$(rookery task list --json)" | jq -e 'select(.id == "contract" and .orchestrator == "lead")' >/dev/null 2>&1 || fail "task lead lost its link"
+if rookery task archive contract 2>/dev/null; then fail "archive accepted a lead seat"; fi
+
+mkdir -p "$work/reports"
+printf 'ok\n' >"$work/reports/contract.md"
+rookery task fact contract --pr https://example.invalid/pr/1 --pr-state merged --report "$work/reports/contract.md" >/dev/null
+rookery task "done" contract >/dev/null
+tasks=$(rookery ls --tasks --json)
+printf '%s' "$tasks" | jq -e '.version == 2' >/dev/null || fail "task-first version is not 2: $tasks"
+printf '%s' "$tasks" | jq -e '[.lanes[].lane] == ["ready","orchestrating","needs_you","review","done","stray","paused"]' >/dev/null || fail "lane vocabulary changed: $tasks"
+printf '%s' "$tasks" | jq -e '.exceptions | has("stray") and has("blocked") and has("silent") and has("stale")' >/dev/null || fail "exceptions missing: $tasks"
+card=$(printf '%s' "$tasks" | jq -c '[.. | objects | select(.id == "contract")][0]')
+[ "$(printf '%s' "$card" | jq -r '.cleanup_eligible')" = "true" ] || fail "done contract is not cleanup eligible: $card"
+[ "$(printf '%s' "$card" | jq -r '.pr_state')" = "merged" ] || fail "pr_state missing: $card"
+
+before=$(sha256sum "$ROOKERY_BASE/tasks.json")
+audit=$(rookery audit --json)
+after=$(sha256sum "$ROOKERY_BASE/tasks.json")
+[ "$before" = "$after" ] || fail "audit wrote the task store"
+printf '%s' "$audit" | jq -e '.counts | has("stray") and has("blocked") and has("silent") and has("stale")' >/dev/null || fail "audit counts missing: $audit"
+
+rookery clean --apply >/dev/null
+rookery task release contract >/dev/null
+printf '%s\n' "$(rookery task list --json)" | jq -e 'select(.id == "contract" and (has("orchestrator") | not))' >/dev/null 2>&1 || fail "task release kept the link"
+rookery task archive contract >/dev/null
+
 printf 'rookery consumer contract: ok\n'
