@@ -15,6 +15,14 @@
   hostInfo = inputs.self.lib.hosts.${hostName};
   retention = import ../../lib/sanoid-retention.nix;
   inherit (hostInfo) lanMac;
+
+  # smartd posts warnings to the m920q's ntfy over the tailnet: the m920q
+  # firewall keeps 2586 closed on the LAN and trusts only loopback and
+  # tailscale0.
+  smartdNotify = import ../../lib/smartd-notify.nix {
+    inherit pkgs;
+    url = "http://${inputs.self.lib.hosts.m920q.tailnetIp}:2586/homelab-alerts";
+  };
 in {
   imports =
     [
@@ -293,6 +301,19 @@ in {
       "/dev/disk/by-id/nvme-WD_Blue_SN5000_1TB_251550806986;nvme"
       "/dev/disk/by-id/usb-SanDisk_Extreme_SSD_323130323542343031323934-0:0;sat"
     ];
+  };
+
+  # SMART self-tests and notifications mirror the m920q's schedule: short
+  # daily and long weekly in the 14:00 slot, so tests run while the PC is
+  # awake. The SanDisk supports both (2/10 minutes); the NVMe drives run them
+  # too. smartd is the desktop's health, self-test and temperature pager; the
+  # exporter rules cover wear, spare and old-age attributes that -a does not
+  # page on.
+  services.smartd = {
+    enable = true;
+    defaults.autodetected = "-a -s (S/../.././14|L/../../7/14) -m <nomailer> -M exec ${smartdNotify}";
+    notifications.wall.enable = false;
+    notifications.mail.enable = false;
   };
 
   # energy_uj ships 0400 root-only (CVE-2020-8694) while the node exporter runs
