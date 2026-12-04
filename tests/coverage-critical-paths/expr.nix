@@ -1,62 +1,89 @@
-# Test: Critical paths coverage for all hosts
-# Ensures boot, networking, users, security, and systemd services are evaluated
+# Test: host evaluation and critical invariants for the deployed hosts.
+#
+# The snapshot pins the per-host values that legitimately differ (firewall
+# ports, groups, service enablement) so drift stays visible. The assertions
+# below cover the invariants that must hold on every host; a violation fails
+# this check with the host and the reason instead of silently entering the
+# snapshot as another `false`.
 {flake, ...}: let
-  # Get all NixOS configurations
+  lib = flake.inputs.nixpkgs.lib;
   configs = flake.nixosConfigurations;
 
-  # Extract critical paths for a host
-  getCriticalPaths = hostName: config: {
-    inherit hostName;
+  # WSL boots /nix/var/nix/profiles/system directly, so it has no bootloader;
+  # every physical host must have one.
+  isWsl = hostName: hostName == "hp-probook-wsl";
 
-    # Boot configuration
-    boot = {
-      loader = config.boot.loader.systemd-boot.enable or config.boot.loader.grub.enable or false;
-      kernel_is_linux = builtins.match "linux.*" (config.boot.kernelPackages.kernel.name or "") != null;
-      has_ext4_module = builtins.elem "ext4" (config.boot.initrd.availableKernelModules or []);
-      has_nfs_module = builtins.elem "nfs" (config.boot.initrd.availableKernelModules or []);
-      has_usb_storage = builtins.elem "usb_storage" (config.boot.kernelModules or []);
+  getCriticalPaths = hostName: config: let
+    users = config.users.users;
+    mainUser = users.schausberger or {};
+    services = config.systemd.services;
+    loader = config.boot.loader.systemd-boot.enable or config.boot.loader.grub.enable or false;
+    sudoEnabled =
+      (config.security.sudo.enable or false)
+      || (config.security.sudo-rs.enable or false);
+
+    violations =
+      lib.optional (config.networking.hostName != hostName)
+      "networking.hostName does not match the host key"
+      ++ lib.optional (!config.networking.firewall.enable)
+      "the firewall is disabled"
+      ++ lib.optional (!(builtins.hasAttr "schausberger" users))
+      "the main user is missing"
+      ++ lib.optional (!(builtins.elem "wheel" (mainUser.extraGroups or [])))
+      "the main user is not in wheel"
+      ++ lib.optional config.users.mutableUsers
+      "mutableUsers is on"
+      ++ lib.optional (!sudoEnabled)
+      "neither sudo nor sudo-rs is enabled"
+      ++ lib.optional (!(builtins.hasAttr "sudo" config.security.pam.services))
+      "the sudo PAM service is missing"
+      ++ lib.optional (!(builtins.hasAttr "home-manager-schausberger" services))
+      "the home-manager service is missing"
+      ++ lib.optional (!(builtins.hasAttr "dbus" services))
+      "the dbus service is missing"
+      ++ lib.optional (!(isWsl hostName) && !loader)
+      "a physical host has no bootloader"
+      ++ lib.optional (isWsl hostName && loader)
+      "WSL must not have a bootloader";
+  in
+    if violations != []
+    then throw "coverage-critical-paths: ${hostName}: ${lib.concatStringsSep "; " violations}"
+    else {
+      inherit hostName;
+
+      boot = {
+        inherit loader;
+        kernel_is_linux = builtins.match "linux.*" (config.boot.kernelPackages.kernel.name or "") != null;
+      };
+
+      networking = {
+        inherit (config.networking) hostName;
+        networkmanager_enabled = config.networking.networkmanager.enable or false;
+        firewall_enabled = config.networking.firewall.enable;
+        firewall_allowed_tcp = config.networking.firewall.allowedTCPPorts or [];
+        nameservers = config.networking.nameservers or [];
+      };
+
+      users = {
+        main_user_exists = builtins.hasAttr "schausberger" users;
+        main_user_groups = mainUser.extraGroups or [];
+        mutable_users = config.users.mutableUsers;
+      };
+
+      security = {
+        sudo_rs_enabled = config.security.sudo-rs.enable or false;
+        polkit_enabled = config.security.polkit.enable;
+        rtkit_enabled = config.security.rtkit.enable;
+        has_pam_sudo = builtins.hasAttr "sudo" config.security.pam.services;
+      };
+
+      systemd_services = {
+        networkmanager = services ? NetworkManager;
+        dbus = builtins.hasAttr "dbus" services;
+        systemd_timesyncd = builtins.hasAttr "systemd-timesyncd" services;
+        home_manager = builtins.hasAttr "home-manager-schausberger" services;
+      };
     };
-
-    # Networking configuration
-    networking = {
-      inherit (config.networking) hostName;
-      networkmanager_enabled = config.networking.networkmanager.enable or false;
-      firewall_enabled = config.networking.firewall.enable;
-      firewall_allowed_tcp = config.networking.firewall.allowedTCPPorts or [];
-      nameservers = config.networking.nameservers or [];
-    };
-
-    # Users configuration
-    users = {
-      main_user_exists = builtins.hasAttr "schausberger" config.users.users;
-      main_user_groups = config.users.users.schausberger.extraGroups or [];
-      mutable_users = config.users.mutableUsers;
-    };
-
-    # Security configuration
-    security = {
-      sudo_enabled = config.security.sudo.enable;
-      polkit_enabled = config.security.polkit.enable;
-      rtkit_enabled = config.security.rtkit.enable;
-      has_pam_sudo = builtins.hasAttr "sudo" config.security.pam.services;
-      has_pam_systemd = builtins.hasAttr "systemd" config.security.pam.services;
-    };
-
-    # Critical systemd services
-    systemd_services = {
-      # Network services
-      networkmanager =
-        config.systemd.services.NetworkManager.enable
-          or config.systemd.services.NetworkManager-wait-online.wantedBy or null;
-
-      # System services
-      dbus = builtins.hasAttr "dbus" config.systemd.services;
-      systemd_timesyncd = builtins.hasAttr "systemd-timesyncd" config.systemd.services;
-
-      # User services
-      home_manager = builtins.hasAttr "home-manager-schausberger" config.systemd.services;
-    };
-  };
 in {
   # Deployed hosts only. Shelf configs in flake.legacyConfigurations are
   # opt-in and intentionally not evaluated by CI.
