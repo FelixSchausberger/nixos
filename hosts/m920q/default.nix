@@ -152,6 +152,7 @@ in {
       ../../modules/system/stylix-catppuccin.nix
       ../../modules/system/nixpkgs-overlays.nix
       ../../modules/vitals.nix
+      ../../modules/system/opencode-health.nix
     ]
     ++ hostLib.wmModules hostInfo.wms;
   hostConfig = {
@@ -180,6 +181,8 @@ in {
     enable = true;
     headless = true;
   };
+
+  modules.system.opencodeHealth.enable = true;
 
   # The tracker scan needs the node exporter textfile collector that this
   # host's monitoring stack already runs; it feeds the homepage Nix band.
