@@ -24,7 +24,7 @@
     peer_monitor_failure_threshold = 2;
     peer_monitor_interval_sec = 30;
     peer_monitor_local_fallback = "http://127.0.0.1:2586/homelab-alerts";
-    peer_monitor_peer = "pixel-9a";
+    peer_monitor_peer = "pixel-10a";
     peer_monitor_primary_file = "/run/secrets/ntfy/secondary-url";
     tailscale_enabled = true;
     tailscale_open_firewall = true;

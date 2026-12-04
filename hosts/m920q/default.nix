@@ -1139,7 +1139,7 @@ in {
       # on, so it probes the phone and timestamps transitions.
       peerMonitor = {
         enable = true;
-        peer = "pixel-9a";
+        peer = "pixel-10a";
         # Local topic is only the fallback: an alert about the tailnet must
         # not depend on the tailnet to reach the phone.
         alertNtfyUrl = homelabAlertsUrl;
