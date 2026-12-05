@@ -823,31 +823,14 @@ in {
     };
   };
 
-  boot.zfs.extraPools = [
-    "dpool"
-    "bpool"
-  ];
-
-  # Non-critical pools must never drag the whole system into emergency mode.
-  # A failing mount of dpool/data or bpool/backup (e.g. USB backup drive not
-  # present at boot) previously failed local-fs.target, which dropped systemd
-  # into emergency and locked out SSH/Tailscale/network entirely. Automount (+
-  # noauto) makes these lazy: they mount on first access instead of at boot,
-  # so a failure becomes a per-open error rather than a system-wide event.
-  fileSystems = {
-    "/per/mnt/data" = {
-      device = "dpool/data";
-      fsType = "zfs";
-      neededForBoot = false;
-      options = ["noauto" "x-systemd.automount"];
-    };
-    "/per/mnt/backup" = {
-      device = "bpool/backup";
-      fsType = "zfs";
-      neededForBoot = false;
-      options = ["noauto" "x-systemd.automount"];
-    };
-  };
+  # No boot.zfs.extraPools for dpool or bpool. That option imports a pool in
+  # stage 1 and makes it a hard dependency of zfs-import.target and
+  # local-fs.target; a missing or corrupt backup disk then reaches emergency
+  # mode before network, SSH, Tailscale or ntfy exist. The auxiliary datasets
+  # are declared by disko with noauto + x-systemd.automount (see disko.nix), so
+  # NixOS instead generates the stage-2 import units as mount dependencies:
+  # first access to /per/mnt/data or /per/mnt/backup triggers the import, and a
+  # failure stays a failed unit plus a failed open, never a failed boot.
 
   # Service data predates the services/ domain split. The move ships with the
   # dataPath changes in the same commit: nixpkgs' nextcloud setup runs

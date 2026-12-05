@@ -14,6 +14,14 @@ let
     atime = "off";
     "com.sun:auto-snapshot" = "false";
   };
+
+  # Auxiliary pools are storage, not boot prerequisites. Disko emits one fstab
+  # entry per dataset, and the NixOS ZFS module only treats a pool as lazily
+  # imported when *every* filesystem in it is noauto. Without this pair on each
+  # dataset, stage 2 mounts them from local-fs.target: a missing or corrupt
+  # backup disk then fails local-fs.target and drops the host into emergency
+  # mode before network, SSH, Tailscale or ntfy are available.
+  auxMountOptions = ["noauto" "x-systemd.automount"];
 in {
   disko.devices = {
     disk = {
@@ -157,6 +165,7 @@ in {
           data = {
             type = "zfs_fs";
             mountpoint = "/per/mnt/data";
+            mountOptions = auxMountOptions;
             options = {
               mountpoint = "/per/mnt/data";
               "com.sun:auto-snapshot" = "true";
@@ -171,6 +180,7 @@ in {
           backup = {
             type = "zfs_fs";
             mountpoint = "/per/mnt/backup";
+            mountOptions = auxMountOptions;
             options = {
               mountpoint = "/per/mnt/backup";
               "com.sun:auto-snapshot" = "false";
@@ -182,6 +192,7 @@ in {
           "backup/data" = {
             type = "zfs_fs";
             mountpoint = "/per/mnt/backup/data";
+            mountOptions = auxMountOptions;
             options = {
               mountpoint = "/per/mnt/backup/data";
             };
@@ -190,6 +201,7 @@ in {
           "backup/home" = {
             type = "zfs_fs";
             mountpoint = "/per/mnt/backup/home";
+            mountOptions = auxMountOptions;
             options = {
               mountpoint = "/per/mnt/backup/home";
             };
@@ -200,6 +212,7 @@ in {
           "backup/per" = {
             type = "zfs_fs";
             mountpoint = "/per/mnt/backup/per";
+            mountOptions = auxMountOptions;
             options = {
               mountpoint = "/per/mnt/backup/per";
             };
@@ -210,6 +223,7 @@ in {
           "backup/archive" = {
             type = "zfs_fs";
             mountpoint = "/per/mnt/backup/archive";
+            mountOptions = auxMountOptions;
             options = {
               mountpoint = "/per/mnt/backup/archive";
               recordsize = "1M";

@@ -1,4 +1,4 @@
-# Shared boot profile for ZFS hosts with systemd-boot recovery entries and initrd rollback.
+# Shared boot profile for ZFS hosts with systemd-boot boot counting and initrd rollback.
 # Provides consistent boot-time behavior for impermanence-based machines.
 {
   config,
@@ -31,20 +31,13 @@
             tries = 3;
           };
 
-          extraEntries = {
-            "nixos-emergency.conf" = ''
-              title NixOS Emergency Mode
-              linux /nixos/current/kernel
-              initrd /nixos/current/initrd
-              options systemd.unit=emergency.target
-            '';
-            "nixos-rescue.conf" = ''
-              title NixOS Rescue Mode
-              linux /nixos/current/kernel
-              initrd /nixos/current/initrd
-              options systemd.unit=rescue.target
-            '';
-          };
+          # No static emergency/rescue entries. An extra entry cannot embed the
+          # current generation's init path without recursing through
+          # system.build.toplevel, and a stale kernel/initrd copy competes with
+          # configurationLimit on the small ESP. Use the enabled editor (e at
+          # the menu) to append systemd.unit=rescue.target or
+          # systemd.unit=emergency.target to a real generation; a separate
+          # rescue system on another drive covers a broken rpool/ESP.
         };
 
         efi = {
