@@ -18,7 +18,19 @@
         boot counting, this gives unattended self-recovery: a wedged boot is
         rolled back to the last-known-good generation instead of idling in an
         emergency shell that locks out SSH/Tailscale/network. A human reaching
-        the console during the grace window can stop the countdown.
+        the console or SSH during the grace window can stop the countdown.
+      '';
+    };
+
+    alertNtfyUrlFile = lib.mkOption {
+      type = lib.types.str;
+      default = config.modules.system.maintenance.monitoring.secondaryNtfyUrlFile or "";
+      defaultText = lib.literalExpression ''config.modules.system.maintenance.monitoring.secondaryNtfyUrlFile or ""'';
+      description = ''
+        File containing the out-of-band ntfy URL alerted when emergency/rescue
+        mode is reached. The local ntfy lives on the same host and is normally
+        down in emergency, so the alert publishes straight to this secondary
+        topic. Empty disables the alert.
       '';
     };
   };
@@ -153,6 +165,47 @@
       boot.initrd.systemd.settings.Manager = {
         DefaultStandardOutput = "tty";
         DefaultStandardError = "tty";
+      };
+
+      systemd = {
+        # Emergency/rescue are exactly when the normal remote paths are gone:
+        # sockets.target and multi-user.target are not reached, so neither the
+        # sshd socket nor the daemon starts on its own. Add the OpenSSH entry
+        # point to both targets so a failed boot stays reachable over the LAN or
+        # tailnet instead of requiring AMT/console access.
+        sockets.sshd = lib.mkIf (config.services.openssh.enable && config.services.openssh.startWhenNeeded) {
+          wantedBy = lib.mkForce ["sockets.target" "emergency.target" "rescue.target"];
+        };
+        services.sshd = lib.mkIf (config.services.openssh.enable && !config.services.openssh.startWhenNeeded) {
+          wantedBy = lib.mkForce ["multi-user.target" "emergency.target" "rescue.target"];
+        };
+
+        # Publish the emergency state out of band. The normal alert path runs on
+        # this host's ntfy and monitoring services, neither of which starts in
+        # emergency; this oneshot uses the secret-backed secondary topic
+        # directly. It returns success when the channel is missing so a broken
+        # notification cannot hold the emergency target open.
+        services.emergency-alert = lib.mkIf (config.system.emergency.alertNtfyUrlFile != "") {
+          description = "Send an out-of-band alert when emergency/rescue mode is reached";
+          wantedBy = ["emergency.target" "rescue.target"];
+          after = ["emergency.target" "rescue.target"];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+          };
+          path = [pkgs.coreutils pkgs.curl pkgs.systemd];
+          script = ''
+            set -u
+            ${(import ../../lib/ntfy-send.nix {inherit pkgs lib;}) {
+              secondaryFile = config.system.emergency.alertNtfyUrlFile;
+            }}
+            state=$(systemctl is-system-running 2>/dev/null || true)
+            failed=$(systemctl --failed --no-legend --no-pager 2>/dev/null | head -20 || true)
+            host=$(uname -n)
+            body="$host reached $state at $(date -Is). Failed units: ''${failed:-none}. Recovery: ssh schausberger@192.168.178.2 (sshd is enabled in emergency/rescue); console on ttyS0/AMT SOL."
+            ntfy_send "Emergency mode on $host" "urgent" "warning,rotating_light" "$body"
+          '';
+        };
       };
 
       # Deadman switch: only active in emergency/rescue mode. Starts a long
