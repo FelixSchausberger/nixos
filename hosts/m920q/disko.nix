@@ -17,11 +17,19 @@ let
 
   # Auxiliary pools are storage, not boot prerequisites. Disko emits one fstab
   # entry per dataset, and the NixOS ZFS module only treats a pool as lazily
-  # imported when *every* filesystem in it is noauto. Without this pair on each
+  # imported when *every* filesystem in it is noauto. Without this on each
   # dataset, stage 2 mounts them from local-fs.target: a missing or corrupt
   # backup disk then fails local-fs.target and drops the host into emergency
   # mode before network, SSH, Tailscale or ntfy are available.
-  auxMountOptions = ["noauto" "x-systemd.automount"];
+  #
+  # Only top-level datasets are automounts. A child automount requires its
+  # parent mount, which starts the parent mount and then makes the parent
+  # automount refuse to start ("path is already a mount point"). The backup
+  # children are replication sinks addressed by dataset name; they stay noauto
+  # and are mounted explicitly by the one service that needs a path
+  # (archive-app-sync requires per-mnt-backup-archive.mount).
+  auxAutomountOptions = ["noauto" "x-systemd.automount"];
+  auxDatasetMountOptions = ["noauto"];
 in {
   disko.devices = {
     disk = {
@@ -165,7 +173,7 @@ in {
           data = {
             type = "zfs_fs";
             mountpoint = "/per/mnt/data";
-            mountOptions = auxMountOptions;
+            mountOptions = auxAutomountOptions;
             options = {
               mountpoint = "/per/mnt/data";
               "com.sun:auto-snapshot" = "true";
@@ -180,7 +188,7 @@ in {
           backup = {
             type = "zfs_fs";
             mountpoint = "/per/mnt/backup";
-            mountOptions = auxMountOptions;
+            mountOptions = auxAutomountOptions;
             options = {
               mountpoint = "/per/mnt/backup";
               "com.sun:auto-snapshot" = "false";
@@ -192,7 +200,7 @@ in {
           "backup/data" = {
             type = "zfs_fs";
             mountpoint = "/per/mnt/backup/data";
-            mountOptions = auxMountOptions;
+            mountOptions = auxDatasetMountOptions;
             options = {
               mountpoint = "/per/mnt/backup/data";
             };
@@ -201,7 +209,7 @@ in {
           "backup/home" = {
             type = "zfs_fs";
             mountpoint = "/per/mnt/backup/home";
-            mountOptions = auxMountOptions;
+            mountOptions = auxDatasetMountOptions;
             options = {
               mountpoint = "/per/mnt/backup/home";
             };
@@ -212,7 +220,7 @@ in {
           "backup/per" = {
             type = "zfs_fs";
             mountpoint = "/per/mnt/backup/per";
-            mountOptions = auxMountOptions;
+            mountOptions = auxDatasetMountOptions;
             options = {
               mountpoint = "/per/mnt/backup/per";
             };
@@ -223,7 +231,7 @@ in {
           "backup/archive" = {
             type = "zfs_fs";
             mountpoint = "/per/mnt/backup/archive";
-            mountOptions = auxMountOptions;
+            mountOptions = auxDatasetMountOptions;
             options = {
               mountpoint = "/per/mnt/backup/archive";
               recordsize = "1M";

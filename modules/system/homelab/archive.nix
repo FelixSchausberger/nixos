@@ -104,6 +104,10 @@ in {
       # PostgreSQL (13:40) and Zigbee2MQTT (13:50) timers have run.
       systemd.services.archive-app-sync = {
         description = "Mirror service backups into the cold archive";
+        # The archive is a noauto child dataset; without its mount unit the
+        # rsync would write into the parent backup dataset's empty directory.
+        requires = ["per-mnt-backup-archive.mount"];
+        after = ["per-mnt-backup-archive.mount"];
         serviceConfig = {
           Type = "oneshot";
           ProtectSystem = "strict";
