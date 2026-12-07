@@ -183,8 +183,11 @@ in {
         wants = ["network-online.target"];
         after = ["network-online.target"];
         # Start after the CIFS mount is active; without it the mountpoint is
-        # an empty directory and --delete would wipe the local copy.
-        unitConfig.RequiresMountsFor = [cfg.pull.mountPoint];
+        # an empty directory and --delete would wipe the local copy. The
+        # destination is on the lazily imported backup pool, so require that
+        # mount too: the pre-write mountpoint check below must not run against
+        # the unmounted pool's placeholder directory.
+        unitConfig.RequiresMountsFor = [cfg.pull.mountPoint cfg.pull.directory];
         path = with pkgs; [coreutils curl findutils gawk gnugrep rsync util-linux];
         # Fail closed. The pull mirrors with --delete, so a readable but
         # empty share (fresh archive dataset, unmounted dataset, cleared

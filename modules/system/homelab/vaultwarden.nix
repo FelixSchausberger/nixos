@@ -317,6 +317,11 @@ in {
         description = "Pull the latest vaultwarden DR snapshot from m920q";
         wants = ["network-online.target"];
         after = ["network-online.target"];
+        # The destination sits on the lazily imported backup pool. Requiring
+        # the mount keeps the pre-write mountpoint check meaningful and avoids
+        # building the unit's writable namespace against the placeholder
+        # directory on the root filesystem.
+        unitConfig.RequiresMountsFor = [cfg.dr.pull.directory];
         serviceConfig = {
           Type = "oneshot";
           ProtectSystem = "strict";

@@ -13,6 +13,56 @@
   # every physical host must have one.
   isWsl = hostName: hostName == "hp-probook-wsl";
 
+  # Boot dependency contract for the ZFS hosts: the initrd imports only the
+  # root pool, and every auxiliary pool is storage, not a boot prerequisite. A
+  # pool in boot.zfs.extraPools becomes a dependency of zfs-import.target, and
+  # a ZFS filesystem without noauto becomes a mount required by
+  # local-fs.target; either one turns a missing or corrupt backup disk into an
+  # emergency boot. Nested automounts fail at runtime because a child automount
+  # starts the parent mount, which then makes the parent automount refuse with
+  # "path is already a mount point".
+  zfsBootViolations = config: let
+    poolOf = fs: lib.head (lib.splitString "/" fs.device);
+    root = config.fileSystems."/" or null;
+    rootPool =
+      if root != null && (root.fsType or "") == "zfs"
+      then poolOf root
+      else null;
+    zfsFileSystems =
+      lib.filterAttrs (_: fs: (fs.fsType or "") == "zfs") config.fileSystems;
+    extraPools = config.boot.zfs.extraPools or [];
+    auxPools = lib.unique (
+      lib.filter (pool: pool != rootPool) (
+        map poolOf (lib.attrValues zfsFileSystems) ++ extraPools
+      )
+    );
+    auxExtraPools = lib.filter (pool: pool != rootPool) extraPools;
+    auxMounts = lib.filterAttrs (_: fs: lib.elem (poolOf fs) auxPools) zfsFileSystems;
+    auxWithoutNoauto =
+      lib.attrNames (lib.filterAttrs (_: fs: !(lib.elem "noauto" (fs.options or []))) auxMounts);
+    automounts = lib.attrNames (
+      lib.filterAttrs (_: fs: lib.elem "x-systemd.automount" (fs.options or [])) zfsFileSystems
+    );
+    nestedAutomounts =
+      lib.filter (
+        mountPoint: lib.any (parent: parent != mountPoint && lib.hasPrefix "${parent}/" mountPoint) automounts
+      )
+      automounts;
+    auxInImportTarget =
+      lib.filter (
+        pool: lib.elem "zfs-import.target" (config.systemd.services."zfs-import-${pool}".requiredBy or [])
+      )
+      auxPools;
+  in
+    lib.optional (auxExtraPools != [])
+    "boot.zfs.extraPools makes auxiliary pool(s) boot-critical: ${lib.concatStringsSep ", " auxExtraPools}"
+    ++ lib.optional (auxWithoutNoauto != [])
+    "auxiliary ZFS mounts lack noauto: ${lib.concatStringsSep ", " auxWithoutNoauto}"
+    ++ lib.optional (nestedAutomounts != [])
+    "nested ZFS automounts: ${lib.concatStringsSep ", " nestedAutomounts}"
+    ++ lib.optional (auxInImportTarget != [])
+    "zfs-import.target requires auxiliary pool(s): ${lib.concatStringsSep ", " auxInImportTarget}";
+
   getCriticalPaths = hostName: config: let
     users = config.users.users;
     mainUser = users.schausberger or {};
@@ -23,7 +73,8 @@
       || (config.security.sudo-rs.enable or false);
 
     violations =
-      lib.optional (config.networking.hostName != hostName)
+      zfsBootViolations config
+      ++ lib.optional (config.networking.hostName != hostName)
       "networking.hostName does not match the host key"
       ++ lib.optional (!config.networking.firewall.enable)
       "the firewall is disabled"

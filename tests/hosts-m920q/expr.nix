@@ -98,6 +98,12 @@ in {
   # Test: Backup configured
   backup_enabled = config.modules.system.homelab.backup.enable;
 
+  # The cold archive is a noauto child dataset; the sync must require its
+  # mount unit or rsync would write into the parent backup dataset's empty
+  # directory.
+  archive_sync_requires_child_mount =
+    builtins.elem "per-mnt-backup-archive.mount" config.systemd.services.archive-app-sync.requires;
+
   # Test: desktop-power helper is packaged and the HTTP power-relay is gone
   desktop_power_helper =
     builtins.any (

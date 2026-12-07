@@ -54,6 +54,116 @@
               exit 1
             fi
           '')
+
+          # One command for the emergency shell: clear the failed boot state,
+          # unmount auxiliary storage without force, and bring the normal
+          # targets back without letting comin redeploy the broken generation.
+          # It never reboots; the deadman is stopped first so the repair cannot
+          # be interrupted by the countdown.
+          (pkgs.writeShellScriptBin "recover-multi-user" ''
+            set -uo pipefail
+
+            systemctl=${pkgs.systemd}/bin/systemctl
+            date_cmd=${pkgs.coreutils}/bin/date
+            awk_cmd=${pkgs.gawk}/bin/awk
+            logfile=/run/recover-multi-user.log
+            : >> "$logfile" 2>/dev/null || true
+
+            log() {
+              printf '%s\n' "recover-multi-user: $*" >&2
+              printf '%s recover-multi-user: %s\n' "$("$date_cmd" -Is)" "$*" >> "$logfile" 2>/dev/null || true
+              printf '%s\n' "$*" | ${pkgs.systemd}/bin/systemd-cat -t recover-multi-user 2>/dev/null || true
+            }
+
+            # A failed boot leaves the deadman counting down; it would reboot the
+            # host in the middle of the repair.
+            if "$systemctl" stop emergency-deadman.service 2>/dev/null; then
+              log "stopped emergency-deadman"
+            else
+              log "emergency-deadman was not active"
+            fi
+
+            # Clear the failed state recorded by the broken boot so the targets
+            # and mount units can be started again.
+            "$systemctl" reset-failed 2>/dev/null || true
+
+            # Auxiliary mounts are storage, not boot prerequisites. Stop their
+            # automount units first so nothing new triggers an import, then try
+            # to unmount the datasets. systemctl stop is non-forcing: a busy
+            # dataset stays mounted and is reported instead of being torn out
+            # from under its consumer.
+            mapfile -t automounts < <("$systemctl" list-units --type=automount --all --no-legend 'per-mnt-*.automount' 2>/dev/null | "$awk_cmd" '{print $1}')
+            for unit in "''${automounts[@]:-}"; do
+              [ -n "$unit" ] || continue
+              if "$systemctl" stop "$unit" 2>/dev/null; then
+                log "stopped $unit"
+              else
+                log "could not stop $unit"
+              fi
+            done
+
+            mapfile -t mounts < <("$systemctl" list-units --type=mount --all --no-legend 'per-mnt-*.mount' 2>/dev/null | "$awk_cmd" '{print $1}')
+            if [ "''${#mounts[@]}" -gt 0 ]; then
+              if "$systemctl" stop "''${mounts[@]}" 2>/dev/null; then
+                log "unmounted auxiliary filesystems"
+              else
+                log "some auxiliary filesystems are busy; left mounted (see systemctl --failed)"
+              fi
+            else
+              log "no auxiliary mount units to unmount"
+            fi
+
+            # Re-arm the top-level automounts so a repaired pool mounts on first
+            # access.
+            for unit in "''${automounts[@]:-}"; do
+              [ -n "$unit" ] || continue
+              if "$systemctl" start "$unit" 2>/dev/null; then
+                log "re-armed $unit"
+              else
+                log "could not re-arm $unit"
+              fi
+            done
+
+            # comin starts with multi-user and would redeploy the generation
+            # that is being repaired. A runtime mask does not shadow NixOS's
+            # unit file in /etc/systemd/system, so hold it with a runtime
+            # drop-in conditioned on a file. The file and drop-in live in /run
+            # and disappear on the next boot.
+            if "$systemctl" cat comin.service >/dev/null 2>&1; then
+              "$systemctl" stop comin-health.timer 2>/dev/null || true
+              "$systemctl" stop comin.service 2>/dev/null || true
+              ${pkgs.coreutils}/bin/touch /run/comin-hold
+              ${pkgs.coreutils}/bin/mkdir -p /run/systemd/system/comin.service.d
+              printf '[Unit]\nConditionPathExists=!/run/comin-hold\n' \
+                > /run/systemd/system/comin.service.d/10-recover-hold.conf
+              "$systemctl" daemon-reload 2>/dev/null || true
+              log "held comin.service for this boot (remove /run/comin-hold to release)"
+            else
+              log "comin is not installed on this host"
+            fi
+
+            # Retry the failed boot targets. local-fs first: multi-user is
+            # ordered after it, and a still-failing mount must be visible before
+            # the services start.
+            if "$systemctl" start local-fs.target; then
+              log "local-fs.target reached"
+            else
+              log "local-fs.target still failed; inspect systemctl --failed and the mount journal"
+            fi
+            if "$systemctl" start multi-user.target; then
+              log "multi-user.target reached"
+            else
+              log "multi-user.target did not reach active; inspect systemctl --failed"
+            fi
+            "$systemctl" start sshd.socket 2>/dev/null || true
+            "$systemctl" start nix-daemon.service 2>/dev/null || true
+
+            log "system state: $("$systemctl" is-system-running 2>/dev/null || true)"
+            log "recovery log: $logfile"
+            log "comin stays held until the next boot. After the repair is merged into main:"
+            log "  rm -f /run/comin-hold && systemctl daemon-reload && systemctl start comin.service"
+            log "no reboot was performed"
+          '')
         ]
         ++ lib.optionals isWsl [
           (pkgs.writeShellScriptBin "wsl-emergency-shell" ''
@@ -173,11 +283,37 @@
         # sshd socket nor the daemon starts on its own. Add the OpenSSH entry
         # point to both targets so a failed boot stays reachable over the LAN or
         # tailnet instead of requiring AMT/console access.
+        # The default dependencies include Requires=sysinit.target, which a
+        # local-fs failure never reaches, so the units would be ordered but
+        # unstartable in exactly the boot they exist for.
         sockets.sshd = lib.mkIf (config.services.openssh.enable && config.services.openssh.startWhenNeeded) {
           wantedBy = lib.mkForce ["sockets.target" "emergency.target" "rescue.target"];
+          unitConfig.DefaultDependencies = "no";
+          before = ["shutdown.target"];
+          conflicts = ["shutdown.target"];
         };
         services.sshd = lib.mkIf (config.services.openssh.enable && !config.services.openssh.startWhenNeeded) {
           wantedBy = lib.mkForce ["multi-user.target" "emergency.target" "rescue.target"];
+          unitConfig.DefaultDependencies = "no";
+          before = ["shutdown.target"];
+          conflicts = ["shutdown.target"];
+        };
+        services.sshd-keygen = lib.mkIf config.services.openssh.enable {
+          unitConfig = {
+            DefaultDependencies = "no";
+            RequiresMountsFor = "/etc/ssh";
+          };
+          before = ["shutdown.target"];
+          conflicts = ["shutdown.target"];
+        };
+
+        # A listening socket is useless without an address: networkd is wanted
+        # by multi-user.target only, so a fresh emergency boot otherwise leaves
+        # eno1 unconfigured and the SSH listener unreachable. The headless hosts
+        # use networkd; a NetworkManager host still needs
+        # `systemctl start NetworkManager` from the console.
+        services.systemd-networkd = lib.mkIf config.networking.useNetworkd {
+          wantedBy = ["emergency.target" "rescue.target"];
         };
 
         # Publish the emergency state out of band. The normal alert path runs on
@@ -188,12 +324,22 @@
         services.emergency-alert = lib.mkIf (config.system.emergency.alertNtfyUrlFile != "") {
           description = "Send an out-of-band alert when emergency/rescue mode is reached";
           wantedBy = ["emergency.target" "rescue.target"];
-          after = ["emergency.target" "rescue.target"];
+          # The publish needs the address networkd is configuring; wait for the
+          # online target, but keep it a Wants so a network failure still lets
+          # the alert run and fail into the journal.
+          wants = ["network-online.target"];
+          after = ["emergency.target" "rescue.target" "network-online.target"];
+          before = ["shutdown.target"];
+          conflicts = ["shutdown.target"];
+          unitConfig = {
+            DefaultDependencies = "no";
+            RequiresMountsFor = "/run";
+          };
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
           };
-          path = [pkgs.coreutils pkgs.curl pkgs.systemd];
+          path = [pkgs.coreutils pkgs.curl pkgs.gawk pkgs.iproute2 pkgs.systemd];
           script = ''
             set -u
             ${(import ../../lib/ntfy-send.nix {inherit pkgs lib;}) {
@@ -202,7 +348,11 @@
             state=$(systemctl is-system-running 2>/dev/null || true)
             failed=$(systemctl --failed --no-legend --no-pager 2>/dev/null | head -20 || true)
             host=$(uname -n)
-            body="$host reached $state at $(date -Is). Failed units: ''${failed:-none}. Recovery: ssh schausberger@192.168.178.2 (sshd is enabled in emergency/rescue); console on ttyS0/AMT SOL."
+            # The alert is read off-host, and MagicDNS is down with Tailscale in
+            # emergency. Report the LAN address networkd just configured; the
+            # message is shared by every host, so it cannot hardcode one.
+            address=$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1 || true)
+            body="$host reached $state at $(date -Is). Failed units: ''${failed:-none}. Recovery: ssh schausberger@''${address:-$host} (sshd is enabled in emergency/rescue); console on ttyS0/AMT SOL."
             ntfy_send "Emergency mode on $host" "urgent" "warning,rotating_light" "$body"
           '';
         };
@@ -216,10 +366,17 @@
         description = "Reboot after grace period in emergency/rescue mode";
         wantedBy = ["emergency.target" "rescue.target"];
         after = ["emergency.target" "rescue.target"];
-        unitConfig.RequiresMountsFor = "/run";
+        before = ["shutdown.target"];
+        conflicts = ["shutdown.target"];
+        unitConfig = {
+          DefaultDependencies = "no";
+          RequiresMountsFor = "/run";
+        };
+        # A long-running process, not a oneshot: a oneshot would stay
+        # "activating" for the whole grace period, and a stop issued while its
+        # start job is queued is rejected as a transaction conflict.
         serviceConfig = {
-          Type = "oneshot";
-          RemainAfterExit = true;
+          Type = "simple";
           ExecStart = "${pkgs.writeShellScript "emergency-deadman" ''
             echo "Emergency/rescue mode reached. Reboot in 1200s unless cancelled (systemctl stop emergency-deadman)." >&2
             sleep 1200
