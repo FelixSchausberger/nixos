@@ -827,8 +827,9 @@ in {
   # stage 1 and makes it a hard dependency of zfs-import.target and
   # local-fs.target; a missing or corrupt backup disk then reaches emergency
   # mode before network, SSH, Tailscale or ntfy exist. The auxiliary datasets
-  # are declared by disko with noauto + x-systemd.automount (see disko.nix), so
-  # NixOS instead generates the stage-2 import units as mount dependencies:
+  # are declared by disko as noauto (the top-level backup/data datasets are
+  # also x-systemd.automount; child sinks are noauto only), so NixOS instead
+  # generates the stage-2 import units as mount dependencies:
   # first access to /per/mnt/data or /per/mnt/backup triggers the import, and a
   # failure stays a failed unit plus a failed open, never a failed boot.
 
