@@ -24,6 +24,15 @@ prek, just, namaka, cargo) from there.
 and `gh pr create`. `jjpush` additionally refuses to publish unless the repo
 carries `tools/scripts/forbid-corporate-strings.sh` (this NixOS repo does).
 
+Project policies follow the session's Location, not the shell cwd. This
+repository's `.opencode/opencode.jsonc` denies direct `jj git push` and
+`git push`, so use `jjpush`: its pre-push blocklist scans the tree and the
+commit message before the branch becomes public, while CI runs the same scan
+only after the push. A `cd` into this repository from a session started
+elsewhere does not load the policy; start the session here. For an input
+repository, start a session in that repository and use `jj git push` plus
+`gh pr create`; never move a NixOS session out and push from there.
+
 ## Principles
 
 These govern every step; follow them even when not restated below.
@@ -46,6 +55,10 @@ These govern every step; follow them even when not restated below.
    Divergence inside `main@origin` is immutable merge-era history: leave it.
 7. **Safety.** `jj op log`, `jj undo`, and `jj evolog` are the net; jj
    operations are reversible.
+8. **No force pushes.** jj has no force flag: `jj git push` updates a remote
+   bookmark only when it still matches what jj last fetched, which is the
+   supported way to refresh a rewritten PR branch. Raw `git push` is denied by
+   the fleet permission rules.
 
 ## Workflow Steps
 
@@ -150,8 +163,11 @@ jjpush
 ```
 
 Skip if the repo has no remote. `jjpush` pushes the bookmark and creates a
-GitHub PR with the auto-merge label. If no PR should be created (e.g. push
-to main), use `jj git push` instead.
+GitHub PR with the auto-merge label. It refuses repositories without
+`tools/scripts/forbid-corporate-strings.sh`; in an input repo, use
+`jj git push` plus `gh pr create`, or `jj git push` alone when no PR should
+be created. This repository denies direct `jj git push` and `git push`, so
+`jjpush` is its only push path.
 
 ## Git → jj Reference
 

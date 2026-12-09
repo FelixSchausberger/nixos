@@ -141,14 +141,12 @@
       resource = "git reset*";
       effect = "deny";
     }
+    # jj-only pushes: jjpush here and jj git push in input repos are the
+    # supported paths. The pattern also covers force variants after the
+    # remote name.
     {
       action = "shell";
-      resource = "git push --force*";
-      effect = "deny";
-    }
-    {
-      action = "shell";
-      resource = "git push -f *";
+      resource = "git push *";
       effect = "deny";
     }
     {
