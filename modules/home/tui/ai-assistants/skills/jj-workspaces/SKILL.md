@@ -16,9 +16,9 @@ produce conflicted bookmarks (observed failure mode).
 The primary checkout (`/per/etc/nixos`) is reserved for the user and the comin
 reconciler. Agents should work in a workspace.
 
-## Herdr model
+## Multiplexer model
 
-The fleet runs agents inside herdr, whose three layers do not map onto the
+The fleet runs agents inside herdr or Rex. Their layers do not map onto the
 claim:
 
 - herdr workspace — the UI container for a repository (the fleet runs one);
@@ -32,12 +32,13 @@ isolation unit is the jj workspace the tab's agent runs in: tabs in one herdr
 workspace each have their own jj workspace when they are created through
 `rookery`.
 
-A lead creates each worker with `rookery herdr --workspace <id>`; the worker gets
-its own jj workspace and a tab in the lead's herdr workspace. The lead prompts
-it, reads the report file, closes only the tabs it created, and releases the
-whole task with `rookery task done` after integration. The `herdr-lead` skill
-owns the delegation protocol;
-`herdr worktree` and fan remain unused.
+A lead creates each worker with `rookery herdr --workspace <id>` on herdr, or
+`rookery rex --task <id>` on Rex; either way the worker gets its own jj
+workspace and a tab (a Rex window) in the lead's surface. The lead prompts it,
+reads the report file, closes only the tabs it created, and releases the whole
+task with `rookery task done` after integration. The `herdr-lead` skill owns the
+delegation protocol and documents the Rex variant; `herdr worktree` and fan
+remain unused.
 
 The claim lives in jj, not in herdr. `rookery <task>` creates the jj workspace,
 writes the change description, and starts opencode rooted at the workspace.
@@ -48,6 +49,13 @@ closes the herdr workspace — never releases the jj claim or an open PR.
 carry no zellij session. With `terminal.new_cwd = follow`, a new tab inherits
 the focused pane's directory, so a tab can start inside another agent's
 worktree; start agents through `rookery`, not a bare tab.
+
+Rex is the same claim with different nouns: the Rex session is the UI container,
+a window is the tab, and a block is the pane. `rookery rex <task>` creates the
+jj workspace and opens OpenCode in a new window of the caller's session; it
+resolves the session from `--session`, `REX_BLOCK`, the rex-seat claim, or the
+only running session. The launcher never needs the Rex client's `init.lua`, and
+`rookery herdr` remains the fallback.
 
 ## When to Use
 
@@ -82,6 +90,7 @@ benefit for single quick changes.
    rookery <task>            # opencode in the current pane, named up front
    rookery herdr             # new agent seat in a new herdr tab, filler name
    rookery herdr <task>      # same, with a task name you already know
+   rookery rex <task>        # new agent seat in a new Rex window, named up front
    rookery tab <task>        # opencode in a new zellij tab (not inside herdr)
    ```
 
@@ -95,6 +104,9 @@ benefit for single quick changes.
    the plugin is off; it is a no-op on an already-claimed workspace. Re-running
    `rookery herdr <task>` for an existing task reopens the seat only when no process
    is live in that workspace.
+
+   In Rex, name the task up front: `rookery rex` opens the window, but the
+   auto-title plugin is herdr-only, so an unnamed seat keeps its filler.
 
    The base directory is chosen in this order: `$ROOKERY_BASE`, the parent of the
    current workspace (the sibling-directory convention) when writable, then
