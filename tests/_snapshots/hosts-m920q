@@ -1,6 +1,7 @@
 #pretty
 {
   adguardhome_enabled = true;
+  archive_sync_requires_child_mount = true;
   auto_start_session = false;
   backup_enabled = true;
   caddy_proxy_enabled = true;

@@ -823,35 +823,16 @@ in {
     };
   };
 
-  # No boot.zfs.extraPools for dpool or bpool. That option imports a pool in
-  # stage 1 and makes it a hard dependency of zfs-import.target and
-  # local-fs.target; a missing or corrupt backup disk then reaches emergency
-  # mode before network, SSH, Tailscale or ntfy exist. The auxiliary datasets
-  # are declared by disko as noauto (the top-level backup/data datasets are
-  # also x-systemd.automount; child sinks are noauto only), so NixOS instead
-  # generates the stage-2 import units as mount dependencies:
+  # No boot.zfs.extraPools for dpool or bpool: that option makes the pool an
+  # import required by zfs-import.target (stage 2; the initrd imports only the
+  # root pool). The auxiliary datasets are declared by disko as noauto (the
+  # top-level datasets are also x-systemd.automount; child sinks are noauto
+  # only), so NixOS generates the import units as mount dependencies instead:
   # first access to /per/mnt/data or /per/mnt/backup triggers the import, and a
-  # failure stays a failed unit plus a failed open, never a failed boot.
-
-  # Service data predates the services/ domain split. The move ships with the
-  # dataPath changes in the same commit: nixpkgs' nextcloud setup runs
-  # maintenance:install when config.php is missing (against the existing
-  # non-empty DB -> failure -> restart loop), and comin switches automatically
-  # on merge, so the move can only happen inside activation, before units
-  # restart. /per/mnt/data is automounted: the condition tests trigger the
-  # mount, and an absent pool makes them false, so this no-ops when dpool is
-  # unavailable. A pre-existing target aborts nothing - the old dir stays put
-  # for manual reconciliation rather than a blind merge.
-  system.activationScripts.migrateServiceData = ''
-    if [ -d /per/mnt/data/nextcloud ] && [ ! -e /per/mnt/data/services/nextcloud ]; then
-      mkdir -p /per/mnt/data/services
-      mv /per/mnt/data/nextcloud /per/mnt/data/services/nextcloud
-    fi
-    if [ -d /per/mnt/data/immich ] && [ ! -e /per/mnt/data/services/immich ]; then
-      mkdir -p /per/mnt/data/services
-      mv /per/mnt/data/immich /per/mnt/data/services/immich
-    fi
-  '';
+  # failure stays a failed unit plus a failed open, never a failed boot. A
+  # non-noauto fstab mount would still be required by local-fs.target and can
+  # drop the system into emergency before network, SSH, Tailscale or ntfy
+  # exist.
 
   modules.system.homelab = {
     adguardhome = {

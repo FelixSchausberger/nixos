@@ -124,15 +124,32 @@ in {
     };
   };
 
-  boot = {
-    # Auto-import the games data pool (1TB WD Blue SN5000, dpool/games at
-    # /per/mnt/games) and USB backup pool (1TB SanDisk Extreme, bpool/desktop
-    # at /per/mnt/backup) on boot. Their datasets carry native mountpoints and
-    # are mounted by zfs-mount.service (`zfs mount -a`) once all pools finish
-    # importing. Keep them out of fileSystems: mount(8) cannot mount non-legacy
-    # datasets, so fstab-generated units fail whenever they start before
-    # zfs-mount.service (USB pool enumeration timing varies per boot).
-    zfs.extraPools = ["dpool" "bpool"];
+  # Non-critical pools stay off the boot path. `boot.zfs.extraPools` would make
+  # the games pool (1TB WD Blue SN5000, dpool/games at /per/mnt/games) and the
+  # USB backup pool (1TB SanDisk Extreme, bpool/desktop at /per/mnt/backup) a
+  # dependency of zfs-import.target; a missing USB disk then delays boot and
+  # leaves a failed target. Declaring the top-level datasets as noauto
+  # automounts instead makes NixOS generate the import unit as a dependency of
+  # the mount unit: first access triggers the import, and a failure is a failed
+  # open rather than a failed boot.
+  #
+  # Only the top-level datasets are automounts. The bpool/desktop children are
+  # replication sinks addressed by dataset name; a child automount requires its
+  # parent mount, which starts the parent mount and makes the parent automount
+  # refuse with "path is already a mount point".
+  fileSystems = {
+    "/per/mnt/games" = {
+      device = "dpool/games";
+      fsType = "zfs";
+      neededForBoot = false;
+      options = ["noauto" "x-systemd.automount"];
+    };
+    "/per/mnt/backup" = {
+      device = "bpool/desktop";
+      fsType = "zfs";
+      neededForBoot = false;
+      options = ["noauto" "x-systemd.automount"];
+    };
   };
 
   # fwupd metadata refresh intermittently exits with auth errors during activation,
