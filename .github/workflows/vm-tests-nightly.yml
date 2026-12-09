@@ -72,7 +72,9 @@ jobs:
         # build output, including the VM serial console, in a file.
         run: |
           set -o pipefail
-          nix build ".#packages.x86_64-linux.test-${{ matrix.test }}" -L | tee "$RUNNER_TEMP/vm-test.log"
+          # Nix writes build logs to stderr; 2>&1 keeps the serial console in
+          # the artifact the failure tracker promises.
+          nix build ".#packages.x86_64-linux.test-${{ matrix.test }}" -L 2>&1 | tee "$RUNNER_TEMP/vm-test.log"
       - name: Upload VM test log
         # A hung test dies at the 60-minute timeout with the interesting
         # serial-console output buried in a truncated runner log; the artifact
