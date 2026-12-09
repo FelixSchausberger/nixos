@@ -1,0 +1,76 @@
+--- a/src/tui.ts
++++ b/src/tui.ts
+@@ -1,17 +1,28 @@
+-import { closeSync, openSync, writeSync } from "node:fs"
+-import { Plugin } from "@opencode/plugin/tui"
+-import { createEffect } from "solid-js"
++import { closeSync, openSync, readFileSync, writeSync } from "node:fs"
+ import { launchFlags } from "./launch.ts"
+ import { clear, report } from "./osc7577.ts"
+ 
+-export default Plugin.define({
++export default {
+   id: "osc7577.tui",
+   setup(context) {
+-    // The terminal sets the token for programs that may report. Memory storage keeps it across
+-    // plugin reloads, because programs this one starts must not get it and report in its place.
+-    const [state] = context.storage.memory("state", { initial: { token: process.env.OSC7577_TOKEN } })
++    // The terminal sets the token for programs that may report. OpenCode 2.5
++    // removes it from process.env before loading TUI plugins; the OS
++    // environment still carries it on Linux, where the fleet's Rex server runs.
++    // Read it there, and keep it out of the environment the plugin's children
++    // inherit.
++    const osToken = () => {
++      try {
++        const line = readFileSync("/proc/self/environ")
++          .toString()
++          .split("\0")
++          .find((entry) => entry.startsWith("OSC7577_TOKEN="))
++        return line?.slice("OSC7577_TOKEN=".length)
++      } catch {
++        return undefined
++      }
++    }
++    const token = process.env.OSC7577_TOKEN ?? osToken()
+     delete process.env.OSC7577_TOKEN
+-    const token = state.token
+     if (!token) return
+ 
+     const flags = launchFlags(process.argv.slice(2))
+@@ -42,19 +53,17 @@
+       // Without a session to come back to, an earlier record would resume the wrong one.
+       write(sequence || clear(token, process.pid))
+     }
+-    const dispose = context.ui.slot({
+-      append: "app",
+-      render: () => {
+-        createEffect(() => {
+-          const route = context.ui.router.current()
+-          const sessionID = route.type === "session" ? route.sessionID : undefined
+-          if (sessionID === current) return
+-          current = sessionID
+-          send()
+-        })
+-        return null
+-      },
+-    })
++    // OpenCode 2.5 no longer runs the reactive effect inside this slot claim,
++    // and TUI plugins get no reactive route subscription. Poll the router once
++    // a second, as the fleet's rex-seat plugin does.
++    const timer = setInterval(() => {
++      const route = context.ui.router.current()
++      const sessionID = route.type === "session" ? route.sessionID : undefined
++      if (sessionID === current) return
++      current = sessionID
++      send()
++    }, 1000)
++    const dispose = () => clearInterval(timer)
+ 
+     // While stopped, another program may have replaced the record.
+     process.on("SIGCONT", send)
+@@ -82,4 +91,4 @@
+       if (!terminated && current) write(clear(token, process.pid))
+     }
+   },
+-})
++}

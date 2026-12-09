@@ -19,6 +19,12 @@ stdenvNoCC.mkDerivation {
   dontBuild = true;
 
   postPatch = ''
+    # OpenCode 2.5 removes OSC7577_TOKEN from process.env before TUI plugins
+    # load and no longer runs the effect inside the slot claim the reporter
+    # used, so the resume record went silent. Read the token from the OS
+    # environment and poll the router instead.
+    patch -p1 < ${./tui-opencode-25.patch}
+
     # The fleet starts the V2 TUI as `opencode2`. Rex checks the reported
     # program against the running process, so report the command that is
     # actually running; `opencode` would be rejected as program_differs.
