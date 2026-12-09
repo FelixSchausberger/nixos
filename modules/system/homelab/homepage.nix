@@ -291,13 +291,12 @@
       };
     }
     {
-      # The m920q's two SMART-capable drives plus its USB backup pool. The
-      # backup disk itself exposes no SMART through its bridge, so the last
-      # block reports the ZFS pool state instead of wear.
       # The m920q's three drives, each with the health signal its controller
       # exposes: the rpool NVMe and dpool SATA through the exporter's normal
-      # path, the bpool USB SSD through sntasmedia. The backup pool's own
-      # state is covered by the ZFS rules rather than repeated here.
+      # path, the bpool USB SSD through sntasmedia. The blocks show remaining
+      # endurance (life left), so a healthy drive reads 100%; the dashboard's
+      # Wear used panel is the inverse. The backup pool's own state is covered
+      # by the ZFS rules rather than repeated here.
       "M920q drives" = {
         icon = "mdi-harddisk";
         href = svc "grafana" "/d/drives";
@@ -308,13 +307,17 @@
           refreshInterval = 300000;
           metrics = [
             {
+              # count() over an empty vector is empty, which Homepage renders
+              # as "-"; the 0 * count fallback keeps that for an unreachable
+              # exporter but shows 0 when the devices are present and none
+              # have failed.
               label = "Failed";
-              query = ''count(smartctl_device_smart_status{host="m920q"} == 0)'';
+              query = ''count(smartctl_device_smart_status{host="m920q"} == 0) or (0 * count(smartctl_device_smart_status{host="m920q"}))'';
               format.type = "number";
             }
             {
-              label = "NVMe wear";
-              query = ''max(smartctl_device_percentage_used{host="m920q",device=~"nvme-SAMSUNG.*"})'';
+              label = "NVMe life";
+              query = ''clamp_min(100 - max(smartctl_device_percentage_used{host="m920q",device=~"nvme-SAMSUNG.*"}), 0)'';
               format = {
                 type = "number";
                 suffix = "%";
@@ -322,10 +325,10 @@
               };
             }
             {
-              # Attribute 230 is normalized remaining life (100 = new), so
-              # the card shows the used percentage like the NVMe blocks.
-              label = "SATA wear";
-              query = ''max(100 - smartctl_device_attribute{host="m920q",device=~"ata-WD_Green.*",attribute_name="Media_Wearout_Indicator",attribute_value_type="value"})'';
+              # Attribute 230 is normalized remaining life (100 = new), so the
+              # card shows it directly.
+              label = "SATA life";
+              query = ''max(smartctl_device_attribute{host="m920q",device=~"ata-WD_Green.*",attribute_name="Media_Wearout_Indicator",attribute_value_type="value"})'';
               format = {
                 type = "number";
                 suffix = "%";
@@ -334,9 +337,10 @@
             }
             {
               # The USB bridge reports no ATA wear attribute; its NVMe health
-              # log (percentage used) is exposed through the sntasmedia type.
-              label = "USB wear";
-              query = ''max(smartctl_device_percentage_used{host="m920q",device=~"usb-Micron_CT4000X10PROSSD9.*"})'';
+              # log (percentage used) is exposed through the sntasmedia type,
+              # inverted to life left.
+              label = "USB life";
+              query = ''clamp_min(100 - max(smartctl_device_percentage_used{host="m920q",device=~"usb-Micron_CT4000X10PROSSD9.*"}), 0)'';
               format = {
                 type = "number";
                 suffix = "%";
@@ -350,8 +354,8 @@
     {
       # The desktop's two internal NVMe drives and its SATA USB backup. It is
       # off most of the time, so every block reads "-" while it sleeps; each
-      # wear block is a separate drive, and the SanDisk's 233 wear indicator
-      # is inverted like the m920q SATA block.
+      # life block is a separate drive, and the SanDisk's 233 indicator is
+      # already normalized remaining life.
       "Desktop drives" = {
         icon = "mdi-harddisk";
         href = svc "grafana" "/d/drives";
@@ -362,13 +366,15 @@
           refreshInterval = 300000;
           metrics = [
             {
+              # Keep "-" while the PC is off: the fallback only yields 0 when
+              # the exporter reports devices.
               label = "Failed";
-              query = ''count(smartctl_device_smart_status{host="desktop"} == 0)'';
+              query = ''count(smartctl_device_smart_status{host="desktop"} == 0) or (0 * count(smartctl_device_smart_status{host="desktop"}))'';
               format.type = "number";
             }
             {
-              label = "Root wear";
-              query = ''max(smartctl_device_percentage_used{host="desktop",device=~"nvme-WD_BLACK_SN770.*"})'';
+              label = "Root life";
+              query = ''clamp_min(100 - max(smartctl_device_percentage_used{host="desktop",device=~"nvme-WD_BLACK_SN770.*"}), 0)'';
               format = {
                 type = "number";
                 suffix = "%";
@@ -376,8 +382,8 @@
               };
             }
             {
-              label = "Games wear";
-              query = ''max(smartctl_device_percentage_used{host="desktop",device=~"nvme-WD_Blue_SN5000.*"})'';
+              label = "Games life";
+              query = ''clamp_min(100 - max(smartctl_device_percentage_used{host="desktop",device=~"nvme-WD_Blue_SN5000.*"}), 0)'';
               format = {
                 type = "number";
                 suffix = "%";
@@ -385,8 +391,8 @@
               };
             }
             {
-              label = "USB wear";
-              query = ''max(100 - smartctl_device_attribute{host="desktop",device=~"usb-SanDisk_Extreme_SSD.*",attribute_name="Media_Wearout_Indicator",attribute_value_type="value"})'';
+              label = "USB life";
+              query = ''max(smartctl_device_attribute{host="desktop",device=~"usb-SanDisk_Extreme_SSD.*",attribute_name="Media_Wearout_Indicator",attribute_value_type="value"})'';
               format = {
                 type = "number";
                 suffix = "%";
