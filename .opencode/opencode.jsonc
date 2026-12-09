@@ -3,10 +3,13 @@
   "policies": [
     // Direct pushes bypass jjpush, whose pre-push blocklist scans the tree and
     // commit message before the branch becomes public. CI runs the same scan
-    // only after the push. Keep this deny and use jjpush instead.
+    // only after the push. The wildcard before the subcommand also covers jj
+    // global options (jj --repository <path> git push), so the pattern matches
+    // any command whose arguments contain the phrase. Keep this deny and use
+    // jjpush instead.
     {
       "action": "tool.use",
-      "resource": "shell:jj git push *",
+      "resource": "shell:jj *git push*",
       "effect": "deny"
     },
     {
