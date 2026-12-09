@@ -25,9 +25,9 @@
   # later rematch of the same mess counts as a fresh transition.
   digestStateFile = "${config.xdg.cacheHome}/ocws/digest-last";
 
-  # Board digest for the phone, driven by an alerting lifecycle rather than
-  # a clock: publish on a state transition, stay silent while the mess is
-  # unchanged, and re-nudge once the last published mess has stood past
+  # Board and audit digest for the phone, driven by an alerting lifecycle
+  # rather than a clock: publish on a state transition, stay silent while the
+  # mess is unchanged, and re-nudge once the last published mess has stood past
   # ROOKERY_DIGEST_REPEAT_DAYS. Repetition without delta is alarm fatigue: a
   # channel that says the same sentence every day gets muted, and a count
   # threshold alone would let a small mess rot below the line forever. A
@@ -54,7 +54,7 @@
           fi
         }
         signature() {
-          ${pkgs.coreutils}/bin/printf 'stale=%s unpushed=%s conflict=%s waitold=%s' "$stale" "$unpushed" "$conflict" "$waitold"
+          ${pkgs.coreutils}/bin/printf 'stale=%s unpushed=%s conflict=%s waitold=%s stray=%s blocked=%s silent=%s astale=%s' "$stale" "$unpushed" "$conflict" "$waitold" "$astray" "$ablocked" "$asilent" "$astale"
         }
         repo=${lib.escapeShellArg defaults.paths.nixosConfig}
         # Same exit condition as the gc body: a host without the checkout
@@ -66,7 +66,18 @@
         # calls rescan, so a transition is judged on the state that is published.
         read -r total empty merged unpushed inflight conflict stale waitold < <(${rookery}/bin/rookery ls --counts --refresh)
         waitold=''${waitold:-0}
-        if [ "$((stale + unpushed + conflict + waitold))" -eq 0 ]; then
+        # The audit is the derived exception contract; the board is the
+        # workspace detail. One message carries both, so a live untasked
+        # workspace or a silent open task is not lost below the count line.
+        audit=$(${rookery}/bin/rookery audit --json 2>/dev/null || printf '{"counts":{}}')
+        count() {
+          printf '%s' "$audit" | ${pkgs.jq}/bin/jq -r ".counts.$1 // 0" 2>/dev/null || printf 0
+        }
+        astray=$(count stray)
+        ablocked=$(count blocked)
+        asilent=$(count silent)
+        astale=$(count stale)
+        if [ "$((stale + unpushed + conflict + waitold + astray + ablocked + asilent + astale))" -eq 0 ]; then
           # A clean board removes the stored signature so the same mess
           # returning later publishes as a fresh transition rather than a
           # rerun of an old record.
@@ -87,7 +98,11 @@
         if ! board=$(${rookery}/bin/rookery ls --board --refresh 2>/dev/null); then
           board=$(${rookery}/bin/rookery ls)
         fi
-        body="$(${pkgs.coreutils}/bin/printf 'stale %s unpushed %s conflict %s old waits %s\n\n%s' "$stale" "$unpushed" "$conflict" "$waitold" "$board")"
+        audit_text=$(${rookery}/bin/rookery audit 2>/dev/null || true)
+        body="$(${pkgs.coreutils}/bin/printf 'stale %s unpushed %s conflict %s old waits %s\nstray %s blocked %s silent %s audit stale %s\n\n%s' "$stale" "$unpushed" "$conflict" "$waitold" "$astray" "$ablocked" "$asilent" "$astale" "$board")"
+        if [ -n "$audit_text" ]; then
+          body="$(${pkgs.coreutils}/bin/printf '%s\n\n%s' "$body" "$audit_text")"
+        fi
         ntfy_send "rookery board ($(${pkgs.coreutils}/bin/uname -n))" low hourglass "$body"
         ${pkgs.coreutils}/bin/mkdir -p "$(${pkgs.coreutils}/bin/dirname "$state")"
         ${pkgs.coreutils}/bin/printf '%s\n%s\n' "$sig" "$(${pkgs.coreutils}/bin/date +%s)" > "$state"
