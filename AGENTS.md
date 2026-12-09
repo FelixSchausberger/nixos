@@ -111,11 +111,15 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
 - Lead/worker orchestration: a lead owns one `rookery task`. Create the task
   first and record the lead's own ungrouped workspace with
   `rookery task lead <task>`, then start each worker with
-  `rookery herdr --workspace <id> --task <task> --json --no-focus --wait`;
-  `--task` groups the new workspace automatically. The lead prompts each worker
-  with `herdr agent prompt <pane> --wait`, reads the report file it names, and
-  records decisions and follow-ups with `rookery task note`. Each worker owns
-  its jj workspace; the lead never edits it, never answers a `blocked` agent,
+  `rookery herdr --workspace <id> --task <task> --json --no-focus --wait` on a
+  herdr lead, or `rookery rex --task <task> --json --no-focus --wait` on a Rex
+  lead; `--task` groups the new workspace automatically. A herdr lead prompts
+  each worker with `herdr agent prompt <pane> --wait`; a Rex lead registers it
+  with `rexume task add --worker <block> --title <purpose>`, delivers the first
+  assignment through Rex, and uses `rexume task send/wait/show` for later
+  rounds. Both read the report file the worker names and record decisions and
+  follow-ups with `rookery task note`. Each worker owns its jj workspace; the
+  lead never edits it, never answers a `blocked` agent,
   and never runs `rookery done` per worker. The lead closes the task with
   `/task-done <task>` only after the person has reviewed the reports and
   approved; it marks the task done and keeps the lead seat linked. The person

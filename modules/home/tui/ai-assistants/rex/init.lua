@@ -83,6 +83,7 @@ rex.set("resume.trust.opencode2", {
   },
 })
 
--- The herdr-only agent-seat (prefix+shift+a), rookery board (prefix+shift+b),
--- tuicr (prefix+shift+c), and TTT (prefix+shift+e/i) bindings stay with herdr
--- until rookery grows a Rex backend.
+-- The agent-seat (prefix+shift+a), rookery board (prefix+shift+b), tuicr
+-- (prefix+shift+c), and TTT (prefix+shift+e/i) bindings stay with herdr: they
+-- drive herdr actions, not the Rex launcher. `rookery rex` exists; only the
+-- board and seat actions still lack a Rex equivalent.
