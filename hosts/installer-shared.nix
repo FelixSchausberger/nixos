@@ -31,6 +31,16 @@
       default = false;
       description = "Auto-login an empty-password schausberger on TTY1";
     };
+    sshKeyOnly = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Disable SSH password and keyboard-interactive authentication and allow
+        root login only with the installer authorized key. The console password
+        remains for TTY or AMT recovery. Enable this on an image that may stay
+        plugged in and boot unattended on the LAN.
+      '';
+    };
     extraPackages = lib.mkOption {
       type = lib.types.listOf lib.types.package;
       default = [];
@@ -172,10 +182,17 @@
     services.openssh = {
       enable = true;
       settings = {
-        PermitRootLogin = "yes";
-        # recovery-tools.nix hardens this to false; the live images want
-        # password auth for convenience.
-        PasswordAuthentication = lib.mkForce true;
+        # recovery-tools.nix sets this to "yes"; force the image's policy.
+        PermitRootLogin = lib.mkForce (
+          if cfg.sshKeyOnly
+          then "prohibit-password"
+          else "yes"
+        );
+        # recovery-tools.nix hardens SSH to key-only; the installer images
+        # override it for convenience. The portable fallback keeps key-only
+        # because it can stay plugged in and boot unattended on the LAN.
+        PasswordAuthentication = lib.mkForce (!cfg.sshKeyOnly);
+        KbdInteractiveAuthentication = lib.mkForce (!cfg.sshKeyOnly);
       };
     };
 

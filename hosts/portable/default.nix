@@ -21,6 +21,11 @@
     isoName = "nixos-portable.iso";
     volumeID = "NIXOS_PORTABLE";
     autoLoginUser = true;
+    # This image is the always-plugged firmware fallback. A known root
+    # password plus password-auth SSH would expose root to the LAN whenever
+    # the stick boots unattended; keep SSH key-only. The console password
+    # remains for TTY login and AMT SOL.
+    sshKeyOnly = true;
   };
 
   # Override schausberger user for ISO (empty password, no sops)
