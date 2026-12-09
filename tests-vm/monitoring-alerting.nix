@@ -295,10 +295,11 @@
     # probe, keeping NextcloudDown quiet. The base group also loads the ZFS
     # pool, FlakeHub token, backup pool and SMART rules; this VM has no pools,
     # no FlakeHub metric and no SMART devices, so they load and stay silent.
+    # The desktop's failing-drive health is paged by smartd's ntfy hook
+    # (lib/smartd-notify.nix), not by a Prometheus rule.
     assert names == [
         "BackupPoolMissing",
         "CpuTemperature",
-        "DesktopDriveFailing",
         "DesktopSmartExporterDown",
         "FilesystemFull",
         "FilesystemWarn",

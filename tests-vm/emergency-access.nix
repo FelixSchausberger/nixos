@@ -24,8 +24,12 @@
             pass
 
 
+    # Serve until the VM is torn down: the boot alert fires as soon as
+    # network-online.target is reached, which can happen right after the sink
+    # starts. A single handle_request() would exit on that boot alert and close
+    # the port before the test observes it.
     with socketserver.TCPServer(("127.0.0.1", 18080), Handler) as server:
-        server.handle_request()
+        server.serve_forever()
   '';
 
   # Fails the first boot, then succeeds: the retry inside recover-multi-user is
@@ -100,8 +104,10 @@ in {
     };
 
     systemd.services.alert-sink = {
+      # A persistent listener, not a oneshot: the test synchronizes on the port
+      # and restarts emergency-alert against the live server.
       serviceConfig = {
-        Type = "oneshot";
+        Type = "simple";
         ExecStart = "${pkgs.python3}/bin/python3 ${alertSink}";
       };
     };
@@ -124,10 +130,13 @@ in {
     deadman = machine.succeed("systemctl show -p ActiveState --value emergency-deadman").strip()
     assert deadman in ("active", "activating"), f"deadman is not counting down: {deadman}"
 
-    # The alert runs before the sink exists on the first emergency entry;
-    # restart it once the sink is listening and assert the published body.
+    # The alert can fire before the sink exists on the first emergency entry;
+    # restart it once the persistent sink is listening and assert that publish.
     machine.succeed("systemctl start --no-block alert-sink.service")
-    machine.wait_until_succeeds("ss -ltn | grep -q ':18080 '")
+    machine.wait_until_succeeds("ss -ltn | grep -q ':18080 '", timeout=30)
+    # Drop any body the boot-time alert delivered, so the assertions below
+    # prove the restarted publish.
+    machine.succeed("rm -f /tmp/alert-body")
     machine.succeed("systemctl restart emergency-alert.service")
     machine.wait_for_file("/tmp/alert-body")
     body = machine.succeed("cat /tmp/alert-body")
