@@ -29,6 +29,7 @@ in {
   zfs-backup = runTest ./zfs-backup.nix;
   zfs-boot = runTest ./zfs-boot.nix;
   streaming-services = runTest ./streaming-services.nix;
+  airplay-mirror = runTest ./airplay-mirror.nix;
   deferred-maintenance = runTest ./deferred-maintenance.nix;
   monitoring-alerting = runTest ./monitoring-alerting.nix;
 }
