@@ -234,7 +234,7 @@
   # anything it spawns directly, but NOT agent tool calls: opencode builds the
   # tool shell's PATH from the login shell environment, so a prefix here is
   # invisible to them. agentShell below is what covers the tools.
-  # Upstream regenerates nix/hashes.json from its dev branch, and the v2.4.3
+  # Upstream regenerates nix/hashes.json from its dev branch, and the v2.5.0
   # tag still carries the 2026-11-24 value, which predates the release's
   # dependency changes, so the fixed-output node_modules derivation rejects the
   # tree bun produces from the tag's own lockfile. Pin the hash the build
@@ -244,7 +244,7 @@
   opencodePackage = opencodeUpstream.override {
     node_modules = opencodeUpstream.node_modules.override (
       lib.optionalAttrs (system == "x86_64-linux") {
-        hash = "sha256-IQmeXlaBODwO8oIGeQuQYiSRRKqVwo2P8UpRsYfFhAg=";
+        hash = "sha256-a/ywqCM2zDe9l/otOtD+sap5uxYa3DjOotpPiZeEXp4=";
       }
     );
   };

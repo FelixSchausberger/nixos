@@ -201,7 +201,7 @@
     # nixpkgs bump carrying a new bun changes node_modules/.bun and fails with
     # a fixed-output hash mismatch, stalling the daily lock refresh. Use a
     # rev-pinned nixpkgs, which the daily update cannot move. The pin is the
-    # v2.4.3 tag's own nixpkgs rev, so its bun and node_modules hash match the
+    # v2.5.0 tag's own nixpkgs rev, so its bun and node_modules hash match the
     # tagged release. The earlier v2.3.0 tag pinned bun 1.4.2, whose compiler
     # resolves the `ws` re-export to the runtime's built-in and crashes the
     # binary at startup, which is why the rev pin predates this bump.
@@ -209,7 +209,7 @@
       url = "github:NixOS/nixpkgs/e21fec321d73511849707a7585e4ea155ee4bf40";
     };
     opencode-v2 = {
-      url = "github:anomalyco/opencode/v2.4.3";
+      url = "github:anomalyco/opencode/v2.5.0";
       inputs.nixpkgs.follows = "nixpkgs-opencode2";
     };
 
