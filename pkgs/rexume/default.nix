@@ -4,14 +4,14 @@
   fetchurl,
   fetchFromGitHub,
 }: let
-  version = "0.1.34";
+  version = "0.1.39";
 
   # The release ships a static musl build per architecture; upstream publishes
   # the matching .sha256 beside each tarball. Both values are pinned so a
   # replaced release asset cannot change the binary under the same tag.
   releaseHashes = {
-    x86_64-linux = "sha256-z58I78u3xWCzEDb8d/PSDu7cti/42eXTVj9hfqZIdnE=";
-    aarch64-linux = "sha256-3jYCsh2DPvT5PIG+dwsm4g7EgKphK2L8YeaH+81L0Qo=";
+    x86_64-linux = "sha256-pIPgw11FK6WiAMzmc1o/YyDYBNoNWxpLHRnqk6BMvDg=";
+    aarch64-linux = "sha256-jkifV29tOYJgqZ0Lmq0PFdMy6CHFgX5Bxu2EZMV4VW4=";
   };
   releaseTargets = {
     x86_64-linux = "x86_64-unknown-linux-musl";
@@ -29,7 +29,7 @@
     owner = "Entwining";
     repo = "rexume";
     rev = "v${version}";
-    hash = "sha256-+f503AWc0qdzg2lWq8GZ6BDDxph2Cz4QoGL5RdLxsrE=";
+    hash = "sha256-n/4MUssQXPTGKXzqdzXapbmx+nuz14evcsHdUXk2IVE=";
   };
 in
   stdenvNoCC.mkDerivation {

@@ -283,12 +283,14 @@
       inputs.treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
     };
     # Rex terminal multiplexer (prebuilt, proprietary). The pinned preview is
-    # the server build embedded in Rex for Windows preview.46, so the m920q
-    # server and the client share one API revision. The immutable release URL
-    # keeps the daily lock refresh from moving the pair apart; bump it together
-    # with the Windows client.
+    # the server build embedded in Rex for Windows client preview.52, so the
+    # m920q server and the client share one API revision. The immutable release
+    # URL keeps the daily lock refresh from moving the pair apart; bump it
+    # together with the Windows client. Rexume 0.1.38 and later send input with
+    # `rex send --submit`, which needs server 1.0.2-preview.1 or newer, so the
+    # two are bumped together.
     rex = {
-      url = "https://pkgs.superlogical.com/rex/nix/preview/0.1.0-preview.27.tar.gz";
+      url = "https://pkgs.superlogical.com/rex/nix/preview/1.0.2-preview.2.tar.gz";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     ala-lape = {
