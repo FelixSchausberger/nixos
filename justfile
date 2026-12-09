@@ -228,6 +228,13 @@ eval-packages:
         --apply 'ps: builtins.mapAttrs (_: v: v.drvPath) ps' > /dev/null
     echo "All package derivations evaluated"
 
+# === RECOVERY MEDIA ===
+
+# Write the portable recovery ISO to a USB and refresh its UEFI entry.
+# The device is erased after its model/serial/size is printed and YES is typed.
+rescue-usb DEVICE:
+    tools/scripts/rescue-usb.sh {{DEVICE}}
+
 # === SYSTEM MANAGEMENT ===
 
 # Test system configuration without making it permanent (SAFE - recommended for testing)
