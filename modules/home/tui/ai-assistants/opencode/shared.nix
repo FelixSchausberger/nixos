@@ -233,6 +233,32 @@
       resource = "sudo deploy*";
       effect = "deny";
     }
+    # Secret access stays with the user: agents edit sops references and
+    # placeholders, never plaintext. sops is the fleet's only decryptor and no
+    # agent workflow needs it, while the read tool reaches the planted user key
+    # and the decrypted stores without going through a shell. This is a slip
+    # guardrail, not a boundary - the agent runs as the user that owns the key,
+    # so shell readers and absolute-path binaries remain possible.
+    {
+      action = "shell";
+      resource = "sops *";
+      effect = "deny";
+    }
+    {
+      action = "read";
+      resource = "/run/secrets*";
+      effect = "deny";
+    }
+    {
+      action = "read";
+      resource = "~/.config/sops-nix/secrets*";
+      effect = "deny";
+    }
+    {
+      action = "read";
+      resource = "~/.ssh/id_ed25519";
+      effect = "deny";
+    }
     {
       action = "edit";
       resource = "*";
