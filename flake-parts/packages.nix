@@ -19,6 +19,9 @@
         inherit modules;
       }).config.system.build.isoImage;
 
+    # AirPlay sender shared by the receiver harness and its VM test.
+    doubletake = pkgs.callPackage ../pkgs/doubletake {};
+
     # Every tests-vm/default.nix entry becomes packages.test-<name>, making that
     # attrset the only registry a new test needs an entry in.
     vmTests = import ../tests-vm {
@@ -43,6 +46,12 @@
 
         # SSH connection manager
         dssh = pkgs.callPackage ../pkgs/dssh {};
+
+        # AirPlay sender used by the receiver test harness and VM test
+        inherit doubletake;
+
+        # Local UxPlay + doubletake loop for receiver iteration without a Mac
+        airplay-harness = pkgs.callPackage ../pkgs/airplay-harness {inherit doubletake;};
 
         # GrapheneOS provisioning for the Pixel 10a manifest in lib/phone.nix:
         # wraps adb/fdroidcl, renders Obtainium imports, prints the lanes
