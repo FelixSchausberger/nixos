@@ -23,9 +23,10 @@ trap 'chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
 export HOME="$work/home"
 export XDG_CACHE_HOME="$work/cache"
 export XDG_DATA_HOME="$work/data"
+export XDG_STATE_HOME="$work/state"
 export ROOKERY_BASE="$work/base"
 export ROOKERY_WS_PREFIX="nixos-ws-"
-mkdir -p "$HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$ROOKERY_BASE"
+mkdir -p "$HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$ROOKERY_BASE"
 
 git init -q "$work/origin"
 (
@@ -101,6 +102,7 @@ rookery clean --unmark alpha >/dev/null
 # seat --json: the lead/worker protocol reads these fields by name. A fake
 # herdr reports the calling session on one pane; the workspace lookup uses the
 # fixture's registered alpha workspace.
+unset REX_BLOCK OPENCODE_SESSION_ID
 mkdir -p "$work/bin"
 printf '#!%s\nprintf %s\n' "$(command -v bash)" "'{\"result\":{\"agents\":[{\"agent_session\":{\"value\":\"ses_contract\"},\"workspace_id\":\"w1\",\"tab_id\":\"t1\",\"pane_id\":\"p1\",\"agent_status\":\"idle\"}]}}\n'" >"$work/bin/herdr"
 chmod +x "$work/bin/herdr"
@@ -110,12 +112,85 @@ seat=$(
 )
 printf '%s' "$seat" | jq -e '
   has("task") and has("dir") and has("herdr_workspace") and has("herdr_tab")
-  and has("herdr_pane") and has("agent_session") and has("agent_status") and has("source")
+  and has("herdr_pane") and has("agent_session") and has("agent_status")
+  and has("rex_session") and has("rex_window") and has("rex_block")
+  and has("ready") and has("source")
 ' >/dev/null || fail "seat --json lost a contract field: $seat"
 [ "$(printf '%s' "$seat" | jq -r .task)" = "alpha" ] || fail "seat task mismatch"
 [ "$(printf '%s' "$seat" | jq -r .herdr_pane)" = "p1" ] || fail "seat pane mismatch"
 [ "$(printf '%s' "$seat" | jq -r .agent_session)" = "ses_contract" ] || fail "seat session mismatch"
-[ "$(printf '%s' "$seat" | jq -r .source)" = "agent-session" ] || fail "seat source mismatch"
+[ "$(printf '%s' "$seat" | jq -r .source)" = "herdr" ] || fail "seat source mismatch"
+[ "$(printf '%s' "$seat" | jq -r .ready)" = "true" ] || fail "seat idle state is not ready"
+
+# Rex seat: a live REX_BLOCK or the caller's rex-seat claim resolves the same
+# block. No Rex server is needed; the fake answers block ls and block inspect,
+# and the claim names a live pid.
+cat >"$work/bin/rex" <<EOF
+#!$(command -v bash)
+set -euo pipefail
+while [ "\${1:-}" = "--autostart=false" ] || [ "\${1:-}" = "--timeout" ]; do
+  if [ "\${1:-}" = "--autostart=false" ]; then
+    shift
+  else
+    shift 2
+  fi
+done
+case "\${1:-}" in
+  session)
+    printf '{"sessions":[{"session_id":"session:contract"}]}\n'
+    ;;
+  window)
+    printf '{"session_id":"session:contract","window_id":"window:contract","block_ids":["block:contract"]}\n'
+    ;;
+  block)
+    case "\${2:-}" in
+      ls)
+        printf 'block:contract\n'
+        ;;
+      inspect)
+        printf '{"session_id":"session:contract","block":{"block_id":"block:contract","window_id":"window:contract"}}\n'
+        ;;
+      *) exit 2 ;;
+    esac
+    ;;
+  *) exit 2 ;;
+esac
+EOF
+chmod +x "$work/bin/rex"
+mkdir -p "$XDG_STATE_HOME/opencode/rex-seat"
+printf 'block:contract\n' >"$XDG_STATE_HOME/opencode/rex-seat/ses_rex_contract.$$"
+
+rex_seat=$(
+	cd "$ROOKERY_BASE/nixos-ws-alpha"
+	OPENCODE_SESSION_ID=ses_rex_contract REX_BIN="$work/bin/rex" rookery seat --json
+)
+printf '%s' "$rex_seat" | jq -e '
+  .source == "rex" and .task == "alpha" and .rex_block == "block:contract"
+  and .rex_session == "session:contract" and .rex_window == "window:contract"
+  and .agent_session == "ses_rex_contract" and .ready == true
+' >/dev/null || fail "Rex seat claim did not resolve: $rex_seat"
+pane_seat=$(
+	cd "$ROOKERY_BASE/nixos-ws-alpha"
+	env -u OPENCODE_SESSION_ID REX_BLOCK=block:contract REX_BIN="$work/bin/rex" rookery seat --json
+)
+printf '%s' "$pane_seat" | jq -e '
+  .source == "rex" and .task == "alpha" and .rex_block == "block:contract"
+  and .rex_session == "session:contract" and .rex_window == "window:contract"
+  and .agent_session == "ses_rex_contract" and .ready == true
+' >/dev/null || fail "REX_BLOCK seat did not resolve: $pane_seat"
+
+# The Rex launcher's JSON is the worker contract. It creates the workspace in
+# core and hands the window command to Rex; the fake returns the ids.
+rookery task add --id rex-contract "Rex contract" >/dev/null
+rex=$(
+	REX_BIN="$work/bin/rex" rookery rex --task rex-contract --json --wait=0
+)
+printf '%s' "$rex" | jq -e '
+  .task == "rex-contract" and .task_id == "rex-contract"
+  and .rex_block == "block:contract" and .rex_session == "session:contract"
+  and .rex_window == "window:contract" and .ready == false
+' >/dev/null || fail "rex --json shape: $rex"
+[ -d "$(printf '%s' "$rex" | jq -r .dir)" ] || fail "rex reported a missing directory: $rex"
 
 # The pre-rename command resolves to the same binary, and the pre-rename
 # environment names are read when the new names are unset.
