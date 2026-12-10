@@ -1519,11 +1519,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796933057,
-        "narHash": "sha256-w07pHRnyND1rPK76BsTdIT+JpdiJsJYbGMvbhN1L5EI=",
+        "lastModified": 1796941817,
+        "narHash": "sha256-ZqAOPnA8Gwh0vWoB3VXC5f1PQchJD8nE3ds2XziiMBA=",
         "owner": "nix-community",
         "repo": "NUR",
-        "rev": "020cfd6d05b143a41e3c3675bc5381586fc03949",
+        "rev": "92e27272a724a213a68dd0032ee42db46faef200",
         "type": "github"
       },
       "original": {
@@ -2115,11 +2115,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796875452,
-        "narHash": "sha256-Nylv4IiOFWP21qBRbTROj/IZiiTujVcnltUnkB3veHo=",
+        "lastModified": 1796939782,
+        "narHash": "sha256-DsrwtFdgHiqcMDPDvsMAFNYc6TAzc88iacu5x6DXE+c=",
         "owner": "eugenioenko",
         "repo": "ttt",
-        "rev": "548157dc601dc5f904479cece56bdf71969a750d",
+        "rev": "8b83938e247f167cb3d0e4515879b1c8da1f879a",
         "type": "github"
       },
       "original": {
@@ -2131,11 +2131,11 @@
     "ttt-plugins": {
       "flake": false,
       "locked": {
-        "lastModified": 1796790334,
-        "narHash": "sha256-aXiS1EGzg2fj7EkOBQNipf/oAGe1KbiAcmVBKR5Taeo=",
+        "lastModified": 1796937928,
+        "narHash": "sha256-C/iTFXMBYV4kpWW5DbJSSpBTs5bXhPFQoSWCB6SGkm4=",
         "owner": "eugenioenko",
         "repo": "ttt-plugins",
-        "rev": "ae648140297bdf9319eb1eaa639adc2f76eb261e",
+        "rev": "2baeed9160881c54445a31aa109bfe6c7a2ca64a",
         "type": "github"
       },
       "original": {
