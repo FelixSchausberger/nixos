@@ -188,22 +188,11 @@
       # Rex pane sets.
       ++ lib.optionals (config.tui.rex.enable || config.tui.rex.server.enable) [
         osc7577Dir
-      ]
-      # herdr's opencode lifecycle integration, vendored by the herdr module
-      # (option tui.herdr.opencodeIntegration). Upstream registers the V2
-      # integration as this directory path in cli.json; here it resolves
-      # against the rendered config root. Never ship the auto-discovered
-      # server-side herdr plugin alongside it: pane-local TUI reporting must
-      # remain the only state reporter (herdr integration docs).
-      ++ lib.optionals
-      (
-        config.tui.herdr.opencodeIntegration.enable or false
-      )
-      ["./herdr-opencode"];
+      ];
     diffs.wrap = "word";
     # One tab strip per client, labelled with each session's status. The
     # handrail runs inside Rex, so the strip is the seat overview next to
-    # jjui; herdr's auto mode would hide it in the fallback surface.
+    # jjui.
     tabs = {
       mode = "on";
       scope = "global";

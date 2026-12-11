@@ -4,7 +4,6 @@
     ./lsp-config.nix
     ./behaviors.nix
     ./safe-rm.nix
-    ./herdr
     ./rex
     ./rexume
     ./opencode

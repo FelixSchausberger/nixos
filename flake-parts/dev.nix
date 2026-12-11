@@ -175,27 +175,6 @@
             touch $out
           '';
 
-        # The Rookery project owns the full classifier test. This repo reads
-        # the binary in the badge, the digest, the keybindings and the
-        # lead/worker protocol, so its shapes are pinned here: the eight-field
-        # counts order, the board headings, the wait marker round trip, gc's
-        # refusal to reclaim unpushed work, and every `seat --json` field.
-        rookery-consumer-contract =
-          pkgs.runCommand "rookery-consumer-contract" {
-            nativeBuildInputs = [
-              self.packages.${pkgs.stdenv.hostPlatform.system}.rookery
-              pkgs.jujutsu
-              pkgs.git
-              pkgs.sqlite
-              pkgs.jq
-            ];
-          } ''
-            cp ${../tools/scripts/test-rookery-contract.sh} test-rookery-contract.sh
-            chmod +x test-rookery-contract.sh
-            bash test-rookery-contract.sh
-            touch $out
-          '';
-
         # The kiosk profile lives on the persistence dataset, where Home
         # Manager's seed entries are read-only: the extensions directory is
         # 0555 with 0444 files and the rest are symlinks into the store. The

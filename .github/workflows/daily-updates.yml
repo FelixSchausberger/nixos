@@ -123,7 +123,7 @@ jobs:
           # uncached derivation is a gap: the fast path is only safe when the
           # whole closure substitutes. The previous allow-list watched only a
           # handful of GUI/linux packages, so a broken-but-not-heavy package
-          # (anyio 4.14.2, mosh, herdr) merged green and then failed the
+          # (anyio 4.14.2, mosh) merged green and then failed the
           # post-merge cache warm-up.
           HEAVY='(^|/)[0-9a-z]{32}-(freecad|krita|blender|prusa-slicer|inkscape)-|(^|/)[0-9a-z]{32}-linux-[0-9]'
           mkdir -p eval-errors

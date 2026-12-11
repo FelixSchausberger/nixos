@@ -85,9 +85,8 @@ jobs:
         # These guards existed in flake-parts/dev.nix but nothing built them:
         # nix flake check is not part of this pipeline. The checks below are
         # cheap (a grep, an offline Grafana lint, a fixture run, an eval of the
-        # opt-in shelf config). cosmic-system and rookery-consumer-contract
-        # stay out of the per-PR path because they build a Rust applet and the
-        # workspace manager.
+        # opt-in shelf config). cosmic-system stays out of the per-PR path
+        # because it builds a Rust applet.
         run: |
           nix build --no-link \
             .#checks.x86_64-linux.vitals-consumer-contract \
