@@ -86,8 +86,9 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
 
 - Work in the `jjseat` seat you were started in; the primary checkout (the
   `default` jj workspace) is read-only. A session that starts in the primary
-  must stop and ask the person to open a seat with `ctrl+alt+n` in Rex; do not
-  create a workspace yourself. Never run a second writer in one seat.
+  must stop and ask the person to open a seat with `ctrl+alt+n` (or
+  `ctrl+b shift+s` when the client reserves `ctrl+alt`) in Rex; do not create
+  a workspace yourself. Never run a second writer in one seat.
 - A seat is a `jjseat` workspace under `~/.local/share/jjseat`; the Rex window
   (tab) is only the view. `seat-title` claims the filler workspace and tab
   once OpenCode names the session. Closing a tab never releases the jj claim
@@ -97,7 +98,8 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   merged or the seat is empty. `/done` calls `jjseat done --mark`, which writes
   the local `done/<workspace>` tag and `<base>/<workspace>.done`; it removes
   nothing. Never force, discard or remove a workspace.
-- The seat lifecycle is `jjseat new` (or `ctrl+alt+n`), `jjseat open <task>`
+- The seat lifecycle is `jjseat new` (or `ctrl+alt+n`, or `ctrl+b shift+s`),
+  `jjseat open <task>`
   for an idle seat, `jjseat wait`/`go` to park and release, and `jjseat gc`
   (daily timer) to reclaim marked or stale empty/merged seats. The first live
   pass is `jjseat gc --dry-run`. The old herdr/rookery path remains the

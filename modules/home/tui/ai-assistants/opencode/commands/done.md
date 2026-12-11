@@ -1,5 +1,5 @@
 ---
-description: Finish the current task safely
+description: Finish the current jjseat task safely
 ---
 !`jj status 2>&1; test -f REVIEW.md && echo REVIEW.md-present || echo REVIEW.md-missing`
 

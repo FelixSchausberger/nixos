@@ -187,6 +187,17 @@ rex.bind("ctrl+alt+n", "new_task")
 rex.bind("ctrl+alt+r", "review_task")
 rex.bind("ctrl+alt+j", "jj_overview")
 
+-- The Windows client reserves some ctrl+alt chords, so the same actions are
+-- also reachable through the fleet's ctrl+b prefix. The palette lists them
+-- when a chord is captured before Rex sees it.
+bind("shift+s", "new_task")
+bind("shift+v", "review_task")
+bind("shift+o", "jj_overview")
+
+-- A bare ? is typing, not the Rex help menu. Send it to the terminal; the
+-- help and command palette stay on the prefix (ctrl+b shift+/).
+rex.bind("shift+/", "pane.send_key", { key = "?" })
+
 -- The agent-seat (prefix+shift+a), rookery board (prefix+shift+b), tuicr
 -- (prefix+shift+c), and TTT (prefix+shift+e/i) bindings stay with herdr: they
 -- drive herdr actions, not the Rex launcher. `rookery rex` exists; only the

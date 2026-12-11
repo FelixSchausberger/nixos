@@ -53,8 +53,13 @@ the primary checkout must stop and ask the person to open a seat with
 
    ```text
    ctrl+alt+n            # Rex: prompt for a name; blank = t-<HHMMSS>
+   ctrl+b shift+s        # fallback when the client reserves ctrl+alt
    jjseat new <task>     # same thing from a shell
    ```
+
+   A bare `?` is typed into the terminal; the Rex help stays on the prefix
+   (`ctrl+b shift+/`). The review and overview actions have the same prefix
+   fallbacks: `ctrl+b shift+v` and `ctrl+b shift+o`.
 
    `jjseat new` creates `<base>/ws-<slug>` (default base
    `~/.local/share/jjseat`) at `main@origin` with the description
