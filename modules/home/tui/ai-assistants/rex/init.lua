@@ -1,9 +1,10 @@
 -- Rex keybindings.
 --
--- The prefix and pane/tab bindings mirror the herdr defaults this fleet uses,
--- so the muscle memory survives the client switch. Rex resolves actions from
--- the connected client; `rex -C <client> actions` lists what the Windows
--- alpha actually provides, and `rex keymap` shows what the server loaded.
+-- The prefix and pane/tab bindings follow the fleet's terminal muscle memory,
+-- so the switch from the old multiplexer kept the same chords. Rex resolves
+-- actions from the connected client; `rex -C <client> actions` lists what the
+-- Windows alpha actually provides, and `rex keymap` shows what the server
+-- loaded.
 
 local prefix = "ctrl+b>"
 local repo = "/per/etc/nixos"
@@ -268,8 +269,3 @@ bind("shift+o", "jj_overview")
 -- A bare ? is typing, not the Rex help menu. Send it to the terminal; the
 -- help and command palette stay on the prefix (ctrl+b shift+/).
 rex.bind("shift+/", "pane.send_key", { key = "?" })
-
--- The agent-seat (prefix+shift+a), rookery board (prefix+shift+b), tuicr
--- (prefix+shift+c), and TTT (prefix+shift+e/i) bindings stay with herdr: they
--- drive herdr actions, not the Rex launcher. `rookery rex` exists; only the
--- board and seat actions still lack a Rex equivalent.
