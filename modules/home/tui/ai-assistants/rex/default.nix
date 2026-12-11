@@ -2,10 +2,12 @@
   config,
   inputs,
   lib,
+  pkgs,
   ...
 }: let
   cfg = config.tui.rex;
   enabled = cfg.enable || cfg.server.enable;
+  system = pkgs.stdenv.hostPlatform.system;
 in {
   imports = [inputs.rex.homeManagerModules.default];
 
@@ -34,6 +36,12 @@ in {
       # SSH non-interactive commands check ~/.local/bin explicitly; the home
       # profile is not guaranteed to be on that PATH.
       home.file.".local/bin/rex".source = "${config.programs.rex.package}/bin/rex";
+
+      # rex-markdown is loaded from init.lua with pcall; the link puts it
+      # beside the config, and the Windows bundled server silently skips it
+      # when the plugin directory is absent.
+      home.file.".config/rex/plugins/rex-markdown".source = "${inputs.self.packages.${system}.rex-markdown}/share/rex-markdown";
+      home.packages = [pkgs.glow pkgs.watchexec pkgs.ripgrep];
 
       # Rex installs the skill for OpenCode (no hook is available for it yet).
       # The activation is idempotent and keeps the skill in step with Rex.

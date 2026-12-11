@@ -9,6 +9,13 @@
 local prefix = "ctrl+b>"
 local shell = "com.superlogical.terminal.shell"
 
+-- Markdown viewer/editor. The package is linked beside the config; the Windows
+-- bundled server has no plugin directory, so pcall keeps that load working.
+local rex_markdown = os.getenv("HOME") .. "/.config/rex/plugins/rex-markdown"
+package.path = rex_markdown .. "/lua/?.lua;" .. rex_markdown .. "/lua/?/init.lua;" .. package.path
+local ok, markdown = pcall(require, "rex-markdown")
+if ok then markdown.setup{} end
+
 local function bind(key, action, args)
   rex.bind(prefix .. key, action, args)
 end
