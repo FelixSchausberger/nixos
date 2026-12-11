@@ -2,7 +2,8 @@
 # against pushing work that is not descended from main@origin, drops the
 # empty undescribed commits a parallel session can leave between
 # main@origin and @, derives the bookmark from the commit description via
-# jj-slug, runs the repo quality checks, then pushes and creates the PR.
+# jj-slug, optionally runs the repo quality checks with JJPUSH_CHECKS=1, then
+# pushes and creates the PR.
 {
   writeShellApplication,
   jujutsu,
@@ -158,12 +159,15 @@ writeShellApplication {
     fi
     rm -f "$commit_msg"
 
-    # Quality checks stay advisory because a jj secondary workspace has no
-    # .git for prek to read; CI enforces them. Their output is no longer
-    # discarded, so a failing hook is visible instead of silently ignored.
-    echo "Running pre-push quality checks (advisory; CI enforces)..."
-    nix fmt || echo "warning: nix fmt reported an error" >&2
-    prek run --all-files || echo "warning: prek reported findings; fix them before the PR can merge" >&2
+    # The full quality pass is opt-in: a jj secondary workspace has no .git
+    # for prek to read, CI enforces both checks, and the blocklist plus the
+    # commit-message validation above are the gates that must run before the
+    # branch becomes public. JJPUSH_CHECKS=1 runs the local pass as well.
+    if [ "''${JJPUSH_CHECKS:-0}" = "1" ]; then
+      echo "Running pre-push quality checks (JJPUSH_CHECKS=1; CI enforces)..."
+      nix fmt || echo "warning: nix fmt reported an error" >&2
+      prek run --all-files || echo "warning: prek reported findings; fix them before the PR can merge" >&2
+    fi
 
     # Push changes (track the remote branch first if needed). Scoped to the
     # PR bookmark: the bare default (remote_bookmarks(remote)..@) also walks
