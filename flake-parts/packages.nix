@@ -36,6 +36,9 @@
       {
         jj-lsp = pkgs.callPackage ../pkgs/jj-lsp {};
 
+        # Markdown viewer/editor loaded by the Rex config.
+        rex-markdown = pkgs.callPackage ../pkgs/rex-markdown {};
+
         wallpaper-conditions = pkgs.callPackage ../pkgs/wallpaper-conditions {};
 
         # Instant AI Git Commit message generator (from nixpkgs)
