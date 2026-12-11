@@ -85,22 +85,24 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
 
 - Work in the `jjseat` seat you were started in; the primary checkout (the
   `default` jj workspace) is read-only. A session that starts in the primary
-  must stop and ask the person to open a seat with `ctrl+alt+n` in Rex; do not
-  create a workspace yourself. Never run a second writer in one seat.
+  must stop and ask the person to open a seat with `ctrl+alt+n` in the OpenCode
+  TUI; `ctrl+alt+t` opens a plain Rex shell. Do not create a workspace yourself.
+  Never run a second writer in one seat.
 - A seat is a `jjseat` workspace under `~/.local/share/jjseat`; the Rex window
-  (tab) is only the view. `seat-title` claims each root session's filler
-  workspace once OpenCode reports its title. Closing a tab never releases the
-  jj claim or an open PR.
+  and the OpenCode conversation tabs are views, not the seat. `seat-title`
+  claims each root session's filler workspace once OpenCode reports its title.
+  Closing a conversation tab never releases the jj claim or an open PR.
 - Run `jjwork` at session start. Keep status to `done | next | needs you`,
   refresh `REVIEW.md` with `/review`, and run `/done` only after the PR is
   merged or the seat is empty. `/done` calls `jjseat done --mark`, which writes
   the local `done/<workspace>` tag and `<base>/<workspace>.done`; it removes
   nothing. Never force, discard or remove a workspace.
-- The seat lifecycle is `jjseat new` (or `ctrl+alt+n`),
+- The seat lifecycle is `jjseat new` (or `ctrl+alt+n` in the TUI),
   `jjseat open <task>`
   for an idle seat, `jjseat wait`/`go` to park and release, and `jjseat gc`
-  (daily timer) to reclaim marked or stale empty/merged seats. The first live
-  pass is `jjseat gc --dry-run`.
+  (daily timer) to reclaim marked or stale empty/merged seats. `ctrl+alt+t`
+  opens a plain shell in the current Rex session. The first live pass is
+  `jjseat gc --dry-run`.
 - `jjseat` never touches the primary checkout, legacy workspaces or a
   checkout outside its base. Removal is `jj workspace forget` plus `rip` into
   the shared graveyard; restore with `rip -s` and `rip -u <graveyard path>`.
@@ -115,7 +117,8 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   session started with and verify every item was addressed - committed,
   pushed, or explicitly deferred with a note. Sessions have repeatedly left
   half-staged work reported as done; this check is the remedy. After the PR
-  merges, `/done` marks the seat, the person closes the Rex tab, and the daily
+  merges, `/done` marks the seat, the person closes the conversation's OpenCode
+  tab (the Rex window stays for its other conversations), and the daily
   `jjseat gc` reclaims it. A top-level conversation is the person's review
   record and is never deleted automatically.
 - `jjpush` only pushes changes descended from `main`. If it refuses, run

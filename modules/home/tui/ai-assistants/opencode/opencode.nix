@@ -149,6 +149,7 @@
   # would race the built-in one for the pane's single program-status record.
   indicatorDir = "${config.xdg.configHome}/${configDir}/indicator-v2";
   seatTitleDir = "${config.xdg.configHome}/${configDir}/seat-title";
+  newSeatDir = "${config.xdg.configHome}/${configDir}/new-seat";
   rexSeatDir = "${config.xdg.configHome}/${configDir}/rex-seat";
   osc7577Dir = "${config.xdg.configHome}/${configDir}/osc7577";
   osc7577Package = inputs.self.packages.${system}.opencode-osc7577;
@@ -172,6 +173,9 @@
         # `jjseat title`, which renames the workspace, its description and
         # the Rex window in one guarded step; inert outside a Rex pane.
         seatTitleDir
+        # Starts a new seat and session in this TUI on ctrl+alt+n, with the
+        # palette and /new-seat as fallbacks.
+        newSeatDir
       ]
       # Rexume's TUI plugin records the conversation shown in a Rex pane, which
       # the daemon maps back to the pane for task rounds. It must stay
@@ -464,6 +468,7 @@ in {
       );
       "${configDir}/indicator-v2".source = ./zellij-indicator-v2;
       "${configDir}/seat-title".source = ./seat-title;
+      "${configDir}/new-seat".source = ./new-seat;
       "${configDir}/rex-seat".source = ./rex-seat;
       "${configDir}/osc7577".source = "${osc7577Package}/share/opencode-osc7577";
     };

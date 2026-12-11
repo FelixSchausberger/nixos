@@ -7,7 +7,6 @@
 -- loaded.
 
 local prefix = "ctrl+b>"
-local repo = "/per/etc/nixos"
 local shell = "com.superlogical.terminal.shell"
 
 local function bind(key, action, args)
@@ -160,38 +159,6 @@ local function close_floating(layer_id)
 end
 
 rex.action{
-  name = "new_task",
-  title = "New task",
-  args = { name = "string?" },
-  run = function(ctx, args)
-    -- No prompt: OpenCode's title agent names the filler session, then
-    -- seat-title runs `jjseat title` to rename the workspace, description,
-    -- and Rex window. `rex do new_task name=...` still names one up front.
-    local label = args.name
-    if label ~= nil then
-      label = label:gsub("^%s+", ""):gsub("%s+$", "")
-    end
-    if label == nil or label == "" then
-      label = "t-" .. os.date("%H%M%S")
-    end
-    local win, err = rex.session.new_window{
-      window_label = label,
-      layout = rex.layout.block{
-        flavor = shell,
-        label = label,
-        options = {
-          cwd = repo,
-          command = { "jjseat", "new", label },
-          exit = { on_completion = false },
-        },
-      },
-    }
-    if win == nil then error(err, 0) end
-    return { window_id = win.window_id, block_ids = win.block_ids, label = label }
-  end,
-}
-
-rex.action{
   name = "review_task",
   title = "Review task",
   run = function(ctx)
@@ -281,9 +248,39 @@ rex.action{
 -- The Windows client delivers these chords to the server (verified with
 -- rex-win32 0.1.1-preview.54), so no ctrl+b fallbacks are needed. On EurKey
 -- ctrl+alt+n shadows AltGr+n (ñ); that is accepted for English and German.
-rex.bind("ctrl+alt+n", "new_task")
+rex.action{
+  name = "show_keys",
+  title = "Keyboard shortcuts",
+  run = function()
+    local open = find_floating("keymap")
+    if open ~= nil then
+      close_floating(open)
+      return
+    end
+    local layer, err = rex.session.new_layer{
+      bounds = { 0.10, 0.10, 0.80, 0.80 },
+      focus = true,
+      layout = rex.layout.block{
+        flavor = shell,
+        label = "keymap",
+        options = {
+          command = { "sh", "-c", "rex keymap | less" },
+          exit = { on_completion = false },
+        },
+      },
+    }
+    if layer == nil then error(err, 0) end
+    return layer
+  end,
+}
+
 rex.bind("ctrl+alt+r", "review_task")
 rex.bind("ctrl+alt+j", "jj_overview")
+rex.bind("ctrl+alt+k", "show_keys")
+
+-- Conversations start in the TUI; this opens a plain Rex shell in the current
+-- session for commands or a manual TUI.
+rex.bind("ctrl+alt+t", "client.tab.new")
 
 -- A bare ? is typing, not the Rex help menu. Send it to the terminal; the
 -- help and command palette stay on the prefix (ctrl+b shift+/).

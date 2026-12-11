@@ -25,12 +25,15 @@ The handrail runs agents inside Rex. Three layers do not map onto the claim:
 - Rex block (pane) - one real terminal.
 
 The seat is the jj workspace, not the window. `jjseat new` creates the
-workspace at `main@origin` and starts `opencode2` in it; the Rex window created
-by `ctrl+alt+n` is only the view. Closing the window - even the last one - never
-releases the jj claim or an open PR. `seat-title` runs `jjseat title` when
-OpenCode reports a root session title, which renames the workspace, the change
-description and, for the active conversation, the Rex window in one guarded
-step. Each conversation keeps its own claim.
+workspace at `main@origin` and starts `opencode2` in it; in a running TUI,
+`ctrl+alt+n` creates the workspace without a TUI and opens a conversation at it
+in a new tab. The Rex window and the OpenCode conversation tabs are views;
+closing either - even the last one - never releases the jj claim or an open PR.
+`seat-title` runs `jjseat title` when OpenCode reports a root session title,
+which renames the workspace, the change description and, for the active
+conversation, the Rex window in one guarded step. Each conversation keeps its
+own claim in the TUI that has shown it; the shared tab store does not let one
+Rex pane claim another pane's conversations.
 
 One writer per workspace. The orchestrator is the only writer in a seat; it may
 delegate read-only checks to `explore` and `reviewer` subagents, never a second
@@ -46,15 +49,17 @@ Activate this skill when:
 
 Do not create a workspace for a small sequential task. A session that starts in
 the primary checkout must stop and ask the person to open a seat with
-`ctrl+alt+n`; the agent never creates a second workspace.
+`ctrl+alt+n` in the TUI; `ctrl+alt+t` opens a plain Rex shell. The agent never
+creates a second workspace.
 
 ## Lifecycle
 
 1. Start. The person opens a seat:
 
    ```text
-   ctrl+alt+n            # Rex: new agent seat; the title agent names it
-   jjseat new <task>     # same thing from a shell
+   ctrl+alt+n            # TUI: new conversation in a fresh seat
+   ctrl+alt+t            # Rex: plain shell in the current session
+   jjseat new <task>     # shell: create a seat and start a TUI
    ```
 
    A bare `?` is typed into the terminal; the Rex help stays on the prefix
@@ -63,15 +68,20 @@ the primary checkout must stop and ask the person to open a seat with
    `jjseat new` creates `<base>/ws-<slug>` (default base
    `~/.local/share/jjseat`) at `main@origin` with the description
    `<name>: started from main@origin`, runs `direnv allow` only when the
-   workspace `.envrc` matches `main@origin`, then execs `opencode2`. A named
-   workspace that already exists reopens when idle and refuses when a process
-   is live. Filler collisions get `-2..-9`.
+   workspace `.envrc` matches `main@origin`, then execs `opencode2`. In the TUI,
+   the new-seat plugin calls `jjseat new --no-exec`, reads the returned
+   directory, creates the session there, and focuses its tab. A named workspace
+   that already exists reopens when idle and refuses when a live process or
+   OpenCode tab claim holds it. Filler collisions get `-2..-9`.
 
 2. Claim the title. Do not invent a title if the plugin is off. Filler
    descriptions matching `^t-[0-9]{4,6}(-[0-9])?: started from main@origin$`
-   are replaceable once; a real description is never rewritten. If the agent
-   describes the change before the title arrives, the workspace and
-   description stay, and at most the Rex window label is refreshed.
+   are replaceable once; a real description is never rewritten. The plugin
+   reads the session's location, not the TUI's launch cwd, and claims only
+   sessions this TUI has shown, so a background conversation in another pane is
+   not renamed by this one. If the agent describes the change before the title
+   arrives, the workspace and description stay, and at most the Rex window
+   label is refreshed.
 
 3. Work. Run `jjwork` once at session start. Keep the review packet current:
 
@@ -87,7 +97,8 @@ the primary checkout must stop and ask the person to open a seat with
 4. Finish. `/done` calls `jjseat done --mark`, which runs the same state and
    PR checks as removal, writes the local `done/<workspace>` bookmark at
    `<workspace>@`, and writes `<base>/<workspace>.done`. It removes nothing.
-   Close the Rex tab; the daily `jjseat gc` reclaims the seat after the live
+   Close the conversation's OpenCode tab; the Rex window stays for its other
+   conversations, and the daily `jjseat gc` reclaims the seat after the live
    process is gone.
 
 5. Reclaim. `jjseat gc` scans only workspaces under its base and skips the
@@ -117,9 +128,11 @@ the primary checkout must stop and ask the person to open a seat with
 ## Commands
 
 ```text
-jjseat new [name] [-- extra...]       create/reopen, direnv allow, exec opencode2
-jjseat open <name>                    reopen an idle workspace; clear .done
-jjseat title <text...>                claim a filler description + Rex window
+jjseat new [--no-exec] [name]         create/reopen, direnv allow, exec opencode2
+jjseat open [--force] <name>          reopen an idle workspace; clear .done
+jjseat title [--dir <path>] [--no-window] <text...>
+                                      claim a filler description + Rex window
+jjseat session-dir <id>               print a live OpenCode session's directory
 jjseat done [--mark|--force] [name]   safety-checked forget + rip
 jjseat rm --force <name>              explicit discard only
 jjseat ls                             diagnostic table
