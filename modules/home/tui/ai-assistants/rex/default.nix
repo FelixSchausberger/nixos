@@ -13,6 +13,8 @@ in {
     enable = lib.mkEnableOption "Rex client";
 
     server.enable = lib.mkEnableOption "Rex personal server as a systemd user service";
+
+    windowsClient.enable = lib.mkEnableOption "deploy the Rex config to the Windows client's bundled server";
   };
 
   config = lib.mkMerge [
@@ -52,6 +54,26 @@ in {
         # covers server-side helpers and matches the herdr unit's PATH.
         environment.PATH = "${config.home.homeDirectory}/.local/bin:/run/wrappers/bin:${config.home.homeDirectory}/.nix-profile/bin:${config.home.profileDirectory}/bin:/nix/var/nix/profiles/default/bin:/run/current-system/sw/bin";
       };
+    })
+
+    # Rex for Windows runs every action from its own bundled server's
+    # configuration file, so the m920q server's init.lua does not reach the
+    # Windows keymap. Deploy the same file to %AppData%\rex\init.lua through
+    # the /mnt/c mount, with the same writable-profile guard as WezTerm.
+    (lib.mkIf cfg.windowsClient.enable {
+      home.file.".config/rex/windows-init.lua".source = ./init.lua;
+
+      home.activation.zz-rex-windows-deploy = lib.hm.dag.entryAfter ["writeBoundary"] ''
+        for winhome in /mnt/c/Users/*/AppData; do
+          [ -d "$winhome" ] || continue
+          winuser="$(basename "$(dirname "$winhome")")"
+          [ -w "/mnt/c/Users/$winuser" ] || continue
+          [ -f "$HOME/.config/rex/windows-init.lua" ] || continue
+          target="/mnt/c/Users/$winuser/AppData/Roaming/rex/init.lua"
+          mkdir -p "$(dirname "$target")"
+          cp "$HOME/.config/rex/windows-init.lua" "$target"
+        done
+      '';
     })
   ];
 }

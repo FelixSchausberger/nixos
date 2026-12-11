@@ -24,6 +24,11 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# Per-seat review packet written by /review. It is workspace-local state, not
+# a change: an untracked file here is snapshotted by jj and would make
+# `jjseat done --mark` refuse the seat as unpushed work.
+REVIEW.md
+
 # Temporary files
 *.tmp
 *.temp

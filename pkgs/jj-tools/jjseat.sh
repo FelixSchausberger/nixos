@@ -1,0 +1,685 @@
+#!/usr/bin/env bash
+# One jj workspace per agent seat. Creates and claims a workspace at
+# main@origin, titles it once OpenCode names the session, and reclaims it only
+# after the work is empty or absorbed and no live process or recent session
+# holds it. The base, age and session thresholds are runtime overrides so the
+# cleanup matrix can exercise the live code without touching live seats.
+set -euo pipefail
+
+base="${JJSEAT_BASE:-${XDG_DATA_HOME:-$HOME/.local/share}/jjseat}"
+gc_empty_age="${JJSEAT_GC_EMPTY_AGE:-21600}"
+gc_age="${JJSEAT_GC_AGE:-86400}"
+session_age="${JJSEAT_SESSION_AGE:-604800}"
+wait_stale_days="${JJSEAT_WAIT_STALE_DAYS:-14}"
+filler_re='^t-[0-9]{4,6}(-[0-9])?: started from main@origin$'
+
+die() {
+	printf 'jjseat: %s\n' "$*" >&2; exit 1
+}
+info() { printf 'jjseat: %s\n' "$*"; }
+
+valid_ws() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$'; }
+
+slugify() {
+	printf '%s' "$1" |
+		tr '[:upper:]' '[:lower:]' |
+		tr -cs '[:alnum:]' '-' |
+		sed -e 's/^-*//' -e 's/-*$//' |
+		cut -c1-48 |
+		sed -e 's/-*$//'
+}
+
+root="$(jj workspace root 2>/dev/null)" || die "not inside a jj workspace"
+root="$(realpath -m "$root")"
+base="$(realpath -m "$base")"
+mkdir -p "$base" 2>/dev/null || die "cannot create the jjseat base: $base"
+[ -w "$base" ] || die "jjseat base is not writable: $base"
+
+ws_names() { jj --ignore-working-copy workspace list -T 'name ++ "\n"' 2>/dev/null; }
+ws_exists() {
+	local names
+	names="$(ws_names)"
+	grep -qx "$1" <<<"$names"
+}
+# jj reports the stored root even when the directory is gone. A workspace
+# whose root is unknown (none) is not evidence that it belongs under this
+# base, so the cleanup paths skip it instead of fabricating a path that could
+# match a legacy ocws workspace.
+ws_root_for() {
+	local name wsroot=""
+	while IFS=$'\t' read -r name wsroot; do
+		if [ "$name" = "$1" ]; then break; fi
+		wsroot=""
+	done < <(jj --ignore-working-copy workspace list -T 'name ++ "\t" ++ root ++ "\n"' 2>/dev/null)
+	case "$wsroot" in '' | none) return 0 ;; esac
+	realpath -m "$wsroot"
+}
+dir_for() { printf '%s/ws-%s' "$base" "$1"; }
+wait_marker_for() { printf '%s/%s.wait' "$base" "$1"; }
+done_marker_for() { printf '%s/%s.done' "$base" "$1"; }
+current_name() {
+	local here name wsroot
+	here="$(realpath -m "$PWD")"
+	while IFS=$'\t' read -r name wsroot; do
+		[ -n "$name" ] || continue
+		case "$here/" in
+		"$(realpath -m "$wsroot")/"*)
+			printf '%s' "$name"; return 0
+			;;
+		esac
+	done < <(jj --ignore-working-copy workspace list -T 'name ++ "\t" ++ root ++ "\n"' 2>/dev/null)
+	return 1
+}
+
+# One jj call classifies a workspace: C conflict, E empty, R remote bookmark,
+# M contained in main@origin. Off-main commits with content are tested for
+# absorption into main@origin, which is how a squash-merged PR counts as done.
+absorbed() {
+	local cid="$1" out
+	local -a files=()
+	out="$(jj --ignore-working-copy diff -r "$cid" --name-only 2>/dev/null)" || return 2
+	[ -n "$out" ] || return 0
+	mapfile -t files <<<"$out"
+	out="$(jj --ignore-working-copy diff --from 'main@origin' --to "$cid" -- "${files[@]}" 2>/dev/null)" || return 2
+	[ -z "$out" ]
+}
+state_of() {
+	local ws="$1" desc lines cid flags conflict=0 offmain=0 work=0 remote=0
+	desc="$(jj --ignore-working-copy log --no-graph -r "$ws@" -T 'description.first_line()' 2>/dev/null)" || return 1
+	lines="$(jj --ignore-working-copy log --no-graph -r "$ws@ | (ancestors($ws@) ~ ::main@origin)" \
+		-T 'commit_id ++ " " ++ if(self.conflict(), "C", "-") ++ if(self.empty(), "E", "-") ++ if(self.remote_bookmarks().any(|b| b.remote() == "origin"), "R", "-") ++ if(self.contained_in("::main@origin"), "M", "-") ++ "\n"' 2>/dev/null)" || return 1
+	[ -n "$lines" ] || return 1
+	while read -r cid flags; do
+		[ -n "$cid" ] || continue
+		case "$flags" in *C*) conflict=1 ;; esac
+		case "$flags" in *M*) continue ;; esac
+		case "$flags" in
+		*E*) ;;
+		*)
+			offmain=1
+			case "$flags" in *R*) remote=1 ;; esac
+			if ! absorbed "$cid"; then work=1; fi
+			;;
+		esac
+	done <<<"$lines"
+	if [ "$conflict" = 1 ]; then
+		printf 'conflict\t%s' "$desc"
+	elif [ "$offmain" = 0 ]; then
+		printf 'empty\t%s' "$desc"
+	elif [ "$work" = 0 ]; then
+		printf 'merged\t%s' "$desc"
+	elif [ "$remote" = 1 ]; then
+		printf 'in-flight\t%s' "$desc"
+	else
+		printf 'unpushed\t%s' "$desc"
+	fi
+}
+
+# Process liveness: any process whose cwd is under the workspace, excluding
+# MCP/LSP daemons that outlive their parent. One /proc scan per invocation.
+live_exclude='(^|/)[^ ]*(mcp-[a-z0-9._-]+-wrapped|nix-language-server)[^ ]*'
+declare -A proc_pids=()
+proc_loaded=0
+proc_load() {
+	local path cwd pid dir
+	proc_loaded=1
+	while IFS=$'\t' read -r path cwd; do
+		[ -n "$cwd" ] || continue
+		pid="${path#/proc/}"
+		pid="${pid%%/*}"
+		dir="$cwd"
+		while [ -n "$dir" ] && [ "$dir" != / ]; do
+			proc_pids["$dir"]+="$pid "
+			dir="${dir%/*}"
+		done
+	done < <(find /proc/[0-9]*/cwd -maxdepth 0 -printf '%p\t%l\n' 2>/dev/null || true)
+}
+ws_live() {
+	local target="$1" pid cmd
+	local -a argv=() pids=()
+	[ "$proc_loaded" = 1 ] || proc_load
+	read -r -a pids <<<"${proc_pids[$target]:-}" || true
+	for pid in "${pids[@]}"; do
+		argv=()
+		mapfile -d '' -t argv 2>/dev/null <"/proc/$pid/cmdline" || argv=()
+		cmd="${argv[*]}"
+		[[ $cmd =~ $live_exclude ]] && continue
+		return 0
+	done
+	return 1
+}
+
+# One read-only session-database query. A missing DB or schema is no session
+# evidence, not a failure. The file: URI opens the database read-only so the
+# cleanup path can never mutate a live session store.
+declare -A session_dirs=()
+session_loaded=0
+session_load() {
+	local db="${OPENCODE_DB:-${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db}"
+	local since dir
+	session_loaded=1
+	[ -r "$db" ] || return 0
+	since=$((($(date +%s) - session_age) * 1000))
+	while IFS= read -r dir; do
+		[ -n "$dir" ] || continue
+		session_dirs["$dir"]=1
+	done < <(sqlite3 -cmd '.timeout 2000' "file:$db?mode=ro" \
+		"select distinct directory from session_v2 where time_archived is null and time_updated >= $since" 2>/dev/null || true)
+}
+ws_session_recent() {
+	[ "$session_loaded" = 1 ] || session_load
+	[ -n "${session_dirs[$1]:-}" ]
+}
+
+# True when any entry under the workspace changed at or after the epoch.
+ws_touched_since() { [ -n "$(find "$1" -newermt "@$2" -print -quit 2>/dev/null)" ]; }
+
+gh_repo() {
+	local url
+	url="$(jj git remote list 2>/dev/null | sed -n 's/^origin[[:space:]]\{1,\}//p')"
+	[ -n "$url" ] || return 1
+	printf '%s' "$url" | sed -E 's#\.git$##; s#^.*[:/]([^/]+/[^/]+)$#\1#'
+}
+
+# Remote bookmark names carried by off-main commits of a workspace.
+remote_names() {
+	local ws="$1"
+	jj --ignore-working-copy log --no-graph -r "$ws@ | (ancestors($ws@) ~ ::main@origin)" \
+		-T 'remote_bookmarks.map(|b| if(b.remote() == "origin", b.name(), "")).join("\n") ++ "\n"' 2>/dev/null | sed '/^$/d' | sort -u
+}
+
+# A branch without a PR is a distinct result (exit 2), not an unknown state:
+# `gh pr view` fails for a branch with no PR, so the list form is required.
+pr_state() {
+	local name="$1" repo out
+	repo="$(gh_repo)" || return 1
+	command -v gh >/dev/null 2>&1 || return 1
+	out="$(GH_REPO="$repo" gh pr list --head "$name" --state all --limit 1 --json state,url \
+		--jq '.[0] | select(. != null) | [.state, .url] | @tsv' 2>/dev/null)" || return 1
+	[ -n "$out" ] || return 2
+	printf '%s' "$out"
+}
+pr_guard() {
+	local ws="$1" name out rc state url
+	while IFS= read -r name; do
+		[ -n "$name" ] || continue
+		if out="$(pr_state "$name")"; then
+			rc=0
+		else
+			rc=$?
+		fi
+		if [ "$rc" -ne 0 ]; then
+			if [ "$rc" -eq 2 ]; then
+				printf 'no-pr\t%s\t\n' "$name"
+			else
+				printf 'unknown\t%s\t\n' "$name"
+			fi
+			continue
+		fi
+		state="${out%%$'\t'*}"
+		url="${out#*$'\t'}"
+		printf '%s\t%s\t%s\n' "$state" "$name" "$url"
+	done < <(remote_names "$ws")
+}
+
+# allow_no_pr=1 treats a remote bookmark without a PR as safe because the
+# absorption check is the proof; allow_no_pr=0 refuses it because an in-flight
+# branch without a PR is not finished. Every record is newline-terminated: an
+# unterminated unknown record is skipped by `while read`, which once turned a
+# gh failure into a safe verdict.
+pr_safe() {
+	local ws="$1" allow_no_pr="$2" state name url
+	while IFS=$'\t' read -r state name url; do
+		[ -n "$state" ] || continue
+		case "$state" in
+		OPEN)
+			printf 'open PR %s %s' "$name" "${url:-}"
+			return 1
+			;;
+		MERGED | CLOSED) continue ;;
+		no-pr)
+			[ "$allow_no_pr" = 1 ] && continue
+			printf 'no PR for %s' "$name"
+			return 1
+			;;
+		*)
+			printf 'cannot determine PR state for %s' "$name"
+			return 1
+			;;
+		esac
+	done < <(pr_guard "$ws")
+	return 0
+}
+
+cmd_new() {
+	local title="" ws dir desc slug named=0 n=2
+	local -a extra=()
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+		--)
+			shift
+			extra=("$@")
+			break
+			;;
+		-*) die "unknown flag $1" ;;
+		*)
+			title="$1"
+			shift
+			;;
+		esac
+	done
+	if [ -n "$title" ]; then
+		named=1
+	else
+		title="t-$(date +%H%M%S)"
+	fi
+	slug="$(slugify "$title")"
+	if [ -z "$slug" ]; then
+		slug="t-$(date +%H%M%S)"
+		title="$slug"
+		named=0
+	fi
+	[ "$slug" = default ] && die "the name 'default' is reserved"
+	if [ "$named" = 1 ] && ws_exists "$slug"; then
+		cmd_open "$slug" -- "${extra[@]}"
+		return
+	fi
+	ws="$slug"
+	while ws_exists "$ws" || [ -e "$(dir_for "$ws")" ]; do
+		ws="$slug-$n"
+		n=$((n + 1))
+		[ "$n" -gt 9 ] && die "too many workspaces named $slug"
+	done
+	valid_ws "$ws" || die "invalid workspace name '$ws'"
+	dir="$(dir_for "$ws")"
+	desc="$title: started from main@origin"
+	jj workspace add "$dir" --name "$ws" -r main@origin -m "$desc" --no-colocate >/dev/null
+	if [ -f "$dir/.envrc" ] && jj --ignore-working-copy file show -r main@origin .envrc 2>/dev/null | cmp -s - "$dir/.envrc"; then
+		(cd "$dir" && direnv allow . >/dev/null 2>&1) || true
+	fi
+	cd "$dir"
+	exec opencode2 "${extra[@]}"
+}
+
+cmd_open() {
+	local ws="" dir
+	local -a extra=()
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+		--)
+			shift
+			extra=("$@")
+			break
+			;;
+		-*) die "unknown flag $1" ;;
+		*)
+			ws="$1"
+			shift
+			;;
+		esac
+	done
+	[ -n "$ws" ] || die "workspace name is required"
+	[ "$ws" = default ] && die "the primary checkout is not a seat"
+	ws_exists "$ws" || die "no workspace named '$ws'"
+	dir="$(ws_root_for "$ws")"
+	[ -n "$dir" ] || die "cannot resolve the directory of '$ws'; refusing"
+	[ -d "$dir" ] || die "workspace directory is missing: $dir"
+	ws_live "$dir" && die "'$ws' already has a live process; refusing a second writer"
+	[ -f "$(done_marker_for "$ws")" ] && rip "$(done_marker_for "$ws")"
+	cd "$dir"
+	exec opencode2 "${extra[@]}"
+}
+
+rex_rename() {
+	local label="$1"
+	[ -n "${REX_BLOCK:-}" ] || return 0
+	command -v rex >/dev/null 2>&1 || return 0
+	rex window rename "$label" >/dev/null 2>&1 || true
+}
+
+cmd_title() {
+	local text="$*" name dir desc slug final n=2
+	[ -n "$text" ] || die "title text is required"
+	name="$(current_name)" || die "not inside a registered workspace"
+	[ "$name" = default ] && die "the primary checkout is not a seat"
+	dir="$(ws_root_for "$name")"
+	[ -n "$dir" ] || die "cannot resolve the directory of '$name'; refusing"
+	case "$dir/" in
+	"$base/"*) ;;
+	*) die "'$name' lives outside the jjseat base; refusing to title it" ;;
+	esac
+	desc="$(jj --ignore-working-copy log --no-graph -r @ -T 'description.first_line()' 2>/dev/null)"
+	slug="$(slugify "$text")"
+	if ! printf '%s' "$desc" | grep -Eq "$filler_re"; then
+		[ -n "$slug" ] && rex_rename "$slug"
+		return 0
+	fi
+	[ -n "$slug" ] || return 0
+	final="$slug"
+	while [ "$final" != "$name" ] && ws_exists "$final"; do
+		[ "$n" -gt 9 ] && die "too many workspaces named $slug"
+		final="$slug-$n"
+		n=$((n + 1))
+	done
+	if [ "$final" != "$name" ]; then
+		jj workspace rename "$final"
+	fi
+	jj describe -m "$text"
+	rex_rename "$final"
+	info "claimed '$name' as '$final'"
+}
+
+cmd_ls() {
+	local name dir state desc live session marker
+	printf '%-32s %-10s %-8s %-8s %s\n' WORKSPACE STATE LIVE SESSION TITLE
+	while IFS= read -r name; do
+		[ "$name" = default ] && continue
+		dir="$(ws_root_for "$name")"
+		state="$(state_of "$name" 2>/dev/null || printf 'unknown')"
+		desc="${state#*$'\t'}"
+		state="${state%%$'\t'*}"
+		live=-
+		if [ -n "$dir" ] && ws_live "$dir"; then live=yes; fi
+		session=-
+		if [ -n "$dir" ] && ws_session_recent "$dir"; then session=yes; fi
+		marker=-
+		if [ -f "$(wait_marker_for "$name")" ]; then marker="wait"; fi
+		if [ -f "$(done_marker_for "$name")" ]; then marker="done"; fi
+		printf '%-32s %-10s %-8s %-8s %s %s\n' "$name" "$state" "$live" "$session" "$marker" "$desc"
+	done < <(ws_names)
+}
+
+bookmark_done() {
+	local name="$1"
+	jj bookmark set "done/$name" -r "$name@" >/dev/null 2>&1 || die "cannot create the done bookmark for '$name'; refusing"
+}
+
+print_commits() {
+	local name="$1"
+	jj --ignore-working-copy log --no-graph -r "$name@ | (ancestors($name@) ~ ::main@origin)" \
+		-T 'commit_id.short() ++ " " ++ description.first_line() ++ "\n"' >&2 || true
+}
+
+cmd_done() {
+	local mark=0 force=0 name="" dir state desc out pr
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+		--mark)
+			mark=1
+			shift
+			;;
+		--force)
+			force=1
+			shift
+			;;
+		-*) die "unknown flag $1" ;;
+		*)
+			name="$1"
+			shift
+			;;
+		esac
+	done
+	if [ -z "$name" ]; then
+		name="$(current_name)" || die "not inside a registered workspace"
+	fi
+	[ "$name" = default ] && die "the primary checkout cannot be removed"
+	ws_exists "$name" || die "no workspace named '$name'"
+	dir="$(ws_root_for "$name")"
+	[ -n "$dir" ] || die "cannot resolve the directory of '$name'; refusing"
+	case "$dir/" in
+	"$base/"*) ;;
+	*) die "'$name' lives outside $base; refusing to remove it" ;;
+	esac
+	[ -d "$dir" ] || die "workspace directory is missing: $dir; run 'jjseat gc' to forget it"
+	[ "$dir" = "$root" ] && [ "$mark" = 0 ] && die "'$name' is the current workspace; use --mark and close the tab"
+
+	# Snapshot the target so unsnapshotted edits are visible to the safety gate.
+	(cd "$dir" && jj status >/dev/null 2>&1) || die "cannot read '$name'; refusing"
+	jj git fetch >/dev/null 2>&1 || true
+	jj --ignore-working-copy log -r 'main@origin' -n 0 >/dev/null 2>&1 || die "main@origin not found; refusing"
+	out="$(state_of "$name")" || die "cannot classify '$name'; refusing"
+	state="${out%%$'\t'*}"
+	desc="${out#*$'\t'}"
+	case "$state" in
+	unpushed)
+		print_commits "$name"
+		die "'$name' has unpushed work; push or discard it first"
+		;;
+	conflict)
+		print_commits "$name"
+		die "'$name' has a conflict; resolve it first"
+		;;
+	in-flight)
+		if ! pr="$(pr_safe "$name" 0)"; then die "'$name' is not finished: $pr"; fi
+		;;
+	empty | merged)
+		if ! pr="$(pr_safe "$name" 1)"; then die "'$name' is not finished: $pr"; fi
+		;;
+	*) die "cannot classify '$name'; refusing" ;;
+	esac
+
+	# --mark is the in-TUI path: the OpenCode TUI itself holds the directory, so
+	# liveness cannot be a refusal there. gc waits for the process to exit.
+	if [ "$force" = 0 ] && [ "$mark" = 0 ]; then
+		ws_live "$dir" && die "'$name' still has a live process; close it first, or --force"
+		ws_session_recent "$dir" && die "'$name' has a recent OpenCode session; use --mark or --force"
+	fi
+	bookmark_done "$name"
+	if [ "$mark" = 1 ]; then
+		[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
+		printf '%s\n%s\n%s\n' "$(date +%s)" "$state" "${desc:-}" >"$(done_marker_for "$name")"
+		info "marked '$name' done ($state); close its Rex tab, then 'jjseat gc' will reclaim it"
+		return 0
+	fi
+	[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
+	[ -f "$(done_marker_for "$name")" ] && rip "$(done_marker_for "$name")"
+	jj workspace forget "$name"
+	[ -d "$dir" ] && rip "$dir"
+	info "forgot '$name' and sent $dir to the graveyard; list the entry with '(cd $base && rip -s)', then restore with 'rip -u <graveyard path>'"
+}
+
+cmd_gc() {
+	local dry=0 name dir state desc marker now age_limit wait_reason wait_created wait_days out pr
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+		--dry-run)
+			dry=1
+			shift
+			;;
+		-*) die "unknown flag $1" ;;
+		*) die "unexpected argument $1" ;;
+		esac
+	done
+	now="$(date +%s)"
+	if [ "$dry" = 0 ]; then
+		jj git fetch >/dev/null 2>&1 || true
+	fi
+	jj --ignore-working-copy log -r 'main@origin' -n 0 >/dev/null 2>&1 || die "main@origin not found; skipping"
+	while IFS= read -r name; do
+		[ "$name" = default ] && continue
+		dir="$(ws_root_for "$name")"
+		if [ -z "$dir" ]; then
+			info "keeping '$name' (unknown root)"
+			continue
+		fi
+		case "$dir/" in
+		"$base/"*) ;;
+		*) continue ;;
+		esac
+		[ "$dir" = "$root" ] && continue
+		if [ ! -d "$dir" ]; then
+			if [ "$dry" = 1 ]; then
+				info "would forget '$name' (directory missing)"
+			else
+				[ -f "$(done_marker_for "$name")" ] && rip "$(done_marker_for "$name")"
+				[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
+				jj workspace forget "$name"
+				info "forgot '$name' (directory missing)"
+			fi
+			continue
+		fi
+		marker="$(wait_marker_for "$name")"
+		if [ -f "$marker" ]; then
+			wait_reason="$(sed -n '1p' "$marker")"
+			wait_created="$(sed -n '2p' "$marker")"
+			case "$wait_created" in '' | *[!0-9]*) wait_created=0 ;; esac
+			wait_days=$(((now - wait_created) / 86400))
+			info "keeping '$name' (parked: ${wait_reason:-(no reason)})"
+			[ "$wait_days" -ge "$wait_stale_days" ] && info "'$name' has waited $wait_days days"
+			continue
+		fi
+		if ! out="$(state_of "$name")"; then
+			info "keeping '$name' (cannot classify)"
+			continue
+		fi
+		state="${out%%$'\t'*}"
+		desc="${out#*$'\t'}"
+		case "$state" in
+		unpushed)
+			info "keeping '$name' (unpushed work)"
+			continue
+			;;
+		in-flight)
+			info "keeping '$name' (in-flight PR)"
+			continue
+			;;
+		conflict)
+			info "keeping '$name' (conflict)"
+			continue
+			;;
+		empty | merged) ;;
+		*)
+			info "keeping '$name' (state $state)"
+			continue
+			;;
+		esac
+		ws_live "$dir" && {
+			info "keeping '$name' (live process)"
+			continue
+		}
+		if [ -f "$(done_marker_for "$name")" ]; then
+			if ! pr="$(pr_safe "$name" 1)"; then
+				info "keeping '$name' ($pr)"
+				continue
+			fi
+			if [ "$dry" = 1 ]; then
+				info "would forget '$name' (done marker, no live process)"
+			else
+				rip "$(done_marker_for "$name")"
+				[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
+				jj workspace forget "$name"
+				rip "$dir"
+				info "forgot '$name' (done marker, no live process)"
+			fi
+			continue
+		fi
+		ws_session_recent "$dir" && {
+			info "keeping '$name' (recent session)"
+			continue
+		}
+		if [ "$state" = empty ] && [ -z "$desc" ]; then
+			age_limit="$gc_empty_age"
+		else
+			age_limit="$gc_age"
+		fi
+		ws_touched_since "$dir" "$((now - age_limit))" && {
+			info "keeping '$name' (recent activity)"
+			continue
+		}
+		if ! pr="$(pr_safe "$name" 1)"; then
+			info "keeping '$name' ($pr)"
+			continue
+		fi
+		if [ "$dry" = 1 ]; then
+			info "would forget '$name' ($state)"
+		else
+			[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
+			jj workspace forget "$name"
+			rip "$dir"
+			info "forgot '$name' ($state)"
+		fi
+	done < <(ws_names)
+}
+
+cmd_wait() {
+	local name reason="$*" dir marker
+	name="$(current_name)" || die "not inside a registered workspace"
+	[ "$name" = default ] && die "the primary checkout is not a seat"
+	dir="$(ws_root_for "$name")"
+	[ -n "$dir" ] || die "cannot resolve the directory of '$name'; refusing"
+	case "$dir/" in
+	"$base/"*) ;;
+	*) die "'$name' lives outside $base; refusing" ;;
+	esac
+	marker="$(wait_marker_for "$name")"
+	printf '%s\n%s\n' "${reason:-(no reason given)}" "$(date +%s)" >"$marker"
+	info "parked '$name': ${reason:-(no reason given)}"
+}
+
+cmd_go() {
+	local name dir marker
+	name="$(current_name)" || die "not inside a registered workspace"
+	[ "$name" = default ] && die "the primary checkout is not a seat"
+	dir="$(ws_root_for "$name")"
+	[ -n "$dir" ] || die "cannot resolve the directory of '$name'; refusing"
+	case "$dir/" in
+	"$base/"*) ;;
+	*) die "'$name' lives outside $base; refusing" ;;
+	esac
+	marker="$(wait_marker_for "$name")"
+	[ -f "$marker" ] || die "'$name' is not parked"
+	rip "$marker"
+	info "released '$name'"
+}
+
+cmd_rm() {
+	local force=0 name="" dir
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+		--force)
+			force=1
+			shift
+			;;
+		-*) die "unknown flag $1" ;;
+		*)
+			name="$1"
+			shift
+			;;
+		esac
+	done
+	[ "$force" = 1 ] || die "rm discards work; pass --force"
+	[ -n "$name" ] || die "workspace name is required"
+	[ "$name" = default ] && die "the primary checkout cannot be removed"
+	ws_exists "$name" || die "no workspace named '$name'"
+	dir="$(ws_root_for "$name")"
+	[ -n "$dir" ] || die "cannot resolve the directory of '$name'; refusing"
+	case "$dir/" in
+	"$base/"*) ;;
+	*) die "'$name' lives outside $base; refusing" ;;
+	esac
+	[ "$dir" = "$root" ] && die "'$name' is the current workspace; leave it first"
+	[ -d "$dir" ] || die "workspace directory is missing: $dir"
+	ws_live "$dir" && die "'$name' still has a live process; close it first"
+	info "DISCARDS WORK: removing '$name' and sending $dir to the graveyard"
+	[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
+	[ -f "$(done_marker_for "$name")" ] && rip "$(done_marker_for "$name")"
+	jj workspace forget "$name"
+	rip "$dir"
+	info "forgot '$name'; list the entry with '(cd $base && rip -s)', then restore with 'rip -u <graveyard path>'"
+}
+
+sub="${1:-}"
+[ -n "$sub" ] || die "usage: jjseat new|open|title|ls|done|rm|gc|wait|go"
+shift || true
+case "$sub" in
+new) cmd_new "$@" ;;
+open) cmd_open "$@" ;;
+title) cmd_title "$@" ;;
+ls | list) cmd_ls "$@" ;;
+done) cmd_done "$@" ;;
+rm) cmd_rm "$@" ;;
+gc) cmd_gc "$@" ;;
+wait) cmd_wait "$@" ;;
+go) cmd_go "$@" ;;
+*) die "unknown subcommand '$sub'" ;;
+esac

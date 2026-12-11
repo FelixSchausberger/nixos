@@ -50,18 +50,14 @@
 
     parallel-agents = {
       content = ''
-        Assume several opencode agents share this jj repository in parallel. Never share a working copy: each agent works in its own `rookery` workspace. The primary checkout (the `default` jj workspace) is reserved for the user and the comin reconciler — never edit it, and never run jj mutations there.
+        Assume several opencode agents share this jj repository in parallel. Work only in the `jjseat` seat you were started in; the primary checkout (the `default` jj workspace) is read-only. Never create a second workspace and never run a second writer in one seat.
 
-        Start of work, always:
-        ```bash
-        rookery ls
-        ```
-        Halt and report if another workspace shows a described `@` you do not own, or an undescribed non-empty `@`. Create a workspace with `rookery <task>`, claim it with `jj new main@origin` plus an immediate description, then edit. Validate and `jjpush` promptly; the shorter the window an unpushed commit sits at `@`, the smaller the pollution risk. After the PR merges, release the workspace with `rookery done <task>`.
+        A seat is a `jjseat` workspace under `~/.local/share/jjseat`, created by the person with `ctrl+alt+n` in Rex (or `jjseat new <task>`). The seat-title plugin claims the filler name once OpenCode names the session. Run `jjwork` once at session start, keep status to `done | next | needs you`, and refresh `REVIEW.md` with `/review` before `/done`. `/done` only writes the reclaim marker (`jjseat done --mark`); it never removes work. Never force, discard or remove a workspace.
 
-        The full workspace model — base-directory precedence, herdr and zellij seats, park/wait markers, session-database occupancy, classification states and concurrency hazards — is in the `jj-workspaces` skill. Load it for anything beyond the commands above.
+        The old herdr/rookery path remains the fallback until the residue PR removes it. `jjseat open <task>` reopens an idle seat; `jjseat wait`/`go` park and release one. The full lifecycle, base and safety rules are in the `jj-workspaces` skill.
       '';
       enabled = true;
-      description = "Isolate parallel agents in jj workspaces via the Rookery launcher";
+      description = "Use jjseat seats with one writer per workspace";
       priority = 6; # Just after jjwork-first, before starting edits
     };
 

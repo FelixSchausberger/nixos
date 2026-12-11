@@ -48,9 +48,10 @@ configs), `home/profiles/` (Home Manager profiles), `pkgs/` (custom packages),
 `apps/` (flake apps), `tests/` (namaka snapshots), `tests-vm/` (VM tests), and
 `tools/` (utilities).
 
-`Rookery` (the jj workspace manager) is consumed from the `rookery` flake input
-and configured in `modules/home/tui/jujutsu.nix`. Its classifier test lives in
-the project; this repo pins the consumer shapes in the
+The handrail workspace manager is `jjseat` (`pkgs/jj-tools/jjseat.nix`), wired
+in `modules/home/tui/jujutsu.nix`. `Rookery` remains the fallback and is
+consumed from the `rookery` flake input; its classifier test lives in the
+project, and this repo pins the consumer shapes in the
 `rookery-consumer-contract` check (`flake-parts/dev.nix`).
 
 ## Documentation Policy
@@ -83,84 +84,42 @@ Documentation, comments, and committed artifacts contain no emojis.
 
 The global rules cover `jjwork` and workspace isolation. Repository specifics:
 
-- Work in a `rookery` workspace by default (`rookery <task>`). Editing the primary
-  checkout directly is only for user-directed sessions, and only after
-  `rookery ls` shows no other active claim. If another session's unpushed commit
-  sits at `@`, halt and report: jj snapshots the working copy into `@`, so
-  parallel edits merge silently into someone else's described commit. The V2
-  config denies primary-checkout edits (absolute paths), though
-  location-relative paths bypass that gate and a workspace cwd resolves them
-  outside the primary - `rookery` remains the real boundary.
+- Work in the `jjseat` seat you were started in; the primary checkout (the
+  `default` jj workspace) is read-only. A session that starts in the primary
+  must stop and ask the person to open a seat with `ctrl+alt+n` in Rex; do not
+  create a workspace yourself. Never run a second writer in one seat.
+- A seat is a `jjseat` workspace under `~/.local/share/jjseat`; the Rex window
+  (tab) is only the view. `seat-title` claims the filler workspace and tab
+  once OpenCode names the session. Closing a tab never releases the jj claim
+  or an open PR.
+- Run `jjwork` at session start. Keep status to `done | next | needs you`,
+  refresh `REVIEW.md` with `/review`, and run `/done` only after the PR is
+  merged or the seat is empty. `/done` calls `jjseat done --mark`, which writes
+  the local `done/<workspace>` tag and `<base>/<workspace>.done`; it removes
+  nothing. Never force, discard or remove a workspace.
+- The seat lifecycle is `jjseat new` (or `ctrl+alt+n`), `jjseat open <task>`
+  for an idle seat, `jjseat wait`/`go` to park and release, and `jjseat gc`
+  (daily timer) to reclaim marked or stale empty/merged seats. The first live
+  pass is `jjseat gc --dry-run`. The old herdr/rookery path remains the
+  fallback until the residue PR; its `herdr-lead` skill and `/task-done` /
+  `/workspace-done` commands still exist.
+- `jjseat` never touches the primary checkout, legacy ocws workspaces or a
+  checkout outside its base. Removal is `jj workspace forget` plus `rip` into
+  the shared graveyard; restore with `rip -s` and `rip -u <graveyard path>`.
 - Agents run as the owning user and never need `sudo`: deploys happen through
   comin (origin `main`, `switch`) or `jjtest` (testing bookmark,
   `switch-to-configuration test`); rebuild validation commands stay with the
   user.
-- Keep the claim honest: `rookery ls` marks a workspace `live` when a process is
-  rooted in its directory and `session` when an unarchived opencode session
-  under it was updated within `ROOKERY_GC_SESSION_AGE` (default 7 days), so gc
-  keeps a paused conversation after its TUI exits. An older session whose cwd
-  is elsewhere still holds it silently, so check the session database
-  (`~/.local/share/opencode/opencode.db`, `session_v2.directory`) before
-  settling in. Two sessions in one directory cost a foreign plan file in a push
-  and a re-claimed `@`; when foreign files appear, move to a fresh workspace and
-  report them instead of committing them. A seat opened unnamed carries a filler
-  `t-<HHMMSS>` description until `rookery title` claims it from the session title.
-- A herdr workspace is the seat and a herdr tab a view inside it; neither owns
-  the work. Opening a tab creates nothing, and closing one - even a workspace's
-  last tab - never releases the jj claim or an open PR.
-- Lead/worker orchestration: a lead owns one `rookery task`. Create the task
-  first and record the lead's own ungrouped workspace with
-  `rookery task lead <task>`, then start each worker with
-  `rookery herdr --workspace <id> --task <task> --json --no-focus --wait` on a
-  herdr lead, or `rookery rex --task <task> --json --no-focus --wait` on a Rex
-  lead; `--task` groups the new workspace automatically. A herdr lead prompts
-  each worker with `herdr agent prompt <pane> --wait`; a Rex lead registers it
-  with `rexume task add --worker <block> --title <purpose>`, delivers the first
-  assignment through Rex, and uses `rexume task send/wait/show` for later
-  rounds. Both read the report file the worker names and record decisions and
-  follow-ups with `rookery task note`. Each worker owns its jj workspace; the
-  lead never edits it, never answers a `blocked` agent,
-  and never runs `rookery done` per worker. The lead closes the task with
-  `/task-done <task>` only after the person has reviewed the reports and
-  approved; it marks the task done and keeps the lead seat linked. The person
-  closes the lead conversation, releases the seat with `rookery task release`,
-  and archives. Until approval the lead records the outcome, parks its own
-  workspace with `rookery wait`, and stops. An open task holds its workspaces
-  out of `gc` and `clean --apply`. The protocol, report format and review gate
-  live in the `herdr-lead` skill.
-- Scratch plans and audits under `.opencode/` stay ignored and never enter a
-  commit; the global diff rule is what proves the change carries one concern.
-  Park a session waiting on the outside world with
-  `rookery wait <task> [reason...]` and release it with `rookery go <task>`: gc keeps
-  parked workspaces whatever their commit state, and waits older than
-  `ROOKERY_WAIT_STALE_DAYS` (default 14) resurface in gc output and the prompt
-  badge.
 - `jj workspace add` run from a stale workspace can leave the new working copy at
   jj's root commit; after creating a workspace, check `@-` is `main@origin` and
   run `jj new main@origin` when it is the root.
-- herdr's git-worktree workspaces are deliberately unused: this repository
-  isolates agents with jj workspaces, and a second git-based checkout would
-  fight the jj op log.
 - Close-out check: before wrapping up a session, re-run any task list the
   session started with and verify every item was addressed - committed,
   pushed, or explicitly deferred with a note. Sessions have repeatedly left
   half-staged work reported as done; this check is the remedy. After the PR
-  merges, close grouped work with `rookery task done <task>`, `rookery clean
-  --apply`, and `rookery task archive <task>`; a task with a linked lead seat
-  stays done until the person closes the lead conversation and releases it. A
-  single ungrouped workspace uses `rookery done <workspace>`. A top-level conversation is never deleted
-  automatically; it is the person's review record, and the lead deletes a
-  worker's session explicitly after reading its report. `rookery reap` is
-  limited to child subagent transcripts. `rookery ls`
-  classifies every workspace; `rookery gc` reclaims the empty/merged ones idle
-  past the age gate, skipping any with a live process or a recent opencode
-  session, and runs on `rookery <task>` and daily from a systemd user timer.
-  `/workspace-done` in OpenCode marks the current ungrouped workspace with
-  `rookery clean --current`; `/task-done <id>` is the lead's close-out for a
-  task, runs only after the person approves, and stops before archive so the
-  person can release the lead seat. The daily `ocws-gc` unit sweeps
-  the marks with `rookery clean --apply` after `rookery gc`, under the same
-  safety checks.
+  merges, `/done` marks the seat, the person closes the Rex tab, and the daily
+  `jjseat gc` reclaims it. A top-level conversation is the person's review
+  record and is never deleted automatically.
 - `jjpush` only pushes changes descended from `main`. If it refuses, run
   `jjwork` first.
 - One long-lived branch: `main`. Every other branch is ephemeral and
@@ -198,7 +157,8 @@ When a change needs a rebuild, test with
 
 Load the matching skill instead of guessing: `nix-expert` (flake, derivations,
 modules, packaging), `nix-testing` (namaka and VM tests), `jj-commit-workflow`
-(commit, describe, push), `jj-workspaces` (parallel-agent isolation). Defined
+(commit, describe, push), `jj-workspaces` (jjseat seats and isolation), and
+`herdr-lead` (the old herdr/rookery lead protocol, fallback only). Defined
 in this repository: `repo-audit` (flake audit, `.opencode/skills/`),
 `vitals-triage` (systemd/vitals issues) and `log-triage` (Loki/Alloy log
 findings).

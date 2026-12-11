@@ -80,6 +80,8 @@
   opencodeConfig = {
     "$schema" = "https://opencode.ai/config.json";
     inherit (shared) agents model;
+    # New sessions start as the orchestrator; build and plan stay selectable.
+    default_agent = "orchestrator";
     permissions = shared.permissionRules;
     # Local inference providers are not configured on this fleet; the stale
     # custom endpoint was still health-checked against 127.0.0.1:8000 every
@@ -147,6 +149,7 @@
   indicatorDir = "${config.xdg.configHome}/${configDir}/indicator-v2";
   seatDir = "${config.xdg.configHome}/${configDir}/rookery-seat";
   osc7501Dir = "${config.xdg.configHome}/${configDir}/osc7501";
+  seatTitleDir = "${config.xdg.configHome}/${configDir}/seat-title";
   rexSeatDir = "${config.xdg.configHome}/${configDir}/rex-seat";
   osc7577Dir = "${config.xdg.configHome}/${configDir}/osc7577";
   osc7577Package = inputs.self.packages.${system}.opencode-osc7577;
@@ -168,6 +171,10 @@
         indicatorDir
         seatDir
         osc7501Dir
+        # Claims a jjseat once OpenCode names the root session. It runs
+        # `jjseat title`, which renames the workspace, its description and
+        # the Rex window in one guarded step; inert outside a Rex pane.
+        seatTitleDir
       ]
       # Rexume's TUI plugin records the conversation shown in a Rex pane, which
       # the daemon maps back to the pane for task rounds. It must stay
@@ -197,14 +204,30 @@
       )
       ["./herdr-opencode"];
     diffs.wrap = "word";
+    # One tab strip per client, labelled with each session's status. The
+    # handrail runs inside Rex, so the strip is the seat overview next to
+    # jjui; herdr's auto mode would hide it in the fallback surface.
+    tabs = {
+      mode = "on";
+      scope = "global";
+      layout = "vertical";
+      indicators = "status";
+    };
+    prompt.hints = true;
+    # The default is none; `?` does not collide with the diff viewer's own
+    # help binding because that binding is context-specific.
+    keybinds."help.show" = "?";
     # The footer already carries context tokens and percentage, the quota bar,
     # the model and the cwd, and the pane title names the session; the sidebar's
     # remaining block is the MCP list, which `/mcps` still opens. Hiding it
     # returns a full column to the transcript.
     session = {
       sidebar = "hide";
-      scrollbar = false;
-      thinking = "show";
+      scrollbar = true;
+      thinking = "hide";
+      grouping = "auto";
+      submit_scroll = "bottom";
+      new_location = "inherit";
     };
     # Native attention: system notifications plus sound for
     # permission/question/error/done events. Per-event enablement is not
@@ -420,6 +443,13 @@ in {
       "${configDir}/cli.json".text = builtins.toJSON cliConfig;
       "${configDir}/AGENTS.md".text = shared.combinedRules;
       "${configDir}/agents/code-simplifier.md".text = shared.codeSimplifierAgent;
+      # The orchestrator is the primary seat agent; the reviewer is a
+      # read-only subagent. Markdown agents are auto-discovered, so they are
+      # not duplicated in the opencodeConfig.agents attrset.
+      "${configDir}/agents/orchestrator.md".source = ./agents/orchestrator.md;
+      "${configDir}/agents/reviewer.md".source = ./agents/reviewer.md;
+      "${configDir}/commands/review.md".source = ./commands/review.md;
+      "${configDir}/commands/done.md".source = ./commands/done.md;
       # Marks an ungrouped workspace for the cleanup sweep. This is the
       # single-workspace close-out; a grouped workspace belongs to a task and
       # only the lead closes it, from its own ungrouped workspace, with
@@ -514,6 +544,7 @@ in {
       "${configDir}/indicator-v2".source = ./zellij-indicator-v2;
       "${configDir}/rookery-seat".source = ./rookery-seat;
       "${configDir}/osc7501".source = ./osc7501;
+      "${configDir}/seat-title".source = ./seat-title;
       "${configDir}/rex-seat".source = ./rex-seat;
       "${configDir}/osc7577".source = "${osc7577Package}/share/opencode-osc7577";
     };

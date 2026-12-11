@@ -61,8 +61,8 @@
         # Bookmark slug derivation used by jjpush
         inherit jj-slug;
 
-        # jj workspace workflow commands (jj-tidy, jjwork, jjpush, jjtest)
-        inherit (jjTools) jj-tidy jjwork jjpush jjtest;
+        # jj workspace workflow commands (jj-tidy, jjwork, jjpush, jjtest, jjseat)
+        inherit (jjTools) jj-tidy jjwork jjpush jjtest jjseat;
 
         # Workspace manager, extracted to its own project
         rookery = inputs.rookery.packages.${pkgs.stdenv.hostPlatform.system}.rookery;
