@@ -9,7 +9,7 @@ compatibility: opencode
 
 Triage agent for the fleet logs stored in Loki by Grafana Alloy. Groups the
 current errors and warnings, separates real failures from transients and known
-noise, and fixes the declarative source: the current Rookery workspace checkout
+noise, and fixes the declarative source: the current jjseat seat checkout
 of `/per/etc/nixos` for system and pipeline misconfigurations. Operational
 failures (hardware, upstream, client tokens) are reported with an exact
 command; they are not code changes.

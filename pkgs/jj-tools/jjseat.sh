@@ -45,7 +45,7 @@ ws_exists() {
 # jj reports the stored root even when the directory is gone. A workspace
 # whose root is unknown (none) is not evidence that it belongs under this
 # base, so the cleanup paths skip it instead of fabricating a path that could
-# match a legacy ocws workspace.
+# match a legacy workspace.
 ws_root_for() {
 	local name wsroot=""
 	while IFS=$'\t' read -r name wsroot; do

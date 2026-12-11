@@ -1,7 +1,6 @@
 {
   config,
   inputs,
-  lib,
   pkgs,
   ...
 }: let
@@ -75,8 +74,8 @@ in {
 
     # Reclaim jjseat seats daily. The script fetches, classifies against
     # main@origin, and removes only empty or absorbed seats with no live process
-    # or recent session. It is the only workspace reclaimer now that the
-    # ocws-gc timer is gone.
+    # or recent session. It is the only workspace reclaimer now that the old
+    # timer is gone.
     systemd.user.services.jjseat-gc = {
       Unit = {
         Description = "Reclaim finished jjseat workspaces";

@@ -49,10 +49,9 @@ configs), `home/profiles/` (Home Manager profiles), `pkgs/` (custom packages),
 `tools/` (utilities).
 
 The handrail workspace manager is `jjseat` (`pkgs/jj-tools/jjseat.nix`), wired
-in `modules/home/tui/jujutsu.nix`. `Rookery` remains the fallback and is
-consumed from the `rookery` flake input; its classifier test lives in the
-project, and this repo pins the consumer shapes in the
-`rookery-consumer-contract` check (`flake-parts/dev.nix`).
+in `modules/home/tui/jujutsu.nix`. `jjseat-gc` reclaims finished seats daily;
+its classifier and the seat lifecycle are covered by the `jj-workspaces`
+skill.
 
 ## Documentation Policy
 
@@ -102,10 +101,8 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   `jjseat open <task>`
   for an idle seat, `jjseat wait`/`go` to park and release, and `jjseat gc`
   (daily timer) to reclaim marked or stale empty/merged seats. The first live
-  pass is `jjseat gc --dry-run`. The old herdr/rookery path remains the
-  fallback until the residue PR; its `herdr-lead` skill and `/task-done` /
-  `/workspace-done` commands still exist.
-- `jjseat` never touches the primary checkout, legacy ocws workspaces or a
+  pass is `jjseat gc --dry-run`.
+- `jjseat` never touches the primary checkout, legacy workspaces or a
   checkout outside its base. Removal is `jj workspace forget` plus `rip` into
   the shared graveyard; restore with `rip -s` and `rip -u <graveyard path>`.
 - Agents run as the owning user and never need `sudo`: deploys happen through
@@ -159,9 +156,8 @@ When a change needs a rebuild, test with
 
 Load the matching skill instead of guessing: `nix-expert` (flake, derivations,
 modules, packaging), `nix-testing` (namaka and VM tests), `jj-commit-workflow`
-(commit, describe, push), `jj-workspaces` (jjseat seats and isolation), and
-`herdr-lead` (the old herdr/rookery lead protocol, fallback only). Defined
-in this repository: `repo-audit` (flake audit, `.opencode/skills/`),
+(commit, describe, push), `jj-workspaces` (jjseat seats and isolation).
+Defined in this repository: `repo-audit` (flake audit, `.opencode/skills/`),
 `vitals-triage` (systemd/vitals issues) and `log-triage` (Loki/Alloy log
 findings).
 

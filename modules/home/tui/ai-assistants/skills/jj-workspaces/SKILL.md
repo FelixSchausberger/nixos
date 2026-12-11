@@ -92,7 +92,7 @@ the primary checkout must stop and ask the person to open a seat with
    process is gone.
 
 5. Reclaim. `jjseat gc` scans only workspaces under its base and skips the
-   primary, the current workspace and legacy ocws checkouts. It keeps parked
+   primary, the current workspace and legacy workspaces. It keeps parked
    workspaces, unpushed/in-flight/conflicted work, live processes, recent
    sessions and entries inside the age gate (empty + empty description 6 h,
    otherwise 24 h), and runs the PR guard before removing `empty`/`merged` work
@@ -142,7 +142,7 @@ schema is absent.
 ## Safety
 
 - Scope is the jjseat base. `done`, `rm`, `gc`, `title`, `wait` and `go` refuse
-  or skip the primary checkout, legacy ocws workspaces and checkouts elsewhere.
+  or skip the primary checkout, legacy workspaces and checkouts elsewhere.
   `open` may reopen an existing workspace but never mutates it beyond clearing
   its `.done` marker.
 - A workspace whose jj root is unknown is skipped, never mapped to a fabricated
@@ -162,15 +162,6 @@ schema is absent.
   workspace.
 - One writer per clone. Do not run interactive jj mutations in the primary
   concurrently with another session.
-
-## Fallback
-
-The old herdr/rookery path remains until the residue PR removes it. A herdr
-workspace is the UI container and a herdr tab a view; `rookery <task>` creates
-the jj workspace and starts opencode, `rookery ls` classifies the roster, and
-`rookery wait`/`go`, `rookery done`, `clean --apply` and `task done/archive`
-keep their old meanings. The `herdr-lead` skill owns the lead/worker protocol
-for that path. Do not mix the two lifecycles in one workspace.
 
 ## Naming Convention
 
