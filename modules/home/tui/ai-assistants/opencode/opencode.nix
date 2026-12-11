@@ -214,9 +214,8 @@
       indicators = "status";
     };
     prompt.hints = true;
-    # The default is none; `?` does not collide with the diff viewer's own
-    # help binding because that binding is context-specific.
-    keybinds."help.show" = "?";
+    # Keep the question mark typeable: Rex forwards it to the TUI, and the
+    # OpenCode help stays on the command palette instead of a bare ? binding.
     # The footer already carries context tokens and percentage, the quota bar,
     # the model and the cwd, and the pane title names the session; the sidebar's
     # remaining block is the MCP list, which `/mcps` still opens. Hiding it
@@ -459,7 +458,7 @@ in {
       # ROOKERY-DONE prefix instead of being the first line.
       "${configDir}/commands/workspace-done.md".text = ''
         ---
-        description: Mark the current ungrouped workspace for cleanup (not a task)
+        description: Fallback: mark a rookery workspace for cleanup (not a jjseat)
         ---
         !`rookery ls --json | jq -rs --arg dir "$PWD" 'map(. as $w | select($w.path == $dir or ($dir | startswith($w.path + "/")))) | first as $m | if $m == null then "ROOKERY-DONE unknown" elif $m.workspace == "default" then "ROOKERY-DONE primary-checkout" elif $m.task != null then "ROOKERY-DONE grouped:\($m.task)" else "ROOKERY-DONE ungrouped:\($m.workspace)" end'`
 
@@ -485,7 +484,7 @@ in {
       # the person releases it after closing the conversation.
       "${configDir}/commands/task-done.md".text = ''
         ---
-        description: Finish a reviewed task and release its workers (lead only)
+        description: Fallback: finish a rookery lead task (not a jjseat)
         ---
         Run this only after the person has reviewed the task and approved
         closing it. Until then the lead parks its workspace and stops. A single
