@@ -27,9 +27,10 @@ The handrail runs agents inside Rex. Three layers do not map onto the claim:
 The seat is the jj workspace, not the window. `jjseat new` creates the
 workspace at `main@origin` and starts `opencode2` in it; the Rex window created
 by `ctrl+alt+n` is only the view. Closing the window - even the last one - never
-releases the jj claim or an open PR. `seat-title` runs `jjseat title` once
-OpenCode names the root session, which renames the workspace, the change
-description and the Rex window in one guarded step.
+releases the jj claim or an open PR. `seat-title` runs `jjseat title` when
+OpenCode reports a root session title, which renames the workspace, the change
+description and, for the active conversation, the Rex window in one guarded
+step. Each conversation keeps its own claim.
 
 One writer per workspace. The orchestrator is the only writer in a seat; it may
 delegate read-only checks to `explore` and `reviewer` subagents, never a second
@@ -52,14 +53,12 @@ the primary checkout must stop and ask the person to open a seat with
 1. Start. The person opens a seat:
 
    ```text
-   ctrl+alt+n            # Rex: prompt for a name; blank = t-<HHMMSS>
-   ctrl+b shift+s        # fallback when the client reserves ctrl+alt
+   ctrl+alt+n            # Rex: new agent seat; the title agent names it
    jjseat new <task>     # same thing from a shell
    ```
 
    A bare `?` is typed into the terminal; the Rex help stays on the prefix
-   (`ctrl+b shift+/`). The review and overview actions have the same prefix
-   fallbacks: `ctrl+b shift+v` and `ctrl+b shift+o`.
+   (`ctrl+b shift+/`).
 
    `jjseat new` creates `<base>/ws-<slug>` (default base
    `~/.local/share/jjseat`) at `main@origin` with the description

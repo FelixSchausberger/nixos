@@ -58,9 +58,9 @@ ws_root_for() {
 dir_for() { printf '%s/ws-%s' "$base" "$1"; }
 wait_marker_for() { printf '%s/%s.wait' "$base" "$1"; }
 done_marker_for() { printf '%s/%s.done' "$base" "$1"; }
-current_name() {
+name_for_dir() {
 	local here name wsroot
-	here="$(realpath -m "$PWD")"
+	here="$(realpath -m "$1")"
 	while IFS=$'\t' read -r name wsroot; do
 		[ -n "$name" ] || continue
 		case "$here/" in
@@ -71,6 +71,7 @@ current_name() {
 	done < <(jj --ignore-working-copy workspace list -T 'name ++ "\t" ++ root ++ "\n"' 2>/dev/null)
 	return 1
 }
+current_name() { name_for_dir "$PWD"; }
 
 # One jj call classifies a workspace: C conflict, E empty, R remote bookmark,
 # M contained in main@origin. Off-main commits with content are tested for
@@ -253,7 +254,7 @@ pr_safe() {
 }
 
 cmd_new() {
-	local title="" ws dir desc slug named=0 n=2
+	local title="" ws dir desc slug named=0 no_exec=0 n=2
 	local -a extra=()
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
@@ -262,6 +263,10 @@ cmd_new() {
 			extra=("$@")
 			break
 			;;
+		--no-exec)
+			no_exec=1
+			shift
+			;;
 		-*) die "unknown flag $1" ;;
 		*)
 			title="$1"
@@ -269,6 +274,9 @@ cmd_new() {
 			;;
 		esac
 	done
+	if [ "$no_exec" = 1 ] && [ "${#extra[@]}" -gt 0 ]; then
+		die "--no-exec cannot pass arguments to a TUI"
+	fi
 	if [ -n "$title" ]; then
 		named=1
 		# An explicit filler title is what ctrl+alt+n sends on a second press
@@ -286,7 +294,11 @@ cmd_new() {
 	fi
 	[ "$slug" = default ] && die "the name 'default' is reserved"
 	if [ "$named" = 1 ] && ws_exists "$slug"; then
-		cmd_open "$slug" -- "${extra[@]}"
+		if [ "$no_exec" = 1 ]; then
+			cmd_open "$slug" --no-exec
+		else
+			cmd_open "$slug" -- "${extra[@]}"
+		fi
 		return
 	fi
 	ws="$slug"
@@ -302,12 +314,16 @@ cmd_new() {
 	if [ -f "$dir/.envrc" ] && jj --ignore-working-copy file show -r main@origin .envrc 2>/dev/null | cmp -s - "$dir/.envrc"; then
 		(cd "$dir" && direnv allow . >/dev/null 2>&1) || true
 	fi
+	if [ "$no_exec" = 1 ]; then
+		printf '%s\n' "$dir"
+		return
+	fi
 	cd "$dir"
 	exec opencode2 "${extra[@]}"
 }
 
 cmd_open() {
-	local ws="" dir
+	local ws="" dir no_exec=0
 	local -a extra=()
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
@@ -316,6 +332,10 @@ cmd_open() {
 			extra=("$@")
 			break
 			;;
+		--no-exec)
+			no_exec=1
+			shift
+			;;
 		-*) die "unknown flag $1" ;;
 		*)
 			ws="$1"
@@ -323,6 +343,9 @@ cmd_open() {
 			;;
 		esac
 	done
+	if [ "$no_exec" = 1 ] && [ "${#extra[@]}" -gt 0 ]; then
+		die "--no-exec cannot pass arguments to a TUI"
+	fi
 	[ -n "$ws" ] || die "workspace name is required"
 	[ "$ws" = default ] && die "the primary checkout is not a seat"
 	ws_exists "$ws" || die "no workspace named '$ws'"
@@ -331,6 +354,10 @@ cmd_open() {
 	[ -d "$dir" ] || die "workspace directory is missing: $dir"
 	ws_live "$dir" && die "'$ws' already has a live process; refusing a second writer"
 	[ -f "$(done_marker_for "$ws")" ] && rip "$(done_marker_for "$ws")"
+	if [ "$no_exec" = 1 ]; then
+		printf '%s\n' "$dir"
+		return
+	fi
 	cd "$dir"
 	exec opencode2 "${extra[@]}"
 }
@@ -342,21 +369,52 @@ rex_rename() {
 	rex window rename "$label" >/dev/null 2>&1 || true
 }
 
+# --dir resolves the workspace from a session's location instead of the TUI's
+# cwd; --no-window keeps a shared Rex window from following whichever
+# conversation renamed last.
 cmd_title() {
-	local text="$*" name dir desc slug final n=2
+	local dir="" no_window=0 text name ws desc slug final n=2
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+		--dir)
+			shift
+			if [ "$#" -eq 0 ]; then die "--dir needs a path"; fi
+			dir="$1"
+			shift
+			;;
+		--no-window)
+			no_window=1
+			shift
+			;;
+		--)
+			shift
+			break
+			;;
+		-*) die "unknown flag $1" ;;
+		*) break ;;
+		esac
+	done
+	text="$*"
 	[ -n "$text" ] || die "title text is required"
-	name="$(current_name)" || die "not inside a registered workspace"
+	if [ -n "$dir" ]; then
+		name="$(name_for_dir "$dir")" || die "not inside a registered workspace: $dir"
+	else
+		name="$(current_name)" || die "not inside a registered workspace"
+	fi
 	[ "$name" = default ] && die "the primary checkout is not a seat"
-	dir="$(ws_root_for "$name")"
-	[ -n "$dir" ] || die "cannot resolve the directory of '$name'; refusing"
-	case "$dir/" in
+	ws="$(ws_root_for "$name")"
+	[ -n "$ws" ] || die "cannot resolve the directory of '$name'; refusing"
+	case "$ws/" in
 	"$base/"*) ;;
 	*) die "'$name' lives outside the jjseat base; refusing to title it" ;;
 	esac
+	# The caller may be a TUI in another workspace; read and rewrite the target
+	# workspace's @, not the caller's.
+	cd "$ws"
 	desc="$(jj --ignore-working-copy log --no-graph -r @ -T 'description.first_line()' 2>/dev/null)"
 	slug="$(slugify "$text")"
 	if ! printf '%s' "$desc" | grep -Eq "$filler_re"; then
-		[ -n "$slug" ] && rex_rename "$slug"
+		if [ -n "$slug" ] && [ "$no_window" = 0 ]; then rex_rename "$slug"; fi
 		return 0
 	fi
 	[ -n "$slug" ] || return 0
@@ -370,7 +428,7 @@ cmd_title() {
 		jj workspace rename "$final"
 	fi
 	jj describe -m "$text"
-	rex_rename "$final"
+	if [ "$no_window" = 0 ]; then rex_rename "$final"; fi
 	info "claimed '$name' as '$final'"
 }
 
@@ -674,7 +732,7 @@ cmd_rm() {
 }
 
 sub="${1:-}"
-[ -n "$sub" ] || die "usage: jjseat new|open|title|ls|done|rm|gc|wait|go"
+[ -n "$sub" ] || die "usage: jjseat new [--no-exec] [name] | open [--no-exec] <name> | title [--dir <path>] [--no-window] <text> | ls | done [--mark] | rm --force <name> | gc [--dry-run] | wait | go"
 shift || true
 case "$sub" in
 new) cmd_new "$@" ;;
