@@ -53,11 +53,12 @@ in {
     # supplies the socket and the package. The daemon still execs the package
     # directly.
     #
-    # A tool shell that the shared OpenCode server spawns may not inherit the
-    # pane's REX_BLOCK, and every task command would refuse. The rex-seat TUI
-    # plugin records which pane shows each open session; resolve that claim
-    # here when REX_BLOCK is absent and hand Rexume the block. An ambiguous
-    # claim refuses rather than bind a task to the wrong pane.
+    # A tool shell can inherit the REX_BLOCK of the pane where its TUI was
+    # launched, which is stale after the session moves to another pane. The
+    # rex-seat TUI plugin records which pane shows each open session; prefer
+    # that claim even when REX_BLOCK is set, keep the inherited block when no
+    # claim exists, and refuse an ambiguous claim rather than bind a task to
+    # the wrong pane.
     home.file.".local/bin/rexume".source = pkgs.writeShellScript "rexume" ''
       set -eu
 
@@ -74,7 +75,6 @@ in {
       }
 
       resolve_seat() {
-        [ -z "''${REX_BLOCK:-}" ] || return 0
         [ -n "''${OPENCODE_SESSION_ID:-}" ] || return 0
         [ -d "$seat_dir" ] || return 0
 
@@ -96,7 +96,7 @@ in {
         [ "''${#claims[@]}" -gt 0 ] || return 0
 
         local live
-        if ! live="$(${config.programs.rex.package}/bin/rex --autostart=false --timeout 2s block ls --all -q 2>/dev/null)"; then
+        if ! live="$(${config.programs.rex.package}/bin/rex --autostart=false --timeout 2s block ls --all -q --short=false 2>/dev/null)"; then
           seat_debug "could not read the Rex block list"
           return 0
         fi
@@ -119,6 +119,14 @@ in {
             seat_debug "resolved session ''${OPENCODE_SESSION_ID} to $REX_BLOCK"
             ;;
           *)
+            # The tool shell can carry the block of the pane that launched it;
+            # when that block is one of the live claims it is not stale, so keep
+            # it instead of refusing a session shown in two panes.
+            if [ -n "''${REX_BLOCK:-}" ]; then
+              case " ''${candidates[*]-} " in
+                *" ''${REX_BLOCK} "*) return 0 ;;
+              esac
+            fi
             echo "rexume: ''${#candidates[@]} live Rex panes claim this session; run the command in the pane itself" >&2
             exit 1
             ;;

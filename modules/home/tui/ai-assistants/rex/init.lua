@@ -98,6 +98,29 @@ local function focused_root(ctx)
   return fg and fg.cwd or nil, "no working directory"
 end
 
+-- The foreground cwd is the TUI's launch workspace, which can differ from the
+-- conversation's location. Read the displayed session from the block's OSC
+-- 7577 record and resolve its location from the session store; fall back to
+-- the foreground cwd when either is unavailable.
+local function active_root(ctx)
+  local root, err = focused_root(ctx)
+  if root == nil then return nil, err end
+  if ctx.block_id == nil then return root end
+  local script = [=[
+id=$(rex block call -b "$1" program_resume_records | sed -n 's/.*"--session",[[:space:]]*"\(ses_[A-Za-z0-9]*\)".*/\1/p' | head -1)
+[ -n "$id" ] || exit 1
+jjseat session-dir "$id"
+]=]
+  local out = rex.exec.session(
+    { "sh", "-c", script, "sh", ctx.block_id },
+    { cwd = root, timeout = 5 })
+  if out ~= nil and out.ok then
+    local dir = out.output:gsub("%s+$", "")
+    if dir ~= "" then return dir end
+  end
+  return root
+end
+
 -- A short floating message over the active window. Rex exposes no Lua
 -- notification API, so a shell block prints the text, waits three seconds,
 -- and its exit closes the layer. The layer does not take focus.
@@ -177,7 +200,7 @@ rex.action{
       close_floating(open)
       return
     end
-    local root, err = focused_root(ctx)
+    local root, err = active_root(ctx)
     if root == nil then error(err, 0) end
     -- jj reads a positional range as a fileset, so pass the revset with -r.
     -- --stat prints a zero summary even for an empty revset, so treat that
@@ -239,7 +262,7 @@ rex.action{
       close_floating(open)
       return
     end
-    local root, err = focused_root(ctx)
+    local root, err = active_root(ctx)
     if root == nil then error(err, 0) end
     local layer, lerr = rex.session.new_layer{
       bounds = { 0.05, 0.05, 0.90, 0.90 },
