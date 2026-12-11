@@ -53,11 +53,11 @@ in {
     # supplies the socket and the package. The daemon still execs the package
     # directly.
     #
-    # A tool shell that the shared OpenCode server spawns runs outside any Rex
-    # pane, so it has OPENCODE_SESSION_ID but no REX_BLOCK, and every task
-    # command would refuse. The rex-seat TUI plugin records which pane shows
-    # which session; resolve that claim here and hand Rexume the block. An
-    # ambiguous claim refuses rather than bind a task to the wrong pane.
+    # A tool shell that the shared OpenCode server spawns may not inherit the
+    # pane's REX_BLOCK, and every task command would refuse. The rex-seat TUI
+    # plugin records which pane shows each open session; resolve that claim
+    # here when REX_BLOCK is absent and hand Rexume the block. An ambiguous
+    # claim refuses rather than bind a task to the wrong pane.
     home.file.".local/bin/rexume".source = pkgs.writeShellScript "rexume" ''
       set -eu
 

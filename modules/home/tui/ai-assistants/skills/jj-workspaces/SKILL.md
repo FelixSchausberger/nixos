@@ -27,9 +27,10 @@ The handrail runs agents inside Rex. Three layers do not map onto the claim:
 The seat is the jj workspace, not the window. `jjseat new` creates the
 workspace at `main@origin` and starts `opencode2` in it; the Rex window created
 by `ctrl+alt+n` is only the view. Closing the window - even the last one - never
-releases the jj claim or an open PR. `seat-title` runs `jjseat title` once
-OpenCode names the root session, which renames the workspace, the change
-description and the Rex window in one guarded step.
+releases the jj claim or an open PR. `seat-title` runs `jjseat title` when
+OpenCode reports a root session title, which renames the workspace, the change
+description and, for the active conversation, the Rex window in one guarded
+step. Each conversation keeps its own claim.
 
 One writer per workspace. The orchestrator is the only writer in a seat; it may
 delegate read-only checks to `explore` and `reviewer` subagents, never a second

@@ -177,8 +177,8 @@
       # the daemon maps back to the pane for task rounds. It must stay
       # client-side: the shared server loads the auto-discovered plugins/
       # directory too, and the plugin's UI imports are not a server role.
-      # rex-seat rides along: it writes the pane a session is shown in, which
-      # is the REX_BLOCK the shared server's tool shells cannot see.
+      # rex-seat rides along: it records every open tab's pane, covering tool
+      # shells that did not inherit REX_BLOCK from the TUI.
       ++ lib.optionals (config.tui.rexume.enable or false) [
         config.tui.rexume.pluginDirectory
         rexSeatDir

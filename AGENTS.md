@@ -89,9 +89,9 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   `ctrl+b shift+s` when the client reserves `ctrl+alt`) in Rex; do not create
   a workspace yourself. Never run a second writer in one seat.
 - A seat is a `jjseat` workspace under `~/.local/share/jjseat`; the Rex window
-  (tab) is only the view. `seat-title` claims the filler workspace and tab
-  once OpenCode names the session. Closing a tab never releases the jj claim
-  or an open PR.
+  (tab) is only the view. `seat-title` claims each root session's filler
+  workspace once OpenCode reports its title. Closing a tab never releases the
+  jj claim or an open PR.
 - Run `jjwork` at session start. Keep status to `done | next | needs you`,
   refresh `REVIEW.md` with `/review`, and run `/done` only after the PR is
   merged or the seat is empty. `/done` calls `jjseat done --mark`, which writes
