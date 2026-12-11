@@ -97,23 +97,59 @@ local function focused_root(ctx)
   return fg and fg.cwd or nil, "no working directory"
 end
 
+-- A short floating message over the active window. Rex exposes no Lua
+-- notification API, so a shell block prints the text, waits three seconds,
+-- and its exit closes the layer. The layer does not take focus.
+local function flash(text)
+  rex.session.new_layer{
+    bounds = { 0.55, 0.04, 0.40, 0.09 },
+    layout = rex.layout.block{
+      flavor = shell,
+      options = {
+        command = { "sh", "-c", 'printf "%s\\n" "$1"; sleep 3', "sh", text },
+      },
+    },
+  }
+end
+
+-- The floating layer whose block carries label, if this session has one.
+-- Labels are user-editable, so a renamed layer is not found and its toggle
+-- opens a fresh layer instead of closing the renamed one.
+local function find_floating(label)
+  local view = rex.session.view{}
+  if view == nil then return nil end
+  for _, window in ipairs(view.windows or {}) do
+    for _, layer in ipairs(window.layers or {}) do
+      if layer.kind == "floating" then
+        for _, block in ipairs(layer.blocks or {}) do
+          if block.label == label then return layer.layer_id end
+        end
+      end
+    end
+  end
+  return nil
+end
+
+local function close_floating(layer_id)
+  local _, err = rex.session.close_layer{ layer_id = layer_id }
+  if err ~= nil then error(err, 0) end
+end
+
 rex.action{
   name = "new_task",
   title = "New task",
   args = { name = "string?" },
   run = function(ctx, args)
-    local name = args.name
-    if name == nil then
-      name = rex.ui.input{
-        title = "New task",
-        placeholder = "name (blank for a filler)",
-        confirm = "Create",
-      }
-      if name == nil then return end
+    -- No prompt: OpenCode's title agent names the filler session, then
+    -- seat-title runs `jjseat title` to rename the workspace, description,
+    -- and Rex window. `rex do new_task name=...` still names one up front.
+    local label = args.name
+    if label ~= nil then
+      label = label:gsub("^%s+", ""):gsub("%s+$", "")
     end
-    name = name:gsub("^%s+", ""):gsub("%s+$", "")
-    local label = name
-    if label == "" then label = "t-" .. os.date("%H%M%S") end
+    if label == nil or label == "" then
+      label = "t-" .. os.date("%H%M%S")
+    end
     local win, err = rex.session.new_window{
       window_label = label,
       layout = rex.layout.block{
@@ -135,23 +171,52 @@ rex.action{
   name = "review_task",
   title = "Review task",
   run = function(ctx)
+    local open = find_floating("review-packet")
+    if open ~= nil then
+      close_floating(open)
+      return
+    end
     local root, err = focused_root(ctx)
     if root == nil then error(err, 0) end
-    local win, werr = rex.session.new_window{
-      window_label = "Review",
+    -- jj reads a positional range as a fileset, so pass the revset with -r.
+    -- --stat prints a zero summary even for an empty revset, so treat that
+    -- line as no output too.
+    local stat = rex.exec.session(
+      { "jj", "diff", "--stat", "-r", "main@origin..@" },
+      { cwd = root, timeout = 5 })
+    if stat == nil or not stat.ok then
+      flash("Review check failed")
+      return
+    end
+    if stat.output:match("^%s*$") or stat.output:match("^%s*0 files changed,") then
+      flash("No changes to review")
+      return
+    end
+    local packet = rex.exec.session(
+      { "test", "-f", "REVIEW.md" },
+      { cwd = root, timeout = 5 })
+    if packet == nil or not packet.ok then
+      flash("Run /review first")
+      return
+    end
+    -- The packet and the diff stay open when their programs exit, and the
+    -- first block takes focus so the reviewer lands on the packet.
+    local layer, lerr = rex.session.new_layer{
+      bounds = { 0.04, 0.04, 0.92, 0.92 },
+      focus = true,
       layout = rex.layout.horizontal(0.42,
         rex.layout.block{
           flavor = shell,
-          label = "packet",
+          label = "review-packet",
           options = {
             cwd = root,
-            command = { "sh", "-c", 'test -f REVIEW.md || { echo "Run /review first"; sleep 5; exit 1; }; exec ttt REVIEW.md' },
+            command = { "ttt", "REVIEW.md" },
             exit = { on_completion = false },
           },
         },
         rex.layout.block{
           flavor = shell,
-          label = "diff",
+          label = "review-diff",
           options = {
             cwd = root,
             command = { "tuicr", "-r", "main@origin..@", "-w", "--no-update-check" },
@@ -159,8 +224,8 @@ rex.action{
           },
         }),
     }
-    if win == nil then error(werr, 0) end
-    return win
+    if layer == nil then error(lerr, 0) end
+    return layer
   end,
 }
 
@@ -168,18 +233,24 @@ rex.action{
   name = "jj_overview",
   title = "jj overview",
   run = function(ctx)
+    local open = find_floating("jjui")
+    if open ~= nil then
+      close_floating(open)
+      return
+    end
     local root, err = focused_root(ctx)
     if root == nil then error(err, 0) end
-    local win, werr = rex.session.new_window{
-      window_label = "jjui",
+    local layer, lerr = rex.session.new_layer{
+      bounds = { 0.05, 0.05, 0.90, 0.90 },
+      focus = true,
       layout = rex.layout.block{
         flavor = shell,
         label = "jjui",
         options = { cwd = root, command = { "jjui" }, exit = { on_completion = false } },
       },
     }
-    if win == nil then error(werr, 0) end
-    return win
+    if layer == nil then error(lerr, 0) end
+    return layer
   end,
 }
 
