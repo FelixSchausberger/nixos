@@ -3,8 +3,12 @@
 // loop: when OpenCode reports a root session's title, it runs `jjseat title`
 // with that session's location, which renames the jj workspace, rewrites the
 // change description and, for the active conversation, renames the Rex window
-// in one guarded step. Each root session is claimed once, so several
-// conversations in one TUI are handled independently.
+// in one guarded step.
+//
+// The tab store is shared across TUI processes, so an event is only this
+// TUI's when the session is the current route or one this TUI has shown. The
+// plugins record that set in storage.memory("seat.sessions"); the new-seat
+// plugin adds the sessions it creates.
 import { log } from "./config"
 import { runCommand } from "./process"
 
@@ -14,6 +18,14 @@ type SessionInfo = { title?: string; parentID?: string; location?: Location }
 type RenamedEvent = {
   data: { sessionID: string; title: string }
   location?: Location
+}
+type SeatState = { sessions: string[] }
+
+type Storage = {
+  memory<Value extends object>(
+    key: string,
+    options: { initial: Value },
+  ): readonly [Value, (mutation: (draft: Value) => void) => void]
 }
 
 type Context = {
@@ -32,9 +44,11 @@ type Context = {
     }
     on(type: "session.renamed", handler: (event: RenamedEvent) => void): () => void
   }
+  storage: Storage
 }
 
 const FILLER = /^t-\d{4,6}(-\d)?$/
+const SEAT_KEY = "seat.sessions"
 
 export default {
   id: "seat.title",
@@ -44,15 +58,43 @@ export default {
       return
     }
 
+    const [seat, setSeat] = context.storage.memory<SeatState>(SEAT_KEY, { initial: { sessions: [] } })
     const claimed = new Set<string>()
     const attempts = new Map<string, number>()
+    const timers = new Set<ReturnType<typeof setTimeout>>()
     let disposed = false
 
-    // A window shared by several conversations must not follow whichever
-    // session renamed last; only the active tab names it.
+    const remember = (sessionID: string) => {
+      if (seat.sessions.includes(sessionID)) return
+      setSeat((draft) => {
+        if (!draft.sessions.includes(sessionID)) draft.sessions.push(sessionID)
+      })
+    }
+
+    const routeRoot = () => {
+      const route = context.ui.router.current()
+      if (route.type !== "session" || !route.sessionID || route.sessionID === "dummy") return undefined
+      return context.data.session.root(route.sessionID)
+    }
+
+    const known = (rootID: string) => routeRoot() === rootID || seat.sessions.includes(rootID)
+
+    // The shared tab store may update after a new tab is created; the current
+    // route is the immediate signal, so the visible session can name the window
+    // even before its tab is persisted.
     const active = (rootID: string) => {
-      if (!context.ui.tabs.enabled()) return true
+      if (routeRoot() === rootID) return true
+      if (!context.ui.tabs.enabled()) return false
       return context.ui.tabs.list().some((tab) => tab.sessionID === rootID && tab.active)
+    }
+
+    const retry = (rootID: string, text: string, dir: string, attempt: number) => {
+      const timer = setTimeout(() => {
+        timers.delete(timer)
+        if (!disposed) void claim(rootID, text, dir)
+      }, 1000 * attempt)
+      timer.unref?.()
+      timers.add(timer)
     }
 
     const claim = async (sessionID: string, title?: string, directory?: string) => {
@@ -66,6 +108,7 @@ export default {
       // owns a seat.
       const rootID = context.data.session.root(sessionID)
       if (rootID !== sessionID || claimed.has(rootID)) return
+      if (!known(rootID)) return
       const text = (title ?? info?.title)?.trim()
       if (!text || FILLER.test(text)) return
       const dir = directory ?? info?.location?.directory
@@ -73,34 +116,44 @@ export default {
         log(`no location for ${rootID}; leaving the seat unclaimed`)
         return
       }
-      const count = (attempts.get(rootID) ?? 0) + 1
-      attempts.set(rootID, count)
+      const count = attempts.get(rootID) ?? 0
+      if (count >= 3) {
+        claimed.add(rootID)
+        return
+      }
+      attempts.set(rootID, count + 1)
       const args = ["title", "--dir", dir]
       if (!active(rootID)) args.push("--no-window")
-      args.push(text)
+      args.push("--", text)
       const result = await runCommand("jjseat", args)
       if (result.exitCode === 0) {
         claimed.add(rootID)
         log(`claimed the seat as ${JSON.stringify(text)}`)
         return
       }
-      if (count >= 3) {
+      if (count + 1 >= 3) {
         claimed.add(rootID)
-        log(`stopped after ${count} failed claims for ${rootID}`)
+        log(`stopped after ${count + 1} failed claims for ${rootID}`)
+        return
       }
+      retry(rootID, text, dir, count + 1)
     }
 
     // The plugin can load after the title agent has already named the current
     // session, so check the visible route once before waiting for events.
     const current = () => {
       const route = context.ui.router.current()
-      if (route.type !== "session" || !route.sessionID) return
-      void claim(route.sessionID).catch((error) => {
+      if (route.type !== "session" || !route.sessionID || route.sessionID === "dummy") return
+      const rootID = context.data.session.root(route.sessionID)
+      remember(rootID)
+      void claim(rootID).catch((error) => {
         log(`current session claim failed: ${error instanceof Error ? error.message : String(error)}`)
       })
     }
 
     const unsubscribe = context.data.on("session.renamed", (event) => {
+      const rootID = context.data.session.root(event.data.sessionID)
+      if (!known(rootID)) return
       void claim(event.data.sessionID, event.data.title, event.location?.directory).catch((error) => {
         log(`rename claim failed: ${error instanceof Error ? error.message : String(error)}`)
       })
@@ -111,6 +164,8 @@ export default {
     return () => {
       disposed = true
       unsubscribe()
+      for (const timer of timers) clearTimeout(timer)
+      timers.clear()
     }
   },
 }

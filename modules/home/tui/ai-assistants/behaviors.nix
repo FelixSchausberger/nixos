@@ -52,7 +52,7 @@
       content = ''
         Assume several opencode agents share this jj repository in parallel. Work only in the `jjseat` seat you were started in; the primary checkout (the `default` jj workspace) is read-only. Never create a second workspace and never run a second writer in one seat.
 
-        A seat is a `jjseat` workspace under `~/.local/share/jjseat`, created by the person with `ctrl+alt+n` in Rex (or `ctrl+b shift+s` when the client reserves `ctrl+alt`, or `jjseat new <task>`). The seat-title plugin claims the filler name once OpenCode names the session. Run `jjwork` once at session start, keep status to `done | next | needs you`, and refresh `REVIEW.md` with `/review` before `/done`. `/done` only writes the reclaim marker (`jjseat done --mark`); it never removes work. Never force, discard or remove a workspace.
+        A seat is a `jjseat` workspace under `~/.local/share/jjseat`, created by the person with `ctrl+alt+n` in Rex or `jjseat new <task>`. The seat-title plugin claims the filler name once OpenCode names the session. Run `jjwork` once at session start, keep status to `done | next | needs you`, and refresh `REVIEW.md` with `/review` before `/done`. `/done` only writes the reclaim marker (`jjseat done --mark`); it never removes work. Never force, discard or remove a workspace.
 
         `jjseat open <task>` reopens an idle seat; `jjseat wait`/`go` park and release one. The full lifecycle, base and safety rules are in the `jj-workspaces` skill.
       '';

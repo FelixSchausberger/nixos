@@ -190,9 +190,10 @@
         osc7577Dir
       ];
     diffs.wrap = "word";
-    # One tab strip per client, labelled with each session's status. The
-    # handrail runs inside Rex, so the strip is the seat overview next to
-    # jjui.
+    # The tab store is shared across Rex panes so the vertical strip keeps
+    # every conversation visible; each TUI claims only the sessions it has
+    # shown (seat.sessions), which keeps the rexume and one-writer claims
+    # pane-local.
     tabs = {
       mode = "on";
       scope = "global";

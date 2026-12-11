@@ -1,7 +1,7 @@
 {
   "name": "rex-seat",
   "version": "0.1.0",
-  "description": "Records which Rex pane shows each open OpenCode session, so the rexume wrapper can supply REX_BLOCK to tool shells that did not inherit it. Client-side only; server/rpc stubs keep V2's loader from throwing.",
+  "description": "Records the Rex pane for each OpenCode session this TUI has visited, so the rexume wrapper can correct a stale REX_BLOCK and jjseat can refuse a second writer. Client-side only; server/rpc stubs keep V2's loader from throwing.",
   "type": "module",
   "exports": {
     "./server": "./server.ts",

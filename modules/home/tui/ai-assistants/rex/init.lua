@@ -255,16 +255,12 @@ rex.action{
   end,
 }
 
+-- The Windows client delivers these chords to the server (verified with
+-- rex-win32 0.1.1-preview.54), so no ctrl+b fallbacks are needed. On EurKey
+-- ctrl+alt+n shadows AltGr+n (ñ); that is accepted for English and German.
 rex.bind("ctrl+alt+n", "new_task")
 rex.bind("ctrl+alt+r", "review_task")
 rex.bind("ctrl+alt+j", "jj_overview")
-
--- The Windows client reserves some ctrl+alt chords, so the same actions are
--- also reachable through the fleet's ctrl+b prefix. The palette lists them
--- when a chord is captured before Rex sees it.
-bind("shift+s", "new_task")
-bind("shift+v", "review_task")
-bind("shift+o", "jj_overview")
 
 -- A bare ? is typing, not the Rex help menu. Send it to the terminal; the
 -- help and command palette stay on the prefix (ctrl+b shift+/).
