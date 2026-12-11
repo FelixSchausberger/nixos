@@ -154,11 +154,14 @@ ws_live() {
 # One read-only session-database query. A missing DB or schema is no session
 # evidence, not a failure. The file: URI opens the database read-only so the
 # cleanup path can never mutate a live session store.
+session_db() {
+	printf '%s' "${OPENCODE_DB:-${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db}"
+}
 declare -A session_dirs=()
 session_loaded=0
 session_load() {
-	local db="${OPENCODE_DB:-${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db}"
-	local since dir
+	local db since dir
+	db="$(session_db)"
 	session_loaded=1
 	[ -r "$db" ] || return 0
 	since=$((($(date +%s) - session_age) * 1000))
@@ -171,6 +174,35 @@ session_load() {
 ws_session_recent() {
 	[ "$session_loaded" = 1 ] || session_load
 	[ -n "${session_dirs[$1]:-}" ]
+}
+
+# Session IDs recorded at a workspace, archived excluded. A missing database
+# or schema is no evidence, not a failure.
+ws_session_ids() {
+	local db dir_sql
+	db="$(session_db)"
+	dir_sql="${1//\'/\'\'}"
+	[ -r "$db" ] || return 0
+	sqlite3 -cmd '.timeout 2000' "file:$db?mode=ro" \
+		"select id from session_v2 where directory = '$dir_sql' and time_archived is null;" 2>/dev/null || true
+}
+
+# A live claim means an OpenCode TUI still shows the session; its tool shell
+# can write to the workspace even when no process has the directory as cwd.
+ws_session_live() {
+	local dir="$1" id claim pid
+	local state="${XDG_STATE_HOME:-$HOME/.local/state}/opencode/rex-seat"
+	[ -d "$state" ] || return 1
+	while IFS= read -r id; do
+		[ -n "$id" ] || continue
+		for claim in "$state/$id".*; do
+			[ -f "$claim" ] || continue
+			pid="${claim##*.}"
+			[ -d "/proc/$pid" ] || continue
+			return 0
+		done
+	done < <(ws_session_ids "$dir")
+	return 1
 }
 
 # True when any entry under the workspace changed at or after the epoch.
@@ -323,7 +355,7 @@ cmd_new() {
 }
 
 cmd_open() {
-	local ws="" dir no_exec=0
+	local ws="" dir no_exec=0 force=0
 	local -a extra=()
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
@@ -334,6 +366,10 @@ cmd_open() {
 			;;
 		--no-exec)
 			no_exec=1
+			shift
+			;;
+		--force)
+			force=1
 			shift
 			;;
 		-*) die "unknown flag $1" ;;
@@ -352,7 +388,10 @@ cmd_open() {
 	dir="$(ws_root_for "$ws")"
 	[ -n "$dir" ] || die "cannot resolve the directory of '$ws'; refusing"
 	[ -d "$dir" ] || die "workspace directory is missing: $dir"
-	ws_live "$dir" && die "'$ws' already has a live process; refusing a second writer"
+	if [ "$force" = 0 ]; then
+		ws_live "$dir" && die "'$ws' already has a live process; close it first, or --force"
+		ws_session_live "$dir" && die "'$ws' has a live OpenCode session; close its tab first, or --force"
+	fi
 	[ -f "$(done_marker_for "$ws")" ] && rip "$(done_marker_for "$ws")"
 	if [ "$no_exec" = 1 ]; then
 		printf '%s\n' "$dir"
@@ -430,6 +469,27 @@ cmd_title() {
 	jj describe -m "$text"
 	if [ "$no_window" = 0 ]; then rex_rename "$final"; fi
 	info "claimed '$name' as '$final'"
+}
+
+# The location of a live session, for callers that know the session but not
+# the workspace its TUI launched in.
+cmd_session_dir() {
+	local id="${1:-}" db dir
+	[ -n "$id" ] || die "session id is required"
+	case "$id" in
+	ses_*) ;;
+	*) die "invalid session id '$id'" ;;
+	esac
+	case "$id" in
+	*[!A-Za-z0-9_]*) die "invalid session id '$id'" ;;
+	esac
+	db="$(session_db)"
+	[ -r "$db" ] || die "session database is not readable: $db"
+	dir="$(sqlite3 -cmd '.timeout 2000' "file:$db?mode=ro" \
+		"select directory from session_v2 where id = '$id' and time_archived is null limit 1;" 2>/dev/null)" || die "cannot read the session database"
+	[ -n "$dir" ] || die "no live session location for '$id'"
+	[ -d "$dir" ] || die "session location is gone: $dir"
+	printf '%s\n' "$dir"
 }
 
 cmd_ls() {
@@ -732,12 +792,13 @@ cmd_rm() {
 }
 
 sub="${1:-}"
-[ -n "$sub" ] || die "usage: jjseat new [--no-exec] [name] | open [--no-exec] <name> | title [--dir <path>] [--no-window] <text> | ls | done [--mark] | rm --force <name> | gc [--dry-run] | wait | go"
+[ -n "$sub" ] || die "usage: jjseat new [--no-exec] [name] | open [--no-exec] [--force] <name> | title [--dir <path>] [--no-window] <text> | session-dir <id> | ls | done [--mark] | rm --force <name> | gc [--dry-run] | wait | go"
 shift || true
 case "$sub" in
 new) cmd_new "$@" ;;
 open) cmd_open "$@" ;;
 title) cmd_title "$@" ;;
+session-dir) cmd_session_dir "$@" ;;
 ls | list) cmd_ls "$@" ;;
 done) cmd_done "$@" ;;
 rm) cmd_rm "$@" ;;
