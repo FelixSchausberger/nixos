@@ -46,10 +46,6 @@ in {
           key = "Shift+T";
           desc = "Open Terminal (Safe Mode)";
         };
-        herdr = {
-          key = "A";
-          desc = "Open AI Agent Terminal (herdr)";
-        };
         launcher = {
           key = "D";
           desc = "Application Launcher (walker)";

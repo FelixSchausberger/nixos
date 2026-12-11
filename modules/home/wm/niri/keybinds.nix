@@ -114,9 +114,6 @@ in {
           "${pkgs.fish}/bin/fish"
         ];
 
-        # Open terminal with herdr for AI agent sessions
-        "Mod+A".action.spawn = [terminalBin "-e" "${pkgs.herdr}/bin/herdr"];
-
         # ===== WINDOW MANAGEMENT =====
         "Mod+Q".action.close-window = {};
 

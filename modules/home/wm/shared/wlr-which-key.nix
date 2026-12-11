@@ -102,8 +102,6 @@
       then terminalCmd
       else if name == "terminal-safe"
       then "${terminalCmd} -e ${pkgs.fish}/bin/fish"
-      else if name == "herdr"
-      then "${terminalCmd} -e ${pkgs.herdr}/bin/herdr"
       else if name == "launcher"
       then "walker"
       else if name == "close"

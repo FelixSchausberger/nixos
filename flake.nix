@@ -159,11 +159,11 @@
       url = "github:Ra77a3l3-jar/nhx";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # TTT (Terminal Text Tool): the terminal IDE herdr opens as its editor
-    # pane. Upstream ships no tagged release with a pinned flake, so the lock
-    # pins the branch head; bump deliberately. The companion plugin repos are
-    # consumed as plain sources (flake = false) and copied into TTT's plugin
-    # directory by modules/home/tui/ttt.
+    # TTT (Terminal Text Tool): the terminal IDE. Upstream ships no tagged
+    # release with a pinned flake, so the lock pins the branch head; bump
+    # deliberately. The companion plugin repos are consumed as plain sources
+    # (flake = false) and copied into TTT's plugin directory by
+    # modules/home/tui/ttt.
     ttt = {
       url = "github:eugenioenko/ttt";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -271,15 +271,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.rust-overlay.follows = "rust-overlay";
       # vitals' treefmt-nix pins its own nixpkgs; follow the root input.
-      inputs.treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
-    };
-    # jj workspace manager for coding agents. The command, its board test and
-    # the generic Home Manager module live in the project; this repo pins it
-    # and keeps the fleet badge, digest, keybindings and gc unit.
-    rookery = {
-      url = "github:FelixSchausberger/rookery/v0.8.5";
-      inputs.nixpkgs.follows = "nixpkgs";
-      # rookery's treefmt-nix pins its own nixpkgs; follow the root input.
       inputs.treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
     };
     # Rex terminal multiplexer (prebuilt, proprietary). The pinned preview is

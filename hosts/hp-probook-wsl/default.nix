@@ -427,15 +427,6 @@ in {
               [[${zellijCmd}]],
             },
           },
-          {
-            label  = "WSL: Herdr",
-            domain = { DomainName = "local" },
-            args   = {
-              "wsl.exe", "-d", "NixOS", "--",
-              "/etc/profiles/per-user/${config.hostConfig.user}/bin/fish", "-l", "-c",
-              "sleep 0.2; exec ${pkgs.herdr}/bin/herdr",
-            },
-          },
 
           -- ── Windows ──────────────────────────────────────────────────────
           { label = "Windows: CMD",        domain = { DomainName = "local" }, args = { "cmd.exe" } },

@@ -1,41 +1,44 @@
 #!/usr/bin/env bash
-# Remove report directories for archived tasks after a grace period.
+# Remove report directories for archived Rexume tasks after a grace period.
 #
 # Reports live under the Rexume state directory, outside every jj workspace, so
-# a collected report survives its worker's checkout. The task store is the
-# authority for the retention window: `updated` is the archive time. Open and
-# done tasks are never pruned, an unknown time is left alone, and a directory
-# with no matching task is kept. The only path touched is <reports>/<task-id>;
-# the rest of the Rexume state stays intact.
+# a collected report survives its worker's checkout. `rexume export` is the
+# authority for the retention window: an archived task entity carries
+# `archived_at` in milliseconds, and an open task has no archive time. Open
+# tasks are never pruned, an unknown time is left alone, and a directory with
+# no matching task is kept. The only path touched is <reports>/<task-id>; the
+# rest of the Rexume state stays intact.
 #
-# Usage: rexume-reports-prune TASKS_JSON REPORTS_DIR [GRACE_DAYS]
+# Usage: rexume-reports-prune REXUME REPORTS_DIR [GRACE_DAYS]
 set -euo pipefail
 
-tasks=${1:?usage: rexume-reports-prune TASKS_JSON REPORTS_DIR [GRACE_DAYS]}
-reports=${2:?usage: rexume-reports-prune TASKS_JSON REPORTS_DIR [GRACE_DAYS]}
-grace=${3:-${ROOKERY_REPORT_GRACE_DAYS:-14}}
+rexume=${1:?usage: rexume-reports-prune REXUME REPORTS_DIR [GRACE_DAYS]}
+reports=${2:?usage: rexume-reports-prune REXUME REPORTS_DIR [GRACE_DAYS]}
+grace=${3:-${REXUME_REPORT_GRACE_DAYS:-14}}
 
 case $grace in
 '' | *[!0-9]*) grace=14 ;;
 esac
 
-[ -f "$tasks" ] || exit 0
 [ -d "$reports" ] || exit 0
 
 now=$(date +%s)
-# A task id is a flat slug; anything else is not a path this script owns.
-jq -r '.tasks[]? | select(.status == "archived") | [.id, (.updated // 0)] | @tsv' "$tasks" |
-	while IFS=$'\t' read -r id updated; do
+# Task ids are UUIDs. Anything outside that flat alphabet is not a path this
+# script owns.
+"$rexume" export |
+	jq -r 'select(.record == "entity" and .type == "task" and .archived_at != null) | [.id, .archived_at] | @tsv' |
+	while IFS=$'\t' read -r id archived_ms; do
 		case $id in
 		'' | *[!A-Za-z0-9._-]*) continue ;;
 		esac
-		case $updated in
+		case $archived_ms in
 		'' | *[!0-9]*) continue ;;
 		esac
 		# An archived task without a recorded archive time is kept: deleting on a
 		# missing fact would age out a report for a task whose lifecycle is unclear.
-		[ "$updated" -gt 0 ] || continue
-		[ $((now - updated)) -ge $((grace * 86400)) ] || continue
+		archived=$((archived_ms / 1000))
+		[ "$archived" -gt 0 ] || continue
+		[ $((now - archived)) -ge $((grace * 86400)) ] || continue
 		dir=$reports/$id
 		[ -d "$dir" ] || continue
 		if [ -L "$dir" ]; then
@@ -43,5 +46,5 @@ jq -r '.tasks[]? | select(.status == "archived") | [.id, (.updated // 0)] | @tsv
 		fi
 		command rm -rf -- "$dir"
 		printf 'rexume-reports-prune: removed %s (archived %s days ago)\n' \
-			"$dir" "$(((now - updated) / 86400))"
+			"$dir" "$(((now - archived) / 86400))"
 	done

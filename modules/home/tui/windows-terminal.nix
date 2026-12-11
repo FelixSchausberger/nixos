@@ -13,7 +13,6 @@
   dsshGuid = "{e0b0a5b5-4f2a-4a1d-9d88-3c5d9d1b7b01}";
   zellijM920qGuid = "{ddea1859-4521-504c-81d0-0196754902b0}";
   # uuid3 over a stable namespace label; the WT profile registry matches on it.
-  herdrM920qGuid = "{0188e581-cf5a-31cb-b6a2-07b288087b0f}";
   m920qPlainGuid = "{e562bbda-5dbc-3276-9a8c-f05a1d604d03}";
 
   # wsl.exe sometimes fails before fish starts: it reports "Error code:
@@ -31,20 +30,6 @@
     + "if ($LASTEXITCODE -lt 0) "
     + "{ Write-Host '[wsl] session start failed, retrying'; "
     + "& wsl.exe -d NixOS -- fish -c m920q }; "
-    + "exit $LASTEXITCODE\"";
-
-  # Same WSL-retry wrapper as the zellij profile above, but the remote entry
-  # point is the agent layer: the m920q-herdr fish function lands straight
-  # in the herdr TUI (mosh command override -> fish -c hattach). fish runs
-  # non-interactive there, which is what keeps the zellij auto-attach hook
-  # - it requires `status is-interactive` - from firing on this path.
-  herdrM920qCommandline =
-    "powershell.exe -NoProfile -Command \""
-    + "$Host.UI.RawUI.WindowTitle = 'm920q herdr'; "
-    + "& wsl.exe -d NixOS -- fish -c m920q-herdr; "
-    + "if ($LASTEXITCODE -lt 0) "
-    + "{ Write-Host '[wsl] session start failed, retrying'; "
-    + "& wsl.exe -d NixOS -- fish -c m920q-herdr }; "
     + "exit $LASTEXITCODE\"";
 
   # Native Windows OpenSSH rather than the WSL/mosh path: the remote command
@@ -97,17 +82,6 @@ in {
             profile = zellijM920qGuid;
           };
           keys = "ctrl+alt+z";
-        }
-        # Agent layer twin (Ctrl+Alt+H): same mosh transports, but the remote
-        # command override skips the interactive zellij auto-attach, so the
-        # tab lands straight in the herdr TUI - the same panes, sidebar and
-        # agent state as the homelab session.
-        {
-          command = {
-            action = "newTab";
-            profile = herdrM920qGuid;
-          };
-          keys = "ctrl+alt+h";
         }
       ];
       newTabMenu = [
@@ -203,16 +177,6 @@ in {
             hidden = false;
             icon = builtins.fromJSON ''"\ue701"'';
             name = "m920q zellij";
-          }
-          # Herdr attach, straight over the same mosh chain: same retries and
-          # wifi glyph. Deliberately no icon/name overlap with the zellij tab
-          # so the agent surface reads as its own thing.
-          {
-            commandline = herdrM920qCommandline;
-            guid = herdrM920qGuid;
-            hidden = false;
-            icon = builtins.fromJSON ''"\ue701"'';
-            name = "m920q herdr";
           }
           # Native Windows OpenSSH into m920q running IRIS over bash: no fish,
           # no Zellij, but the bash shell IRIS launches gets the readline

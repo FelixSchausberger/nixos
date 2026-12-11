@@ -143,12 +143,11 @@
   # The terminal client owns a global cli.json, which only the client role
   # reads. Client-side plugins are referenced by absolute path and deliberately
   # sit outside the auto-discovered plugins/ directory so the server role never
-  # loads them: the indicator paints the pane title, the seat claim renames the
-  # workspace its own TUI runs in, and the OSC bridge reports the displayed
-  # session's state to the pane's tty for any Program Status Protocol consumer.
+  # loads them: the indicator paints the pane title and the seat claim renames
+  # the workspace its own TUI runs in. OpenCode 2.5 reports program status
+  # natively over OSC 7501, so no local bridge is installed; a second reporter
+  # would race the built-in one for the pane's single program-status record.
   indicatorDir = "${config.xdg.configHome}/${configDir}/indicator-v2";
-  seatDir = "${config.xdg.configHome}/${configDir}/rookery-seat";
-  osc7501Dir = "${config.xdg.configHome}/${configDir}/osc7501";
   seatTitleDir = "${config.xdg.configHome}/${configDir}/seat-title";
   rexSeatDir = "${config.xdg.configHome}/${configDir}/rex-seat";
   osc7577Dir = "${config.xdg.configHome}/${configDir}/osc7577";
@@ -169,8 +168,6 @@
     plugins =
       [
         indicatorDir
-        seatDir
-        osc7501Dir
         # Claims a jjseat once OpenCode names the root session. It runs
         # `jjseat title`, which renames the workspace, its description and
         # the Rex window in one guarded step; inert outside a Rex pane.
@@ -191,22 +188,11 @@
       # Rex pane sets.
       ++ lib.optionals (config.tui.rex.enable || config.tui.rex.server.enable) [
         osc7577Dir
-      ]
-      # herdr's opencode lifecycle integration, vendored by the herdr module
-      # (option tui.herdr.opencodeIntegration). Upstream registers the V2
-      # integration as this directory path in cli.json; here it resolves
-      # against the rendered config root. Never ship the auto-discovered
-      # server-side herdr plugin alongside it: pane-local TUI reporting must
-      # remain the only state reporter (herdr integration docs).
-      ++ lib.optionals
-      (
-        config.tui.herdr.opencodeIntegration.enable or false
-      )
-      ["./herdr-opencode"];
+      ];
     diffs.wrap = "word";
     # One tab strip per client, labelled with each session's status. The
     # handrail runs inside Rex, so the strip is the seat overview next to
-    # jjui; herdr's auto mode would hide it in the fallback surface.
+    # jjui.
     tabs = {
       mode = "on";
       scope = "global";
@@ -449,72 +435,6 @@ in {
       "${configDir}/agents/reviewer.md".source = ./agents/reviewer.md;
       "${configDir}/commands/review.md".source = ./commands/review.md;
       "${configDir}/commands/done.md".source = ./commands/done.md;
-      # Marks an ungrouped workspace for the cleanup sweep. This is the
-      # single-workspace close-out; a grouped workspace belongs to a task and
-      # only the lead closes it, from its own ungrouped workspace, with
-      # /task-done. The shell block runs in the session's directory, so the
-      # command resolves the workspace from the cwd. The agent shell prints its
-      # dev-shell load before the command's output, so the status carries a
-      # ROOKERY-DONE prefix instead of being the first line.
-      "${configDir}/commands/workspace-done.md".text = ''
-        ---
-        description: Fallback: mark a rookery workspace for cleanup (not a jjseat)
-        ---
-        !`rookery ls --json | jq -rs --arg dir "$PWD" 'map(. as $w | select($w.path == $dir or ($dir | startswith($w.path + "/")))) | first as $m | if $m == null then "ROOKERY-DONE unknown" elif $m.workspace == "default" then "ROOKERY-DONE primary-checkout" elif $m.task != null then "ROOKERY-DONE grouped:\($m.task)" else "ROOKERY-DONE ungrouped:\($m.workspace)" end'`
-
-        Use this only for work that lives in one workspace with no task. To
-        close a task, use `/task-done <id>` instead. Read the `ROOKERY-DONE`
-        line above.
-
-        - `ROOKERY-DONE grouped:<id>`: do not mark anything. This workspace
-          belongs to task `<id>`, and a worker cannot finish its own task. Write
-          your report and stop; only the lead runs `/task-done <id>`.
-        - `ROOKERY-DONE ungrouped:<workspace>`: run `rookery clean --current`.
-          This marks the workspace for the daily sweep. Do not force-remove
-          work; if the workspace has unpushed changes, resolve them first.
-        - `ROOKERY-DONE primary-checkout` or `ROOKERY-DONE unknown`: mark nothing
-          and report.
-      '';
-
-      # The lead's close-out. It runs from the lead's ungrouped workspace only
-      # after the person has reviewed the reports and approved closing the
-      # task. It verifies that every grouped workspace is merged or empty,
-      # records the outcome, and sets the task done. The lead seat stays linked
-      # so a crash cannot archive the task out from under the conversation;
-      # the person releases it after closing the conversation.
-      "${configDir}/commands/task-done.md".text = ''
-        ---
-        description: Fallback: finish a rookery lead task (not a jjseat)
-        ---
-        Run this only after the person has reviewed the task and approved
-        closing it. Until then the lead parks its workspace and stops. A single
-        workspace with no task closes with `/workspace-done`, not here.
-
-        Finish rookery task `$ARGUMENTS` as its lead. Do not force-remove work.
-
-        1. Read the task and its notes:
-           `rookery task list --json | jq 'select(.id == "$ARGUMENTS")'`
-           Every follow-up must already be a GitHub issue link or a
-           `rookery wait` reason; if it is not, create the issue or add the
-           wait before closing.
-        2. Check every grouped workspace:
-           `rookery ls --json | jq 'select(.task == "$ARGUMENTS")'`
-           Stop and report if any state is not `merged` or `empty`.
-        3. Record the outcome:
-           `rookery task note $ARGUMENTS "closed out: <one line>"`
-        4. Finish the task:
-           `rookery task done $ARGUMENTS`
-           `rookery clean --apply`
-        5. Stop. The task keeps its lead seat, and `task archive` refuses while
-           it is linked. Do not run `task release` from this live seat. The
-           person closes this conversation, then from outside runs
-           `rookery task release $ARGUMENTS` and
-           `rookery task archive $ARGUMENTS`.
-        6. Never delete the lead's own conversation. The conversation is the
-           review record; only the person closes or removes it.
-
-        Report exactly what was removed, what was kept, and why.
-      '';
       # TokenScope reads this from the canonical $XDG_CONFIG_HOME/opencode
       # rather than the plugin host, so declaring it here keeps the fleet's
       # flags explicit instead of inheriting the plugin's defaults. The schema
@@ -541,8 +461,6 @@ in {
         }
       );
       "${configDir}/indicator-v2".source = ./zellij-indicator-v2;
-      "${configDir}/rookery-seat".source = ./rookery-seat;
-      "${configDir}/osc7501".source = ./osc7501;
       "${configDir}/seat-title".source = ./seat-title;
       "${configDir}/rex-seat".source = ./rex-seat;
       "${configDir}/osc7577".source = "${osc7577Package}/share/opencode-osc7577";

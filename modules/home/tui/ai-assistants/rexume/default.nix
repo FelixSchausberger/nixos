@@ -7,6 +7,17 @@
 }: let
   cfg = config.tui.rexume;
   system = pkgs.stdenv.hostPlatform.system;
+
+  # Reports live under the Rexume state directory, outside every jj workspace.
+  # `rexume export` records each task's archive time, so a report is removed
+  # only after its task is archived plus the grace period. Keeping the prune
+  # here ties retention to the same state the daemon owns; the script is tested
+  # directly in flake-parts/dev.nix.
+  rexumeReportsPrune = pkgs.writeShellApplication {
+    name = "rexume-reports-prune";
+    runtimeInputs = [pkgs.coreutils pkgs.jq];
+    text = builtins.readFile ../../../../../tools/scripts/rexume-reports-prune.sh;
+  };
 in {
   options.tui.rexume = {
     enable = lib.mkEnableOption "Rexume task orchestration for Rex";
@@ -137,6 +148,24 @@ in {
         RestartSec = 2;
       };
       Install.WantedBy = ["default.target"];
+    };
+
+    # Reports outlive their workspace; prune the archived ones once a day. The
+    # task store decides retention (archive time plus grace), never file age.
+    systemd.user.services.rexume-reports-prune = {
+      Unit.Description = "Prune reports of archived Rexume tasks";
+      Service = {
+        Type = "oneshot";
+        ExecStart = "${rexumeReportsPrune}/bin/rexume-reports-prune ${cfg.package}/bin/rexume ${config.xdg.stateHome}/rexume/reports";
+      };
+    };
+    systemd.user.timers.rexume-reports-prune = {
+      Unit.Description = "Daily prune of archived Rexume task reports";
+      Timer = {
+        OnCalendar = "daily";
+        Persistent = true;
+      };
+      Install.WantedBy = ["timers.target"];
     };
 
     # A TUI plugin: the shared OpenCode server also loads the auto-discovered

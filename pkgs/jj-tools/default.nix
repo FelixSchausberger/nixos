@@ -4,8 +4,7 @@
 # auto-merge PR; jjtest points comin's per-host testing bookmark at a change;
 # jjseat creates, titles and safely reclaims agent seats. All are
 # shell-agnostic writeShellApplication wrappers so automation and non-fish
-# shells behave the same. The workspace manager (Rookery) lives in its own
-# flake input and is wired in the jujutsu home module.
+# shells behave the same.
 {
   callPackage,
   jj-slug,

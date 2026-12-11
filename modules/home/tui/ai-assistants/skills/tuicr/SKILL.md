@@ -32,10 +32,8 @@ a different review tool.
 The pane belongs to the user, so tell them how to open it rather than opening
 one yourself:
 
-- Under herdr: `prefix+shift+c` opens `tuicr` in a popup bound by
-  `modules/home/tui/tuicr/default.nix`.
-- Anywhere else (a bare shell, a Zellij pane): run `tuicr` in the repository
-  root.
+- Run `tuicr` in the repository root, or use the Rex review layer
+  (`ctrl+alt+r`), which opens it for the current seat.
 
 Bare `tuicr` opens its target selector, which is where the worktree, commit
 range, forge PR and saved-session scopes are chosen. Do not pass `-w` or

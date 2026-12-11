@@ -9,34 +9,15 @@
   # the on-demand niri projector session (see ./niri.nix). The full desktop app
   # suite is deliberately not imported here.
 
-  # Agent control plane: the herd of opencode agents lives in the herdr
-  # session server (tui.herdr.server - an always-on user unit with
-  # reboot-like restart semantics, see the unit comment) so the desktop
-  # and remote SSH attaches view the same panes. The vendored
-  # opencode integration feeds herdr lifecycle state (working/blocked/done)
-  # and records session ids for resume-after-restart; without it the state
-  # sidebar falls back to screen-manifest detection and a deploy loses
-  # resumable sessions.
-  tui.herdr.server.enable = true;
-  tui.herdr.opencodeIntegration.enable = true;
-
   # Rex personal server for the Windows alpha client. It runs as this account,
   # so its terminals keep the user's files and jj workspaces; the NixOS shared
-  # server would run every program as the rex account. herdr remains the
-  # default agent surface while the Rex Windows/SSH path and the restart gate
-  # are validated; rookery rex is the backend that can replace it.
+  # server would run every program as the rex account.
   tui.rex.server.enable = true;
 
   # Rexume turns Rex panes into bounded worker rounds: the orchestrator gets
   # a result and a blocked notice instead of reading a transcript. It runs on
   # the server host because it watches that server's panes and processes.
   tui.rexume.enable = true;
-
-  # The phone subscribes to the homelab-alerts topic; the daily board digest
-  # rides that broker so waiting/in-review/unclean workspaces reach the phone
-  # even after a week away. m920q is the only host whose loopback ntfy is the
-  # phone's broker.
-  tui.jujutsu.boardDigest.enable = true;
 
   features = {
     development = {

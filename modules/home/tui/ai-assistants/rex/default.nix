@@ -51,7 +51,7 @@ in {
 
         # The service runs as this account, so sessions keep the user's files
         # and jj workspaces. The login shell sets PATH for each terminal; this
-        # covers server-side helpers and matches the herdr unit's PATH.
+        # covers server-side helpers.
         environment.PATH = "${config.home.homeDirectory}/.local/bin:/run/wrappers/bin:${config.home.homeDirectory}/.nix-profile/bin:${config.home.profileDirectory}/bin:/nix/var/nix/profiles/default/bin:/run/current-system/sw/bin";
       };
     })
