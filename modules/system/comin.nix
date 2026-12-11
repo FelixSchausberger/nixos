@@ -286,6 +286,37 @@
       fi
     '';
   };
+
+  # A hard power-off, routine in WSL, can leave zero-length loose objects and
+  # malformed refs behind when a nix fetch is in flight. index-pack then
+  # refuses every later fetch of that repository (it cannot read the existing
+  # object to resolve a delta), and a malformed internal ref fails the fetch
+  # with "bad object". comin retries against that debris instead of
+  # converging, and fsck only reports unreachable corrupt objects as a notice,
+  # so neither a restart nor an integrity check clears it. Remove both
+  # artifacts before every start.
+  gitCacheSanitizer = pkgs.writeShellApplication {
+    name = "comin-sanitize-git-cache";
+    runtimeInputs = with pkgs; [coreutils findutils];
+    text = ''
+      cache=${config.users.users.root.home}/.cache/nix/gitv3
+      [ -d "$cache" ] || exit 0
+      for entry in "$cache"/*/; do
+        [ -d "$entry/objects" ] || continue
+        # Promisor markers under objects/pack are legitimately empty; loose
+        # objects never are.
+        find "$entry/objects" -mindepth 2 -maxdepth 2 -type f -empty \
+          ! -path '*/objects/pack/*' -print -delete
+        for ref in "$entry"refs/__nix_internal_fetchers_*/*; do
+          [ -f "$ref" ] || continue
+          if [ ! -s "$ref" ] || [ "$(cat "$ref")" = 0000000000000000000000000000000000000000 ]; then
+            echo "comin: removing malformed ref $ref" >&2
+            rm -f "$ref"
+          fi
+        done
+      done
+    '';
+  };
 in {
   imports = [inputs.comin.nixosModules.comin];
 
@@ -400,6 +431,7 @@ in {
       # A crash should stop after a bounded budget so the ServiceFailed alert
       # sees a failed unit; a wedged-but-active daemon is the healthcheck's job.
       systemd.services.comin = {
+        serviceConfig.ExecStartPre = [(lib.getExe gitCacheSanitizer)];
         serviceConfig.RestartSec = "10s";
         unitConfig.StartLimitBurst = 60;
         unitConfig.StartLimitIntervalSec = 900;
