@@ -73,8 +73,9 @@ jjwork
 Skip if the repo has no remote configured (`jj git remote list`) — report
 that jjwork was skipped.
 
-`jjwork` also reports actionable divergence, stale local work, and leftover
-bookmarks. Surface anything it flags before continuing.
+`jjwork` reports actionable divergence, stale local work, and leftover
+bookmarks when `JJWORK_CLEANUP=1`; a session start is a bare fetch and rebase.
+Surface anything it flags before continuing.
 
 If `jjwork` reports conflicts, run `jj resolve --list` and report them to the
 user. Do not proceed past conflicts.

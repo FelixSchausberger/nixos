@@ -2,8 +2,9 @@
 # bookmarks and abandons stale off-main revisions. Pure jj, so it runs from
 # any workspace - a secondary workspace has no .git, and the absorption test
 # below must work there too. Named jj-tidy to avoid colliding with the
-# interactive `just jj-hygiene` review recipe. jjwork invokes it by default;
-# automation wanting a bare fetch+rebase sets JJWORK_CLEANUP=0.
+# interactive `just jj-hygiene` review recipe. Run it on demand with
+# `just jj-hygiene` or `JJWORK_CLEANUP=1 jjwork`; a session start stays a bare
+# fetch+rebase.
 {
   writeShellApplication,
   jujutsu,

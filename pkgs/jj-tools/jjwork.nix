@@ -1,7 +1,7 @@
 # Rebase the working copy onto main@origin, guarding described-vs-WIP and
-# conflicts, then run jj-tidy. The fetch+rebase+verify+cleanup pipeline that
-# every session starts with; kept in one place so automation and interactive
-# use behave the same.
+# conflicts, then optionally run jj-tidy with JJWORK_CLEANUP=1. The
+# fetch+rebase+verify pipeline every session starts with; kept in one place so
+# automation and interactive use behave the same.
 {
   writeShellApplication,
   jujutsu,
@@ -84,9 +84,10 @@ writeShellApplication {
     fi
 
     # Bookmark GC and stale-work hygiene live in jj-tidy: one tool, one job.
-    # Interactive use keeps the full tidy by default; automation wanting a
-    # bare fetch+rebase sets JJWORK_CLEANUP=0.
-    if [ "''${JJWORK_CLEANUP:-1}" = "1" ]; then
+    # The janitor is opt-in because a session start must not rewrite the shared
+    # history of every workspace; set JJWORK_CLEANUP=1 for a full tidy (or run
+    # jj-tidy / `just jj-hygiene` directly).
+    if [ "''${JJWORK_CLEANUP:-0}" = "1" ]; then
       jj-tidy
     fi
 
