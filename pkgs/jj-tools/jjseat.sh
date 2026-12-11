@@ -12,6 +12,7 @@ gc_age="${JJSEAT_GC_AGE:-86400}"
 session_age="${JJSEAT_SESSION_AGE:-604800}"
 wait_stale_days="${JJSEAT_WAIT_STALE_DAYS:-14}"
 filler_re='^t-[0-9]{4,6}(-[0-9])?: started from main@origin$'
+filler_title_re='^t-[0-9]{4,6}(-[0-9])?$'
 
 die() {
 	printf 'jjseat: %s\n' "$*" >&2; exit 1
@@ -270,6 +271,10 @@ cmd_new() {
 	done
 	if [ -n "$title" ]; then
 		named=1
+		# An explicit filler title is what ctrl+alt+n sends on a second press
+		# in the same second. Treat it as a filler so the loop below suffixes
+		# it instead of reopening the workspace the first press created.
+		if [[ "$title" =~ $filler_title_re ]]; then named=0; fi
 	else
 		title="t-$(date +%H%M%S)"
 	fi
