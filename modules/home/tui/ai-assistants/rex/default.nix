@@ -41,6 +41,11 @@ in {
       # beside the config, and the Windows bundled server silently skips it
       # when the plugin directory is absent.
       home.file.".config/rex/plugins/rex-markdown".source = "${inputs.self.packages.${system}.rex-markdown}/share/rex-markdown";
+
+      # rex-obsidian loads from the same relative path as an upstream git
+      # clone; the Windows bundled server has no link and skips it.
+      home.file.".config/rex/rex-obsidian".source = "${inputs.self.packages.${system}.rex-obsidian}/share/rex-obsidian";
+
       home.packages = [pkgs.glow pkgs.watchexec pkgs.ripgrep];
 
       # Rex installs the skill for OpenCode (no hook is available for it yet).
