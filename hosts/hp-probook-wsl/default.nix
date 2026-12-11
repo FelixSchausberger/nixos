@@ -351,6 +351,10 @@ in {
       # Deploy Windows Terminal settings (incl. dssh profile) to the Windows side
       tui.windows-terminal.enable = true;
 
+      # The Windows Rex client runs actions from its own bundled server, so
+      # the same init.lua is copied to %AppData%\rex\init.lua from this host.
+      tui.rex.windowsClient.enable = true;
+
       # nocheck: dangerous-shell-patterns
       xdg.configFile."wezterm/wezterm.lua".text = ''
         local wezterm = require("wezterm")

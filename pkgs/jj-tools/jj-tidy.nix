@@ -37,8 +37,11 @@ writeShellApplication {
       [ "$bm" = "main" ] && continue
 
       # Audit baselines deliberately point at main@origin; deleting one would
-      # break the next incremental audit's diff.
-      case "$bm" in audit/*) continue ;; esac
+      # break the next incremental audit's diff. A done/<workspace> bookmark is
+      # the jj-visible tag jjseat writes at /done; its content is merged by
+      # definition, so without this guard the next tidy would delete the tag
+      # before the seat is reclaimed.
+      case "$bm" in audit/* | done/*) continue ;; esac
 
       # Remote branch still exists on origin -> active work, keep it.
       # With fetch.prune enabled, a remote-only deletion also lands here as a
@@ -67,7 +70,8 @@ writeShellApplication {
     #   - not reachable from main@origin: revisions inside main pin merged
     #     history (e.g. as second parent of a GitHub merge-commit node),
     #     and rewriting them cascades into main and every descendant
-    #   - carries no active remote bookmark (in-flight PR)
+    #   - carries no active remote bookmark (in-flight PR) and no
+    #     done/<workspace> tag (jjseat's finished-seat bookmark)
     #   - single parent (merge-node absorption semantics are ambiguous)
     #   - childless (dropping a parent rewrites all of its children)
     #   - fully absorbed: every path it touches is identical between
@@ -92,13 +96,16 @@ writeShellApplication {
       fi
 
       active_remote=0
+      done_tag=0
       for bm in $(jj bookmark list -r "$cid" -T 'name ++ "\n"' 2>/dev/null); do
+        case "$bm" in done/*) done_tag=1 ;; esac
         if jj log --no-graph -r "$bm@origin" -T 'commit_id' >/dev/null 2>&1; then
           active_remote=1
           break
         fi
       done
       [ "$active_remote" = "1" ] && continue
+      [ "$done_tag" = "1" ] && continue
 
       if [ "$(jj log --no-graph -r "$cid-" -T 'commit_id ++ "\n"' 2>/dev/null | wc -l)" -gt 1 ]; then
         echo "  $when [merge node] ''${desc:-<no description>}" >&2

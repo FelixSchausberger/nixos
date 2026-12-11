@@ -6,6 +6,8 @@
 -- alpha actually provides, and `rex keymap` shows what the server loaded.
 
 local prefix = "ctrl+b>"
+local repo = "/per/etc/nixos"
+local shell = "com.superlogical.terminal.shell"
 
 local function bind(key, action, args)
   rex.bind(prefix .. key, action, args)
@@ -82,6 +84,108 @@ rex.set("resume.trust.opencode2", {
     ["--prompt"] = { "drop", values = 1 },
   },
 })
+
+-- Agent seats. The actions run from the Rex server's configuration; on
+-- Windows the bundled server reads %AppData%\rex\init.lua, which the WSL host
+-- deploys. jjseat creates the workspace at main@origin and starts OpenCode.
+local function focused_root(ctx)
+  local block, err = rex.block(ctx.block_id)
+  if block == nil then return nil, err end
+  local info, perr = block:process{}
+  if info == nil then return nil, perr end
+  local fg = info.foreground or info.child
+  return fg and fg.cwd or nil, "no working directory"
+end
+
+rex.action{
+  name = "new_task",
+  title = "New task",
+  args = { name = "string?" },
+  run = function(ctx, args)
+    local name = args.name
+    if name == nil then
+      name = rex.ui.input{
+        title = "New task",
+        placeholder = "name (blank for a filler)",
+        confirm = "Create",
+      }
+      if name == nil then return end
+    end
+    name = name:gsub("^%s+", ""):gsub("%s+$", "")
+    local label = name
+    if label == "" then label = "t-" .. os.date("%H%M%S") end
+    local win, err = rex.session.new_window{
+      window_label = label,
+      layout = rex.layout.block{
+        flavor = shell,
+        label = label,
+        options = {
+          cwd = repo,
+          command = { "jjseat", "new", label },
+          exit = { on_completion = false },
+        },
+      },
+    }
+    if win == nil then error(err, 0) end
+    return { window_id = win.window_id, block_ids = win.block_ids, label = label }
+  end,
+}
+
+rex.action{
+  name = "review_task",
+  title = "Review task",
+  run = function(ctx)
+    local root, err = focused_root(ctx)
+    if root == nil then error(err, 0) end
+    local win, werr = rex.session.new_window{
+      window_label = "Review",
+      layout = rex.layout.horizontal(0.42,
+        rex.layout.block{
+          flavor = shell,
+          label = "packet",
+          options = {
+            cwd = root,
+            command = { "sh", "-c", 'test -f REVIEW.md || { echo "Run /review first"; sleep 5; exit 1; }; exec ttt REVIEW.md' },
+            exit = { on_completion = false },
+          },
+        },
+        rex.layout.block{
+          flavor = shell,
+          label = "diff",
+          options = {
+            cwd = root,
+            command = { "tuicr", "-r", "main@origin..@", "-w", "--no-update-check" },
+            exit = { on_completion = false },
+          },
+        }),
+    }
+    if win == nil then error(werr, 0) end
+    return win
+  end,
+}
+
+rex.action{
+  name = "jj_overview",
+  title = "jj overview",
+  run = function(ctx)
+    local root, err = focused_root(ctx)
+    if root == nil then error(err, 0) end
+    local win, werr = rex.session.new_window{
+      window_label = "jjui",
+      layout = rex.layout.block{
+        flavor = shell,
+        label = "jjui",
+        options = { cwd = root, command = { "jjui" }, exit = { on_completion = false } },
+      },
+    }
+    if win == nil then error(werr, 0) end
+    return win
+  end,
+}
+
+rex.bind("ctrl+alt+n", "new_task")
+rex.bind("ctrl+alt+r", "review_task")
+rex.bind("ctrl+alt+j", "jj_overview")
 
 -- The agent-seat (prefix+shift+a), rookery board (prefix+shift+b), tuicr
 -- (prefix+shift+c), and TTT (prefix+shift+e/i) bindings stay with herdr: they
