@@ -189,6 +189,8 @@ ws_session_ids() {
 
 # A live claim means an OpenCode TUI still shows the session; its tool shell
 # can write to the workspace even when no process has the directory as cwd.
+# Claims left by a dead TUI are removed here; the retired Rexume wrapper used
+# to be the only reaper.
 ws_session_live() {
 	local dir="$1" id claim pid
 	local state="${XDG_STATE_HOME:-$HOME/.local/state}/opencode/rex-seat"
@@ -198,7 +200,12 @@ ws_session_live() {
 		for claim in "$state/$id".*; do
 			[ -f "$claim" ] || continue
 			pid="${claim##*.}"
-			[ -d "/proc/$pid" ] || continue
+			# A recycled PID is not a TUI; both cases are stale claims.
+			if [ ! -d "/proc/$pid" ] ||
+				! tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q 'opencode'; then
+				rm -f -- "$claim" 2>/dev/null || true
+				continue
+			fi
 			return 0
 		done
 	done < <(ws_session_ids "$dir")
@@ -685,6 +692,10 @@ cmd_gc() {
 				info "keeping '$name' ($pr)"
 				continue
 			fi
+			ws_session_live "$dir" && {
+				info "keeping '$name' (live session)"
+				continue
+			}
 			if [ "$dry" = 1 ]; then
 				info "would forget '$name' (done marker, no live process)"
 			else
@@ -696,6 +707,10 @@ cmd_gc() {
 			fi
 			continue
 		fi
+		ws_session_live "$dir" && {
+			info "keeping '$name' (live session)"
+			continue
+		}
 		ws_session_recent "$dir" && {
 			info "keeping '$name' (recent session)"
 			continue

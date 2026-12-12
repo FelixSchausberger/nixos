@@ -94,8 +94,8 @@ export default {
       if (current) known.add(current)
 
       // The tab list is global; only sessions this TUI has visited keep a
-      // claim. A closed tab is forgotten so a stale claim cannot resolve a
-      // command to a pane that no longer shows the session.
+      // claim. A closed tab is forgotten so a stale claim cannot hold the
+      // seat for a session this TUI no longer shows.
       if (context.ui.tabs.enabled()) {
         const open = new Set<string>()
         for (const tab of context.ui.tabs.list()) {
@@ -116,7 +116,7 @@ export default {
           mkdirSync(state, { recursive: true })
           writeFileSync(file, `${block}\n`)
           written.set(sessionID, file)
-          log(`recorded ${sessionID} in ${block}`)
+          log(block ? `recorded ${sessionID} in ${block}` : `recorded ${sessionID}`)
         } catch (error) {
           // The seat is an optimisation; a read-only or full state directory
           // must not surface as an unhandled error inside the TUI, and the
