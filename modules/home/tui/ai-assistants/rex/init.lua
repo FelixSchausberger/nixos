@@ -13,11 +13,24 @@ local shell = "com.superlogical.terminal.shell"
 -- not necessarily set HOME; both loads tolerate a missing path so the keymap
 -- still loads.
 
--- Markdown viewer/editor. The package is linked beside the config.
-local rex_markdown = (os.getenv("HOME") or "") .. "/.config/rex/plugins/rex-markdown"
-package.path = rex_markdown .. "/lua/?.lua;" .. rex_markdown .. "/lua/?/init.lua;" .. package.path
-local ok, markdown = pcall(require, "rex-markdown")
-if ok then markdown.setup{} end
+-- Documents. rdxt's palette plugin is linked beside the config; its actions
+-- also need the rdxt binary on PATH. A missing link or plugin leaves the rest
+-- of the keymap loading, including on the Windows client.
+local home = os.getenv("HOME") or ""
+local config_home = os.getenv("XDG_CONFIG_HOME")
+if config_home == nil or config_home == "" then config_home = home .. "/.config" end
+local rdxt_plugin = config_home .. "/rex/plugins/rdxt/init.lua"
+local rdxt_ok, rdxt = pcall(dofile, rdxt_plugin)
+if rdxt_ok then
+  -- The Check Rex Config action opens the managed config; edits cannot be
+  -- saved through the read-only store symlink.
+  rdxt.setup{
+    bin = "rdxt",
+    config = os.getenv("REX_CONFIG") or (config_home .. "/rex/init.lua"),
+  }
+else
+  rex.log("debug", "rdxt: " .. tostring(rdxt))
+end
 
 -- Obsidian notes. The package is linked at the path an upstream git clone
 -- would use. A missing link or plugin leaves the rest of the keymap loading;

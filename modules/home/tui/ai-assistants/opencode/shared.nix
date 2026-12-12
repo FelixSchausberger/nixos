@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -45,6 +46,8 @@
     // {
       typst-author = "${typstSkillsSrc}/typst-author";
       touying-author = "${typstSkillsSrc}/touying-author";
+      # Lets agents open the plans and reports they write in rdxt.
+      rdxt = "${inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.rex-doc}/share/rex-doc/skills/rdxt";
     };
 
   # OpenCode Go subscription model for both primary agents: DeepSeek V4.1

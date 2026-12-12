@@ -37,16 +37,17 @@ in {
       # profile is not guaranteed to be on that PATH.
       home.file.".local/bin/rex".source = "${config.programs.rex.package}/bin/rex";
 
-      # rex-markdown is loaded from init.lua with pcall; the link puts it
-      # beside the config, and the Windows bundled server silently skips it
-      # when the plugin directory is absent.
-      home.file.".config/rex/plugins/rex-markdown".source = "${inputs.self.packages.${system}.rex-markdown}/share/rex-markdown";
+      # rdxt's palette actions load from init.lua with pcall; the link puts
+      # the plugin beside the config, and the Windows bundled server silently
+      # skips it when the plugin directory is absent.
+      home.file.".config/rex/plugins/rdxt/init.lua".source = "${inputs.self.packages.${system}.rex-doc}/share/rex-doc/plugin.lua";
 
       # rex-obsidian loads from the same relative path as an upstream git
       # clone; the Windows bundled server has no link and skips it.
       home.file.".config/rex/rex-obsidian".source = "${inputs.self.packages.${system}.rex-obsidian}/share/rex-obsidian";
 
-      home.packages = [pkgs.glow pkgs.watchexec pkgs.ripgrep];
+      # rdxt renders Markdown in-process; no external renderer is installed.
+      home.packages = [inputs.self.packages.${system}.rex-doc];
 
       # Rex installs the skill for OpenCode (no hook is available for it yet).
       # The activation is idempotent and keeps the skill in step with Rex.

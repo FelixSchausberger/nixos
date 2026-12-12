@@ -10,7 +10,7 @@
   # Single source for the harness: model, agent rules, permissions, formatters,
   # skills and quota policy. shared.nix is V2-native, so there is no second
   # renderer to keep in sync.
-  shared = import ./shared.nix {inherit config lib pkgs;};
+  shared = import ./shared.nix {inherit config inputs lib pkgs;};
 
   # The canonical config root.
   configDir = "opencode";
