@@ -30,6 +30,11 @@
       editor = {
         gutters = ["diff" "line-numbers" "spacer" "diagnostics"];
         cursorline = true;
+        # Rex runs the editor on the server, whose wl-copy only reaches a
+        # display the client cannot see; termcode sends OSC 52, which Rex
+        # writes to the connected client's clipboard. Paste stays with the
+        # terminal (Ctrl+V), because termcode cannot read the clipboard back.
+        "clipboard-provider" = "termcode";
         lsp.display-messages = true;
         mouse = false;
         shell = [
