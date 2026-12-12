@@ -12,8 +12,6 @@
 }: let
   dsshGuid = "{e0b0a5b5-4f2a-4a1d-9d88-3c5d9d1b7b01}";
   zellijM920qGuid = "{ddea1859-4521-504c-81d0-0196754902b0}";
-  # uuid3 over a stable namespace label; the WT profile registry matches on it.
-  m920qPlainGuid = "{e562bbda-5dbc-3276-9a8c-f05a1d604d03}";
 
   # wsl.exe sometimes fails before fish starts: it reports "Error code:
   # Wsl/Service/0x8007274c" (timeout on the WSL service socket) and exits -1,
@@ -31,15 +29,6 @@
     + "{ Write-Host '[wsl] session start failed, retrying'; "
     + "& wsl.exe -d NixOS -- fish -c m920q }; "
     + "exit $LASTEXITCODE\"";
-
-  # Native Windows OpenSSH rather than the WSL/mosh path: the remote command
-  # starts IRIS, which launches the bash it drives itself (the bashrc only
-  # hands its readline hooks to a shell whose parent is IRIS). IRIS_ACTIVE_SHELL
-  # pins the shell choice instead of relying on process detection, and also
-  # makes IRIS fall back to a plain shell rather than a dead window when its
-  # config cannot load. The Windows `m920q` SSH alias supplies the host, key
-  # and LAN/tailnet routing; no extra .ssh/config entry is required.
-  m920qPlainCommandline = "ssh.exe -t m920q \"exec env IRIS_ACTIVE_SHELL=bash /run/current-system/sw/bin/iris\"";
 in {
   options.tui.windows-terminal = {
     enable =
@@ -177,15 +166,6 @@ in {
             hidden = false;
             icon = builtins.fromJSON ''"\ue701"'';
             name = "m920q zellij";
-          }
-          # Native Windows OpenSSH into m920q running IRIS over bash: no fish,
-          # no Zellij, but the bash shell IRIS launches gets the readline
-          # hooks from ~/.bashrc. Uses the existing Windows `m920q` SSH alias.
-          {
-            commandline = m920qPlainCommandline;
-            guid = m920qPlainGuid;
-            hidden = false;
-            name = "m920q plain";
           }
         ];
       };

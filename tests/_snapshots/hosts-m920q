@@ -17,9 +17,6 @@
   homepage_enabled = true;
   hostname = "m920q";
   immich_enabled = true;
-  iris_bash_hooks_gated = true;
-  iris_installed = true;
-  iris_shell_stays_bash = true;
   is_gui = true;
   jellyfin_enabled = true;
   machine_id_in_initrd = true;
@@ -36,7 +33,6 @@
   ntfy_metrics_enabled = true;
   opencode_web_enabled = true;
   performance_profile = "server-efficiency";
-  plain_profile_runs_iris = true;
   power_lan_interface = "eno1";
   power_management_enabled = true;
   power_relay_option_absent = true;

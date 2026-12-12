@@ -336,14 +336,6 @@
       inputs.home-manager.follows = "home-manager";
     };
 
-    # Shell autocomplete assistant (fish-like completions for bash)
-    # Pinned to a release tag: the daily dependency update cannot move a tag,
-    # so bumps are deliberate.
-    iris = {
-      url = "github:versenilvis/IRIS/v0.8.1";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     # Themes
     stylix = {
       url = "github:danth/stylix";

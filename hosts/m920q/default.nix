@@ -184,19 +184,15 @@ in {
   # host's monitoring stack already runs; it feeds the homepage Nix band.
   services.nixpkgsVulnerabilityScan.enable = true;
 
-  environment.systemPackages = with pkgs;
-    [
-      wakeonlan # Send magic packets to wake desktop from homelab
-      desktopPower # Wake/shut down the desktop over Tailscale SSH from the phone
-      powertop # CPU C-state residency, wakeups/sec, power estimation
-      iotop # Per-process disk IO monitoring
-      htop # Process monitoring (already included via btop but useful)
-      lm_sensors # Temperature, voltage, fan speed via hwmon
-      immich-go # Bulk import tool for Immich
-    ]
-    ++ [
-      inputs.iris.packages.${pkgs.stdenv.hostPlatform.system}.iris
-    ];
+  environment.systemPackages = with pkgs; [
+    wakeonlan # Send magic packets to wake desktop from homelab
+    desktopPower # Wake/shut down the desktop over Tailscale SSH from the phone
+    powertop # CPU C-state residency, wakeups/sec, power estimation
+    iotop # Per-process disk IO monitoring
+    htop # Process monitoring (already included via btop but useful)
+    lm_sensors # Temperature, voltage, fan speed via hwmon
+    immich-go # Bulk import tool for Immich
+  ];
 
   # Mosh for roaming interactive sessions; survives network changes and
   # suspend. mosh-server picks its UDP port by scanning 60001-60999 upward
