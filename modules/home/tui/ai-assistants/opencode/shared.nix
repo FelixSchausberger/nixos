@@ -138,6 +138,11 @@
   # The rule is defence in depth, not a boundary; working in a workspace is the
   # real boundary. V1 cannot express path-scoped edit rules (its permission
   # schema is a per-tool map), so the guard is V2-only there.
+  # Shell rules are prefix slip-guardrails, not a sandbox: Wildcard.match
+  # anchors the literal command text, so an absolute store path, a shell
+  # wrapper (bash -c, env, nix shell -c) or a different first word (opencode2
+  # vs opencode) is a different resource. The seat and the owner marker are the
+  # boundary; these rules only catch a model slip.
   permissionRules = [
     {
       action = "shell";

@@ -112,6 +112,17 @@
         jjseat-safety = self.packages.${system}.jjseat.tests.safety;
         jjseat-spawn = self.packages.${system}.jjseat.tests.spawn;
 
+        # The agent rules are the highest-risk config surface: assert the
+        # rendered worker/orchestrator policies, not just the source text.
+        opencode-permissions = let
+          home = inputs.self.nixosConfigurations.desktop.config.home-manager.users.${inputs.self.lib.user};
+        in
+          pkgs.callPackage ../pkgs/opencode-permissions-check {
+            worker = home.xdg.configFile."opencode/agents/worker.md".source;
+            orchestrator = home.xdg.configFile."opencode/agents/orchestrator.md".source;
+            config = home.xdg.configFile."opencode/opencode.jsonc".source;
+          };
+
         # The daemon's Prometheus vocabulary is a contract with the homepage
         # cards, the health dashboard and the alert rules; an upstream rename
         # silently empties those surfaces otherwise. The daemon source is the
