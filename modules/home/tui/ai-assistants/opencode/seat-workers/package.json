@@ -1,0 +1,13 @@
+{
+  "name": "seat-workers",
+  "version": "0.1.0",
+  "description": "Lists the orchestrated workers and opens the selected session's tab on demand. Workers run in the background; no event opens a tab automatically. Client-side only; server/rpc stubs keep V2's loader from throwing.",
+  "type": "module",
+  "exports": {
+    "./server": "./server.ts",
+    "./tui": "./src/index.ts",
+    "./rpc": "./rpc.ts",
+    ".": "./src/index.ts"
+  },
+  "license": "MIT"
+}

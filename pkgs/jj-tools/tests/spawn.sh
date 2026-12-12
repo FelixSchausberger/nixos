@@ -56,6 +56,9 @@ jj git remote add origin "$TMPDIR/remote.git"
 jj git push --bookmark main >/dev/null
 jj git fetch >/dev/null
 
+primary="$("$jjseat" primary)"
+[ "$primary" = "$(realpath -m "$TMPDIR/repo")" ] || fail "primary did not resolve to the scratch repo"
+
 sqlite3 "$OPENCODE_DB" 'create table session_v2 (id text primary key, directory text not null, agent text, time_archived integer, time_updated integer, idle_outcome text);'
 
 brief="$TMPDIR/brief.md"
