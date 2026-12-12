@@ -194,19 +194,6 @@ in {
     immich-go # Bulk import tool for Immich
   ];
 
-  # Mosh for roaming interactive sessions; survives network changes and
-  # suspend. mosh-server picks its UDP port by scanning 60001-60999 upward
-  # (mosh's Network::PORT_RANGE_LOW/HIGH), so the firewall has to cover that
-  # whole scan space: the previous hand-written 60000-60010 window admitted
-  # only the first ten allocations, so a direct-LAN client that landed on a
-  # higher port had its UDP dropped and mosh timed out while ssh kept
-  # working. openFirewall opens nixpkgs' 60000-61000 range for this; the
-  # tailnet path never depended on it because tailscale0 is trusted.
-  programs.mosh = {
-    enable = true;
-    openFirewall = true;
-  };
-
   boot.kernelParams = lib.mkAfter [
     # 6 GiB on a 16 GiB host: steady ARC residency is ~4 GiB, and the
     # headroom above it must absorb Immich ML bursts without pushing

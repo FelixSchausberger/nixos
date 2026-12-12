@@ -95,7 +95,7 @@ in {
     # bootstrap can leave files behind that a later generation no longer owns.
     etcBackupExtension = ".bak";
 
-    # Homelab-from-phone toolset, mirroring the m920q TUI profile: ssh/mosh to
+    # Homelab-from-phone toolset, mirroring the m920q TUI profile: ssh to
     # the hosts, zellij for session attach, fish/starship for the shell,
     # jj/git/nvim for the repo. Kept in environment.packages (not
     # home.packages) so the login environment stays usable even if Home
@@ -106,7 +106,6 @@ in {
       zoxide
       direnv
       openssh
-      mosh
       zellij
       git
       jujutsu
