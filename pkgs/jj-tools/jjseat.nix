@@ -11,6 +11,7 @@
   gh,
   gnugrep,
   gnused,
+  jq,
   jujutsu,
   rip2,
   sqlite,
@@ -26,6 +27,7 @@ writeShellApplication {
     gh
     gnugrep
     gnused
+    jq
     jujutsu
     rip2
     sqlite

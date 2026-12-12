@@ -10,10 +10,18 @@
   jj-slug,
 }: let
   jj-tidy = callPackage ./jj-tidy.nix {};
+  jjseatBase = callPackage ./jjseat.nix {};
+  jjseat = jjseatBase.overrideAttrs (old: {
+    passthru =
+      (old.passthru or {})
+      // {
+        tests.spawn = callPackage ./tests/spawn.nix {jjseat = jjseatBase;};
+      };
+  });
 in {
   inherit jj-tidy;
   jjwork = callPackage ./jjwork.nix {inherit jj-tidy;};
   jjpush = callPackage ./jjpush.nix {inherit jj-slug;};
   jjtest = callPackage ./jjtest.nix {};
-  jjseat = callPackage ./jjseat.nix {};
+  inherit jjseat;
 }
