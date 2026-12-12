@@ -112,16 +112,19 @@ writeShellApplication {
     # checkout (modules/system/comin.nix), a forge copy has no consumer, and
     # jjtest parks the bookmark exactly on the commit under review - a head
     # reused from there shadows the change (observed on #653 and #661, both
-    # PRs carried testing-m920q as their head).
+    # PRs carried testing-m920q as their head). done/* is jjseat's seat
+    # lifecycle bookmark: `done --mark` parks it on the seat's working copy,
+    # so a follow-up in a done-marked seat must derive a feature name instead
+    # of publishing the lifecycle name as the PR head.
     #
     # The name template ends with an explicit newline: a bookmark whose local
     # and remote targets differ renders one entry per target, and without the
     # separator `head -1` takes their concatenation. That showed up as a
     # doubled bookmark name which matched nothing, so a re-push after a
     # rewrite (the normal amend-and-push cycle) failed in the push step.
-    bookmark="$(jj bookmark list -r '@ & bookmarks() & ~bookmarks("main") & ~bookmarks("testing-*")' -T 'name ++ "\n"' 2>/dev/null | head -1 | tr -d '[:space:]')"
+    bookmark="$(jj bookmark list -r '@ & bookmarks() & ~bookmarks("main") & ~bookmarks("testing-*") & ~bookmarks("done/*")' -T 'name ++ "\n"' 2>/dev/null | head -1 | tr -d '[:space:]')"
     if [ -z "$bookmark" ] && [ "$(jj log --no-graph -r '@' -T 'if(empty, "true", "false")' 2>/dev/null | tr -d '[:space:]')" = "true" ]; then
-      bookmark="$(jj bookmark list -r '@- & bookmarks() & ~bookmarks("main") & ~bookmarks("testing-*")' -T 'name ++ "\n"' 2>/dev/null | head -1 | tr -d '[:space:]')"
+      bookmark="$(jj bookmark list -r '@- & bookmarks() & ~bookmarks("main") & ~bookmarks("testing-*") & ~bookmarks("done/*")' -T 'name ++ "\n"' 2>/dev/null | head -1 | tr -d '[:space:]')"
       if [ -n "$bookmark" ]; then
         jj squash 2>/dev/null || true
       fi
