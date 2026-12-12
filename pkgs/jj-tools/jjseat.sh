@@ -787,6 +787,15 @@ cmd_session_dir() {
 	printf '%s\n' "$dir"
 }
 
+# The primary checkout is the `default` workspace. The TUI shortcut resolves it
+# from any seat to create the orchestrator session there.
+cmd_primary() {
+	local dir
+	dir="$(ws_root_for default)"
+	[ -n "$dir" ] || die "cannot resolve the primary checkout"
+	printf '%s\n' "$dir"
+}
+
 cmd_ls() {
 	local name dir state desc live session marker
 	printf '%-32s %-10s %-8s %-8s %s\n' WORKSPACE STATE LIVE SESSION TITLE
@@ -1117,13 +1126,14 @@ cmd_rm() {
 }
 
 sub="${1:-}"
-[ -n "$sub" ] || die "usage: jjseat new [--no-exec] [name] | open [--no-exec] [--force] <name> | title [--dir <path>] [--no-window] <text> | session-dir <id> | spawn <task> --brief <path> [--report <path>] [--agent <id>] | workers [--json] | tell <workspace> <message...> | block | ls | done [--mark] | rm --force <name> | gc [--dry-run] | wait [--dir <path>] [reason...] | go"
+[ -n "$sub" ] || die "usage: jjseat new [--no-exec] [name] | open [--no-exec] [--force] <name> | title [--dir <path>] [--no-window] <text> | session-dir <id> | primary | spawn <task> --brief <path> [--report <path>] [--agent <id>] | workers [--json] | tell <workspace> <message...> | block | ls | done [--mark] | rm --force <name> | gc [--dry-run] | wait [--dir <path>] [reason...] | go"
 shift || true
 case "$sub" in
 new) cmd_new "$@" ;;
 open) cmd_open "$@" ;;
 title) cmd_title "$@" ;;
 session-dir) cmd_session_dir "$@" ;;
+primary) cmd_primary "$@" ;;
 spawn) cmd_spawn "$@" ;;
 workers) cmd_workers "$@" ;;
 tell) cmd_tell "$@" ;;

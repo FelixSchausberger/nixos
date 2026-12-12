@@ -177,19 +177,20 @@ jjseat session-dir "$id"
   return root
 end
 
--- A short floating message over the active window. Rex exposes no Lua
--- notification API, so a shell block prints the text, waits three seconds,
--- and its exit closes the layer. The layer does not take focus.
-local function flash(text)
-  rex.session.new_layer{
-    bounds = { 0.55, 0.04, 0.40, 0.09 },
-    layout = rex.layout.block{
-      flavor = shell,
-      options = {
-        command = { "sh", "-c", 'printf "%s\\n" "$1"; sleep 3', "sh", text },
-      },
-    },
+-- Messages from a key or the palette use the native Rex picker. The Lua API
+-- has no notification call, and a shell block renders as a terminal; the picker
+-- is a palette row with an OK item. A call from the CLI or a script cannot
+-- prompt, so it returns the text to the caller and logs it instead.
+local function flash(ctx, text)
+  if ctx == nil or ctx.origin == "api" or ctx.origin == "cli" or ctx.origin == "script" then
+    rex.log("info", text)
+    return text
+  end
+  rex.ui.pick{
+    title = text,
+    items = { { id = "ok", title = "OK" } },
   }
+  return nil
 end
 
 -- The floating layer whose block carries label, if this session has one.
@@ -215,38 +216,64 @@ local function close_floating(layer_id)
   if err ~= nil then error(err, 0) end
 end
 
--- One shortcut for a new orchestration task: a new Rex window at the primary
--- running the TUI. The primary's default agent is the read-only orchestrator;
--- workers come from the orchestrator's `jjseat spawn`, and the seat-watch
--- plugin opens their tabs. An optional name labels the Rex window.
-rex.action{
-  name = "new_task",
-  title = "New orchestration task",
-  args = { name = "string?" },
-  run = function(ctx, args)
-    local label = args.name
-    if label ~= nil then
-      label = label:gsub("^%s+", ""):gsub("%s+$", "")
-    end
-    if label == nil or label == "" then
-      label = "orchestrator"
-    end
-    local win, err = rex.session.new_window{
-      window_label = label,
-      layout = rex.layout.block{
+-- Open the REVIEW.md and tuicr layer for a worker seat. The orchestrator calls
+-- it unfocused; the manual worker picker calls it focused. A second call
+-- closes and reopens the layer so walkthrough comments load.
+local function open_worker_review(ctx, dir, focus)
+  local home = os.getenv("HOME") or ""
+  local base = home .. "/.local/share/jjseat"
+  if dir == nil or dir == "" or dir:sub(1, #base) ~= base then
+    error("worker_review needs a seat under " .. base, 0)
+  end
+  local open = find_floating("worker-review")
+  if open ~= nil then
+    close_floating(open)
+  end
+  local stat = rex.exec.session(
+    { "jj", "diff", "--stat", "-r", "main@origin..@" },
+    { cwd = dir, timeout = 5 })
+  if stat == nil or not stat.ok then
+    return flash(ctx, "Review check failed")
+  end
+  if stat.output:match("^%s*$") or stat.output:match("^%s*0 files changed,") then
+    return flash(ctx, "No changes to review")
+  end
+  local packet = rex.exec.session(
+    { "test", "-f", "REVIEW.md" },
+    { cwd = dir, timeout = 5 })
+  if packet == nil or not packet.ok then
+    return flash(ctx, "Run /review first")
+  end
+  local layer, lerr = rex.session.new_layer{
+    bounds = { 0.04, 0.04, 0.92, 0.92 },
+    focus = focus,
+    layout = rex.layout.horizontal(0.42,
+      rex.layout.block{
         flavor = shell,
-        label = label,
+        label = "worker-review-packet",
         options = {
-          cwd = repo,
-          command = { "opencode2" },
+          cwd = dir,
+          command = { "ttt", "REVIEW.md" },
           exit = { on_completion = false },
         },
       },
-    }
-    if win == nil then error(err, 0) end
-    return { window_id = win.window_id, block_ids = win.block_ids, label = label }
-  end,
-}
+      rex.layout.block{
+        flavor = shell,
+        label = "worker-review",
+        options = {
+          cwd = dir,
+          command = { "tuicr", "-r", "main@origin..@", "-w", "--no-update-check" },
+          exit = { on_completion = false },
+        },
+      }),
+  }
+  if layer == nil then error(lerr, 0) end
+  return layer
+end
+
+-- One shortcut for a new orchestration task: the TUI plugin opens a new
+-- orchestrator conversation as a tab at the primary. The Rex ctrl+alt+n action
+-- is gone; ctrl+alt+t still opens a plain Rex shell.
 
 rex.action{
   name = "review_task",
@@ -266,18 +293,48 @@ rex.action{
       { "jj", "diff", "--stat", "-r", "main@origin..@" },
       { cwd = root, timeout = 5 })
     if stat == nil or not stat.ok then
-      flash("Review check failed")
+      flash(ctx, "Review check failed")
       return
     end
     if stat.output:match("^%s*$") or stat.output:match("^%s*0 files changed,") then
-      flash("No changes to review")
+      if root == repo then
+        -- The orchestrator primary has no diff; list the workers and pick one.
+        local listing = rex.exec.session(
+          { "sh", "-c", "jjseat workers --json | jq -r '.[] | [.workspace, .session, .state, .outcome, (.pr // \"-\")] | @tsv'" },
+          { cwd = repo, timeout = 10 })
+        if listing == nil or not listing.ok then
+          flash(ctx, "Cannot list workers")
+          return
+        end
+        local items = {}
+        for line in listing.output:gmatch("[^\n]+") do
+          local ws, _, state, outcome, pr = line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t(.*)$")
+          if ws ~= nil and ws ~= "" then
+            items[#items + 1] = {
+              id = ws,
+              title = ws,
+              subtitle = state .. " · " .. outcome,
+              detail = pr,
+            }
+          end
+        end
+        if #items == 0 then
+          flash(ctx, "No workers to review")
+          return
+        end
+        local ws = rex.ui.pick{ title = "Worker review", items = items }
+        if ws == nil then return end
+        local home = os.getenv("HOME") or ""
+        return open_worker_review(ctx, home .. "/.local/share/jjseat/ws-" .. ws, true)
+      end
+      flash(ctx, "No changes to review")
       return
     end
     local packet = rex.exec.session(
       { "test", "-f", "REVIEW.md" },
       { cwd = root, timeout = 5 })
     if packet == nil or not packet.ok then
-      flash("Run /review first")
+      flash(ctx, "Run /review first")
       return
     end
     -- The packet and the diff stay open when their programs exit, and the
@@ -320,59 +377,7 @@ rex.action{
   title = "Worker review",
   args = { dir = "string" },
   run = function(ctx, args)
-    local dir = args.dir
-    local home = os.getenv("HOME") or ""
-    local base = home .. "/.local/share/jjseat"
-    if dir == nil or dir == "" or dir:sub(1, #base) ~= base then
-      error("worker_review needs a seat under " .. base, 0)
-    end
-    local open = find_floating("worker-review")
-    if open ~= nil then
-      close_floating(open)
-    end
-    local stat = rex.exec.session(
-      { "jj", "diff", "--stat", "-r", "main@origin..@" },
-      { cwd = dir, timeout = 5 })
-    if stat == nil or not stat.ok then
-      flash("Review check failed")
-      return
-    end
-    if stat.output:match("^%s*$") or stat.output:match("^%s*0 files changed,") then
-      flash("No changes to review")
-      return
-    end
-    local packet = rex.exec.session(
-      { "test", "-f", "REVIEW.md" },
-      { cwd = dir, timeout = 5 })
-    if packet == nil or not packet.ok then
-      flash("Run /review first")
-      return
-    end
-    local layer, lerr = rex.session.new_layer{
-      bounds = { 0.04, 0.04, 0.92, 0.92 },
-      focus = false,
-      layout = rex.layout.horizontal(0.42,
-        rex.layout.block{
-          flavor = shell,
-          label = "worker-review-packet",
-          options = {
-            cwd = dir,
-            command = { "ttt", "REVIEW.md" },
-            exit = { on_completion = false },
-          },
-        },
-        rex.layout.block{
-          flavor = shell,
-          label = "worker-review",
-          options = {
-            cwd = dir,
-            command = { "tuicr", "-r", "main@origin..@", "-w", "--no-update-check" },
-            exit = { on_completion = false },
-          },
-        }),
-    }
-    if layer == nil then error(lerr, 0) end
-    return layer
+    return open_worker_review(ctx, args.dir, false)
   end,
 }
 
@@ -402,8 +407,9 @@ rex.action{
 }
 
 -- The Windows client delivers these chords to the server (verified with
--- rex-win32 0.1.1-preview.54), so no ctrl+b fallbacks are needed. On EurKey
--- ctrl+alt+n shadows AltGr+n (ñ); that is accepted for English and German.
+-- rex-win32 0.1.1-preview.54), so no ctrl+b fallbacks are needed. ctrl+alt+n
+-- is a TUI tab command now, not a Rex chord. On EurKey the ctrl+alt chords
+-- shadow AltGr characters; that is accepted for English and German.
 rex.action{
   name = "show_keys",
   title = "Keyboard shortcuts",
@@ -430,7 +436,6 @@ rex.action{
   end,
 }
 
-rex.bind("ctrl+alt+n", "new_task")
 rex.bind("ctrl+alt+r", "review_task")
 rex.bind("ctrl+alt+j", "jj_overview")
 rex.bind("ctrl+alt+k", "show_keys")

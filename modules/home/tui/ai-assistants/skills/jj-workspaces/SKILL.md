@@ -26,8 +26,9 @@ The handrail runs agents inside Rex. Three layers do not map onto the claim:
 
 The seat is the jj workspace, not the window. `jjseat new` creates the
 workspace at `main@origin` and starts the worker TUI in it; the TUI shortcut
-`ctrl+alt+n` opens a new orchestrator conversation in a Rex window at the
-primary. The Rex window and the OpenCode conversation tabs are views;
+`ctrl+alt+n` opens a new orchestrator conversation in a new OpenCode tab in the
+current TUI, at the primary. The Rex window and the OpenCode conversation tabs
+are views;
 closing either - even the last one - never releases the jj claim or an open PR.
 `seat-title` runs `jjseat title` when OpenCode reports a root session title,
 which renames the workspace, the change description and, for the active
@@ -58,8 +59,9 @@ the `worker` agent and `metadata.jjseat`, writes `<base>/<workspace>.owner`
 session's first prompt. It refuses an existing workspace name and a live owner,
 and defaults to at most `JJSEAT_MAX_WORKERS=2` live workers. A failed session
 creation leaves the fresh workspace in place; the caller reports it instead of
-discarding it. The TUI watcher opens the worker's tab from `metadata.jjseat`;
-background tabs are not claims.
+discarding it. The worker runs in the background; the Workers command
+(`ctrl+alt+w`, the palette, or `/workers`) opens its tab on demand; the owner
+marker is the claim.
 
 `workers` reports each owner's workspace, session, agent, jj state, session
 outcome, PR and report. `tell` queues a prompt on the owner session. `wait
@@ -92,7 +94,7 @@ workspace.
 1. Start. The person opens a seat:
 
    ```text
-   ctrl+alt+n            # Rex: new orchestrator conversation in the primary
+   ctrl+alt+n            # OpenCode: new orchestrator tab at the primary
    ctrl+alt+t            # Rex: plain shell in the current session
    jjseat new <task>     # shell: manual worker seat and TUI
    ```
@@ -180,6 +182,7 @@ jjseat spawn <task> --brief <path> [--report <path>] [--agent worker]
 jjseat workers [--json]               orchestrated workers: state, outcome, PR, report
 jjseat tell <workspace> <message...>  queue a prompt on the owner session
 jjseat block                          print this session's Rex block
+jjseat primary                        print the primary checkout root
 jjseat title [--dir <path>] [--no-window] <text...>
                                       claim a filler description + Rex window
 jjseat session-dir <id>               print a live OpenCode session's directory

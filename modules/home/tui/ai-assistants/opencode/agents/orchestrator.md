@@ -121,8 +121,9 @@ you write are under `~/.local/state/opencode/orchestrator/`.
   report lives outside the orchestrator state directory, for example
   `~/.local/state/opencode/workers/<workspace>.md`, because the worker may not
   edit the orchestrator directory.
-- The TUI watcher opens the worker tab; do not focus it and do not treat a
-  background tab as a claim. The owner marker is the one-writer guard.
+- The worker runs in the background. The human opens its tab on demand with
+  the Workers command (`ctrl+alt+w`, the palette, or `/workers`); do not open
+  or focus it automatically. The owner marker is the one-writer guard.
 - `jjseat workers [--json]` reports state, outcome, PR and report.
   `jjseat tell <workspace> <message...>` queues the next instruction on the
   same worker session.

@@ -144,7 +144,8 @@
   indicatorDir = "${config.xdg.configHome}/${configDir}/indicator-v2";
   seatTitleDir = "${config.xdg.configHome}/${configDir}/seat-title";
   rexSeatDir = "${config.xdg.configHome}/${configDir}/rex-seat";
-  seatWatchDir = "${config.xdg.configHome}/${configDir}/seat-watch";
+  seatWorkersDir = "${config.xdg.configHome}/${configDir}/seat-workers";
+  seatOrchestratorDir = "${config.xdg.configHome}/${configDir}/seat-orchestrator";
   osc7577Dir = "${config.xdg.configHome}/${configDir}/osc7577";
   osc7577Package = inputs.self.packages.${system}.opencode-osc7577;
   cliConfig = {
@@ -171,9 +172,12 @@
         # writes an empty claim outside a Rex pane, so a plain TUI still holds
         # the seat.
         rexSeatDir
-        # Opens a background tab for a session jjseat spawned. The owner
-        # marker, not the tab, is the claim; this watcher never focuses.
-        seatWatchDir
+        # Lists the orchestrated workers and opens the selected session's tab
+        # on demand. Workers run in the background; no event opens a tab.
+        seatWorkersDir
+        # Opens a new orchestrator conversation as a tab at the primary on
+        # ctrl+alt+n. Workers come from that conversation, not this key.
+        seatOrchestratorDir
       ]
       # OpenCode reports its displayed session over OSC 7577 so Rex can reopen
       # it after a server restart. Inert without OSC7577_TOKEN, which only a
@@ -458,7 +462,8 @@ in {
       "${configDir}/indicator-v2".source = ./zellij-indicator-v2;
       "${configDir}/seat-title".source = ./seat-title;
       "${configDir}/rex-seat".source = ./rex-seat;
-      "${configDir}/seat-watch".source = ./seat-watch;
+      "${configDir}/seat-workers".source = ./seat-workers;
+      "${configDir}/seat-orchestrator".source = ./seat-orchestrator;
       "${configDir}/osc7577".source = "${osc7577Package}/share/opencode-osc7577";
     };
   };

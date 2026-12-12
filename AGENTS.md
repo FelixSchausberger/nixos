@@ -103,8 +103,9 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   marked or stale empty/merged seats. `ctrl+alt+t` opens a plain shell in the
   current Rex session. The first live pass is `jjseat gc --dry-run`.
 - The TUI shortcut `ctrl+alt+n` opens a new orchestrator conversation in a new
-  Rex window at the primary. It is the only shortcut; a worker comes from that
-  orchestrator's `jjseat spawn` (or a manual `jjseat new` in a shell).
+  OpenCode tab in the current TUI, at the primary. It is the only shortcut; a
+  worker comes from that orchestrator's `jjseat spawn` (or a manual
+  `jjseat new` in a shell). `ctrl+alt+t` opens a plain Rex shell tab.
 - Orchestrated workers are spawned with `jjseat spawn` and tracked by
   `<base>/<workspace>.owner`; at most two live workers. A worker stops before
   push, the human reviews the seat diff in tuicr, and only after the approval
