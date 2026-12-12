@@ -25,9 +25,9 @@ The handrail runs agents inside Rex. Three layers do not map onto the claim:
 - Rex block (pane) - one real terminal.
 
 The seat is the jj workspace, not the window. `jjseat new` creates the
-workspace at `main@origin` and starts `opencode2` in it; in a running TUI,
-`ctrl+alt+n` creates the workspace without a TUI and opens a conversation at it
-in a new tab. The Rex window and the OpenCode conversation tabs are views;
+workspace at `main@origin` and starts the worker TUI in it; the TUI shortcut
+`ctrl+alt+n` opens a new orchestrator conversation in a Rex window at the
+primary. The Rex window and the OpenCode conversation tabs are views;
 closing either - even the last one - never releases the jj claim or an open PR.
 `seat-title` runs `jjseat title` when OpenCode reports a root session title,
 which renames the workspace, the change description and, for the active
@@ -87,9 +87,9 @@ workspace.
 1. Start. The person opens a seat:
 
    ```text
-   ctrl+alt+n            # TUI: new conversation in a fresh seat
+   ctrl+alt+n            # Rex: new orchestrator conversation in the primary
    ctrl+alt+t            # Rex: plain shell in the current session
-   jjseat new <task>     # shell: create a seat and start a TUI
+   jjseat new <task>     # shell: manual worker seat and TUI
    ```
 
    A bare `?` is typed into the terminal; the Rex help stays on the prefix
@@ -99,10 +99,8 @@ workspace.
    `~/.local/share/jjseat`) at `main@origin` with the description
    `<name>: started from main@origin`, runs `direnv allow` only when the
    workspace `.envrc` matches `main@origin`, creates the worker session through
-   the shared OpenCode API, then execs `opencode2 --session`. In the TUI, the
-   new-seat plugin calls `jjseat new --no-exec`, reads the returned directory,
-   creates the session there, and focuses its tab. A named workspace that
-   already exists reopens when idle and refuses when a live process or
+   the shared OpenCode API, then execs `opencode2 --session`. A named workspace
+   that already exists reopens when idle and refuses when a live process or
    OpenCode tab claim holds it. Filler collisions get `-2..-9`.
 
    For orchestrated work the orchestrator runs

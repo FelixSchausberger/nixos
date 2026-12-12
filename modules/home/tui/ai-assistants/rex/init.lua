@@ -7,6 +7,7 @@
 -- loaded.
 
 local prefix = "ctrl+b>"
+local repo = "/per/etc/nixos"
 local shell = "com.superlogical.terminal.shell"
 
 -- Plugin loading. The Windows bundled server has no plugin directory and does
@@ -195,6 +196,39 @@ local function close_floating(layer_id)
   if err ~= nil then error(err, 0) end
 end
 
+-- One shortcut for a new orchestration task: a new Rex window at the primary
+-- running the TUI. The primary's default agent is the read-only orchestrator;
+-- workers come from the orchestrator's `jjseat spawn`, and the seat-watch
+-- plugin opens their tabs. An optional name labels the Rex window.
+rex.action{
+  name = "new_task",
+  title = "New orchestration task",
+  args = { name = "string?" },
+  run = function(ctx, args)
+    local label = args.name
+    if label ~= nil then
+      label = label:gsub("^%s+", ""):gsub("%s+$", "")
+    end
+    if label == nil or label == "" then
+      label = "orchestrator"
+    end
+    local win, err = rex.session.new_window{
+      window_label = label,
+      layout = rex.layout.block{
+        flavor = shell,
+        label = label,
+        options = {
+          cwd = repo,
+          command = { "opencode2" },
+          exit = { on_completion = false },
+        },
+      },
+    }
+    if win == nil then error(err, 0) end
+    return { window_id = win.window_id, block_ids = win.block_ids, label = label }
+  end,
+}
+
 rex.action{
   name = "review_task",
   title = "Review task",
@@ -311,6 +345,7 @@ rex.action{
   end,
 }
 
+rex.bind("ctrl+alt+n", "new_task")
 rex.bind("ctrl+alt+r", "review_task")
 rex.bind("ctrl+alt+j", "jj_overview")
 rex.bind("ctrl+alt+k", "show_keys")
