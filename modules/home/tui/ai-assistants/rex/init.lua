@@ -9,12 +9,29 @@
 local prefix = "ctrl+b>"
 local shell = "com.superlogical.terminal.shell"
 
--- Markdown viewer/editor. The package is linked beside the config; the Windows
--- bundled server has no plugin directory, so pcall keeps that load working.
-local rex_markdown = os.getenv("HOME") .. "/.config/rex/plugins/rex-markdown"
+-- Plugin loading. The Windows bundled server has no plugin directory and does
+-- not necessarily set HOME; both loads tolerate a missing path so the keymap
+-- still loads.
+
+-- Markdown viewer/editor. The package is linked beside the config.
+local rex_markdown = (os.getenv("HOME") or "") .. "/.config/rex/plugins/rex-markdown"
 package.path = rex_markdown .. "/lua/?.lua;" .. rex_markdown .. "/lua/?/init.lua;" .. package.path
 local ok, markdown = pcall(require, "rex-markdown")
 if ok then markdown.setup{} end
+
+-- Obsidian notes. The package is linked at the path an upstream git clone
+-- would use. A missing link or plugin leaves the rest of the keymap loading;
+-- a debug log avoids noise on the Windows client.
+-- rex-obsidian:begin
+local REX_OBSIDIAN = (os.getenv("HOME") or "") .. "/.config/rex/rex-obsidian"
+package.path = REX_OBSIDIAN .. "/lua/?.lua;" .. REX_OBSIDIAN .. "/lua/?/init.lua;" .. package.path
+local obsidian_ok, obsidian = pcall(require, "rex-obsidian")
+if obsidian_ok then
+  obsidian.setup{}
+else
+  rex.log("debug", "rex-obsidian: " .. tostring(obsidian))
+end
+-- rex-obsidian:end
 
 local function bind(key, action, args)
   rex.bind(prefix .. key, action, args)

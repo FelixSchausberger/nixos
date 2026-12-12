@@ -39,6 +39,9 @@
         # Markdown viewer/editor loaded by the Rex config.
         rex-markdown = pkgs.callPackage ../pkgs/rex-markdown {};
 
+        # Obsidian notes plugin loaded by the Rex config.
+        rex-obsidian = pkgs.callPackage ../pkgs/rex-obsidian {};
+
         wallpaper-conditions = pkgs.callPackage ../pkgs/wallpaper-conditions {};
 
         # Instant AI Git Commit message generator (from nixpkgs)
