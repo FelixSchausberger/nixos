@@ -41,6 +41,8 @@
 
         This prevents the working copy from diverging into orphan branches that create messy merge histories and lost files. Every session MUST start with `jjwork`.
 
+        The read-only orchestrator in the primary checkout is the exception: it never mutates the primary and does not run `jjwork`. Every writer runs it in its seat.
+
         If `jjwork` refuses with undescribed working-copy changes, do NOT bypass it with JJWORK_ALLOW_WIP=1. Report the listed files to the user and halt: the previous work was never described and must be described first.
       '';
       enabled = true;
@@ -50,11 +52,11 @@
 
     parallel-agents = {
       content = ''
-        Assume several opencode agents share this jj repository in parallel. Work only in the `jjseat` seat you were started in; the primary checkout (the `default` jj workspace) is read-only. Never create a second workspace and never run a second writer in one seat.
+        Assume several opencode agents share this jj repository in parallel. The read-only orchestrator runs in the primary checkout; every writer works in a `jjseat`. A writer session that starts in the primary must stop and ask the orchestrator to spawn a worker. Never create a second workspace and never run a second writer in one seat.
 
-        A seat is a `jjseat` workspace under `~/.local/share/jjseat`, created by the person with `ctrl+alt+n` in the OpenCode TUI or `jjseat new <task>`; `ctrl+alt+t` opens a plain Rex shell in the current session. The seat-title plugin claims each root session's filler name once OpenCode names it. Run `jjwork` once at session start, keep status to `done | next | needs you`, and refresh `REVIEW.md` with `/review` before `/done`. `/done` only writes the reclaim marker (`jjseat done --mark`); it never removes work. When the marker is written, close the conversation's OpenCode tab, not the shared Rex window. Never force, discard or remove a workspace.
+        A seat is a `jjseat` workspace under `~/.local/share/jjseat`, created by `jjseat new` for a manual worker or `jjseat spawn` for orchestrated work; the seat-title plugin claims each root session's filler name once OpenCode names it. The TUI watcher opens a spawned worker's background tab; the owner marker `<base>/<workspace>.owner` is the one-writer guard, not the tab. Run `jjwork` once at session start, keep status to `done | next | needs you`, and refresh `REVIEW.md` with `/review` before `/done`. `/done` only writes the reclaim marker (`jjseat done --mark`); it never removes work. When the marker is written, close the conversation's OpenCode tab, not the shared Rex window. Never force, discard or remove a workspace.
 
-        `jjseat open <task>` reopens an idle seat; `jjseat wait`/`go` park and release one. The full lifecycle, base and safety rules are in the `jj-workspaces` skill.
+        `jjseat open <task>` reopens an idle seat; `jjseat wait [--dir <path>]`/`go` park and release one. The full lifecycle, base and safety rules are in the `jj-workspaces` skill.
       '';
       enabled = true;
       description = "Use jjseat seats with one writer per workspace";
@@ -180,6 +182,8 @@
     clean-diff-before-push = {
       content = ''
         Before `jj describe`, and again before `jjpush`, run `jj diff --stat` and `jj status` and confirm every path belongs to the concern you are landing. Files you did not touch for that concern - foreign work, editor droppings, scratch notes - are removed with `rip` (restorable via `rip -u`) or split out with `jj split`, never committed because they happened to be present. The push is the last cheap checkpoint: after a squash-merge a stray file is history.
+
+        A worker pushes only its own PR, only after the human approves the tuicr review, and only through `jjpush`; no force, no manual merge, no second writer.
       '';
       enabled = true;
       description = "Verify the diff holds only the stated concern before pushing";

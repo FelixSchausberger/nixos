@@ -83,11 +83,11 @@ Documentation, comments, and committed artifacts contain no emojis.
 
 The global rules cover `jjwork` and workspace isolation. Repository specifics:
 
-- Work in the `jjseat` seat you were started in; the primary checkout (the
-  `default` jj workspace) is read-only. A session that starts in the primary
-  must stop and ask the person to open a seat with `ctrl+alt+n` in the OpenCode
-  TUI; `ctrl+alt+t` opens a plain Rex shell. Do not create a workspace yourself.
-  Never run a second writer in one seat.
+- The read-only orchestrator runs in the primary checkout; it plans, audits,
+  spawns workers and never edits the repository. Every writer works in a
+  `jjseat`. A writer session that starts in the primary must stop and ask the
+  orchestrator to spawn a worker. Do not create a workspace yourself. Never run
+  a second writer in one seat.
 - A seat is a `jjseat` workspace under `~/.local/share/jjseat`; the Rex window
   and the OpenCode conversation tabs are views, not the seat. `seat-title`
   claims each root session's filler workspace once OpenCode reports its title.
@@ -97,12 +97,17 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   merged or the seat is empty. `/done` calls `jjseat done --mark`, which writes
   the local `done/<workspace>` tag and `<base>/<workspace>.done`; it removes
   nothing. Never force, discard or remove a workspace.
-- The seat lifecycle is `jjseat new` (or `ctrl+alt+n` in the TUI),
-  `jjseat open <task>`
-  for an idle seat, `jjseat wait`/`go` to park and release, and `jjseat gc`
-  (daily timer) to reclaim marked or stale empty/merged seats. `ctrl+alt+t`
-  opens a plain shell in the current Rex session. The first live pass is
-  `jjseat gc --dry-run`.
+- The seat lifecycle is `jjseat new` for a manual worker or `jjseat spawn` for
+  orchestrated work, `jjseat open <task>` for an idle seat, `jjseat
+  wait`/`go` to park and release, and `jjseat gc` (daily timer) to reclaim
+  marked or stale empty/merged seats. `ctrl+alt+t` opens a plain shell in the
+  current Rex session. The first live pass is `jjseat gc --dry-run`.
+- Orchestrated workers are spawned with `jjseat spawn` and tracked by
+  `<base>/<workspace>.owner`; at most two live workers. A worker stops before
+  push, the human reviews the seat diff in tuicr, and only after the approval
+  does the worker land its own PR through `jjpush`; no force, no manual merge.
+  The orchestrator verifies the merge and runs `jjseat done --mark <workspace>`.
+  A follow-up stays in the same seat and session.
 - `jjseat` never touches the primary checkout, legacy workspaces or a
   checkout outside its base. Removal is `jj workspace forget` plus `rip` into
   the shared graveyard; restore with `rip -s` and `rip -u <graveyard path>`.

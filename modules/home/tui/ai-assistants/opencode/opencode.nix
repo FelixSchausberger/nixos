@@ -73,7 +73,8 @@
   opencodeConfig = {
     "$schema" = "https://opencode.ai/config.json";
     inherit (shared) agents model;
-    # New sessions start as the orchestrator; build and plan stay selectable.
+    # New sessions start as the read-only orchestrator in the primary; the
+    # worker is selected explicitly for a seat. build and plan stay selectable.
     default_agent = "orchestrator";
     permissions = shared.permissionRules;
     # Local inference providers are not configured on this fleet; the stale
@@ -144,6 +145,7 @@
   seatTitleDir = "${config.xdg.configHome}/${configDir}/seat-title";
   newSeatDir = "${config.xdg.configHome}/${configDir}/new-seat";
   rexSeatDir = "${config.xdg.configHome}/${configDir}/rex-seat";
+  seatWatchDir = "${config.xdg.configHome}/${configDir}/seat-watch";
   osc7577Dir = "${config.xdg.configHome}/${configDir}/osc7577";
   osc7577Package = inputs.self.packages.${system}.opencode-osc7577;
   cliConfig = {
@@ -173,6 +175,9 @@
         # writes an empty claim outside a Rex pane, so a plain TUI still holds
         # the seat.
         rexSeatDir
+        # Opens a background tab for a session jjseat spawned. The owner
+        # marker, not the tab, is the claim; this watcher never focuses.
+        seatWatchDir
       ]
       # OpenCode reports its displayed session over OSC 7577 so Rex can reopen
       # it after a server restart. Inert without OSC7577_TOKEN, which only a
@@ -419,10 +424,12 @@ in {
       "${configDir}/cli.json".text = builtins.toJSON cliConfig;
       "${configDir}/AGENTS.md".text = shared.combinedRules;
       "${configDir}/agents/code-simplifier.md".text = shared.codeSimplifierAgent;
-      # The orchestrator is the primary seat agent; the reviewer is a
-      # read-only subagent. Markdown agents are auto-discovered, so they are
-      # not duplicated in the opencodeConfig.agents attrset.
+      # The orchestrator is the read-only primary; the worker is the only
+      # writer in a seat. The reviewer is a read-only subagent. Markdown agents
+      # are auto-discovered, so they are not duplicated in the
+      # opencodeConfig.agents attrset.
       "${configDir}/agents/orchestrator.md".source = ./agents/orchestrator.md;
+      "${configDir}/agents/worker.md".source = ./agents/worker.md;
       "${configDir}/agents/reviewer.md".source = ./agents/reviewer.md;
       "${configDir}/commands/review.md".source = ./commands/review.md;
       "${configDir}/commands/done.md".source = ./commands/done.md;
@@ -455,6 +462,7 @@ in {
       "${configDir}/seat-title".source = ./seat-title;
       "${configDir}/new-seat".source = ./new-seat;
       "${configDir}/rex-seat".source = ./rex-seat;
+      "${configDir}/seat-watch".source = ./seat-watch;
       "${configDir}/osc7577".source = "${osc7577Package}/share/opencode-osc7577";
     };
   };
