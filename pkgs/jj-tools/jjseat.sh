@@ -190,8 +190,7 @@ ws_session_ids() {
 
 # A live claim means an OpenCode TUI still shows the session; its tool shell
 # can write to the workspace even when no process has the directory as cwd.
-# Claims left by a dead TUI are removed here; the retired Rexume wrapper used
-# to be the only reaper.
+# Claims left by a dead TUI are removed here.
 ws_session_live() {
 	local dir="$1" id claim pid
 	local state="${XDG_STATE_HOME:-$HOME/.local/state}/opencode/rex-seat"
