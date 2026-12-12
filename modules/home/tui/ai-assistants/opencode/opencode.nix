@@ -67,13 +67,6 @@
     lib.concatStringsSep "\n" (
       ["mkdir -p $out"]
       ++ lib.mapAttrsToList (name: path: "ln -s ${path} $out/${name}") shared.sharedSkills
-      # Rexume's stub tells the agent to run `rexume skill show`, so the guide
-      # always comes from the installed binary. It stays in this store
-      # directory because the daemon rewrites ~/.agents/skills/rexume after
-      # `rexume install`, which this host never runs.
-      ++ lib.optionals (config.tui.rexume.enable or false) [
-        "ln -s ${config.tui.rexume.package}/share/rexume/skills/rexume $out/rexume"
-      ]
     )
   );
 
@@ -176,16 +169,9 @@
         # Starts a new seat and session in this TUI on ctrl+alt+n, with the
         # palette and /new-seat as fallbacks.
         newSeatDir
-      ]
-      # Rexume's TUI plugin records the conversation shown in a Rex pane, which
-      # the daemon maps back to the pane for task rounds. It must stay
-      # client-side: the shared server loads the auto-discovered plugins/
-      # directory too, and the plugin's UI imports are not a server role.
-      # rex-seat rides along: it records every open tab's pane, which resolves
-      # a moved session's block and lets jjseat refuse a second writer for a
-      # live workspace.
-      ++ lib.optionals (config.tui.rexume.enable or false) [
-        config.tui.rexume.pluginDirectory
+        # Records the TUI's live claims for jjseat's one-writer guard. It
+        # writes an empty claim outside a Rex pane, so a plain TUI still holds
+        # the seat.
         rexSeatDir
       ]
       # OpenCode reports its displayed session over OSC 7577 so Rex can reopen
@@ -197,8 +183,7 @@
     diffs.wrap = "word";
     # The tab store is shared across Rex panes so the vertical strip keeps
     # every conversation visible; each TUI claims only the sessions it has
-    # shown (seat.sessions), which keeps the rexume and one-writer claims
-    # pane-local.
+    # shown, which keeps the one-writer claims pane-local.
     tabs = {
       mode = "on";
       scope = "global";

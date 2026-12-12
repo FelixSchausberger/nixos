@@ -5,7 +5,6 @@
     ./behaviors.nix
     ./safe-rm.nix
     ./rex
-    ./rexume
     ./opencode
     ./opencode/opencode.nix
     ./opencode/store-maintenance.nix

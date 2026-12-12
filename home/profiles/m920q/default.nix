@@ -14,11 +14,6 @@
   # server would run every program as the rex account.
   tui.rex.server.enable = true;
 
-  # Rexume turns Rex panes into bounded worker rounds: the orchestrator gets
-  # a result and a blocked notice instead of reading a transcript. It runs on
-  # the server host because it watches that server's panes and processes.
-  tui.rexume.enable = true;
-
   features = {
     development = {
       enable = true;
