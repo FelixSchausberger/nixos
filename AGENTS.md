@@ -159,9 +159,9 @@ When a change needs a rebuild, test with
 Load the matching skill instead of guessing: `nix-expert` (flake, derivations,
 modules, packaging), `nix-testing` (namaka and VM tests), `jj-commit-workflow`
 (commit, describe, push), `jj-workspaces` (jjseat seats and isolation).
-Defined in this repository: `repo-audit` (flake audit, `.opencode/skills/`),
-`vitals-triage` (systemd/vitals issues) and `log-triage` (Loki/Alloy log
-findings).
+Defined in this repository: `design-audit` (plan and diff audit,
+`.opencode/skills/`), `vitals-triage` (systemd/vitals issues) and `log-triage`
+(Loki/Alloy log findings).
 
 ## AI Assistant Configuration
 
