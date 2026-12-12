@@ -13,7 +13,7 @@
         children
         pane size=1 borderless=true {
           plugin location="zjstatus" {
-            format_left   "{mode} {pipe_zjstatus_hints}"
+            format_left   "{mode} {pipe_zjhints}"
             format_center "{tabs}"
             format_right  "{pipe_opencode_quota}"
             format_space  ""
@@ -26,7 +26,7 @@
             format_hide_on_overlength "true"
             format_precedence "clr"
 
-            pipe_zjstatus_hints_format "{output}"
+            pipe_zjhints_format "{output}"
 
             // Fed by the opencode-quota-bridge user timer
             // (zellij-quota-bridge.nix) via zellij pipe.
@@ -78,10 +78,9 @@ in {
         ReadApplicationState
         ReadCliPipes
     }
-    "${defaults.paths.homeDir}/.config/zellij/plugins/zjstatus-hints.wasm" {
+    "${defaults.paths.homeDir}/.config/zellij/plugins/zjhints.wasm" {
         MessageAndLaunchOtherPlugins
         ChangeApplicationState
-        ReadCliPipes
         ReadApplicationState
     }
     "${defaults.paths.homeDir}/.config/zellij/plugins/harpoon.wasm" {
@@ -110,7 +109,7 @@ in {
 
     plugins = [
       pkgs.zjstatus
-      pkgs."zjstatus-hints"
+      pkgs.zjhints
       pkgs.harpoon-plugin
       pkgs.zellij-forgot
     ];
@@ -189,7 +188,7 @@ in {
       load_plugins = lib.mkForce {
         _children = [
           {
-            "zjstatus-hints" = {
+            "zjhints" = {
               _children = [
                 # Bound the keybind hints so they cannot overrun the bar.
                 # zellij-indicator-v2 assumes the same cap when budgeting

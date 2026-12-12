@@ -17,18 +17,19 @@ in
     regenerate pkgs/zellij-plugins/*.Cargo.lock, port the source patches, then update
     pluginTileVersion in pkgs/zellij-plugins/default.nix to zellij ${zellij.version}.''; {
     # Auto-global plugins (loaded via load_plugins / HM programs.zellij.plugins)
-    zjstatus-hints = builder.buildZellijPlugin {
-      pname = "zjstatus-hints";
-      version = "0.1.4";
-      owner = "b0o";
-      repo = "zjstatus-hints";
-      rev = "f4493113019ec78c28c420e5d092aae894967397";
-      hash = "sha256-4KceZNBUuc2+V6sER0c7eouP0KcMEqdKgSjaddSXhGY=";
-      cargoLock = ./zjstatus-hints.Cargo.lock;
-      cargoPatches = [./zjstatus-hints.patch];
+    # The upstream zjstatus-hints project is archived and marked unmaintained;
+    # zjhints is its maintained fork, 0.5.x targeting Zellij 0.46.
+    zjhints = builder.buildZellijPlugin {
+      pname = "zjhints";
+      version = "0.5.2";
+      owner = "myah-mitchell";
+      repo = "zjhints";
+      rev = "e22b7ef3fd60a6ba115763d8d603c4879086ffbc";
+      hash = "sha256-/uTs2mu3oj5v4pqTL66X5RJxTjfPrlzp4EEZ/VM01tc=";
+      cargoLock = ./zjhints.Cargo.lock;
       inherit tileVersion;
-      description = "Wrap zjstatus and render keybind hints for the current mode";
-      homepage = "https://github.com/b0o/zjstatus-hints";
+      description = "Context-aware Zellij keybinding hints for zjstatus";
+      homepage = "https://github.com/myah-mitchell/zjhints";
       license = lib.licenses.mit;
     };
     # On-demand plugins (launched via LaunchOrFocusPlugin keybind)
