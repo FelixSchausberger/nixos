@@ -356,10 +356,8 @@ in {
       tui.rex.windowsClient.enable = true;
 
       # The WSL host also runs the Rex server itself, alongside the Windows
-      # client config source. Rexume watches this server's panes and requires
-      # the local server.
+      # client config source.
       tui.rex.server.enable = true;
-      tui.rexume.enable = true;
 
       # nocheck: dangerous-shell-patterns
       xdg.configFile."wezterm/wezterm.lua".text = ''

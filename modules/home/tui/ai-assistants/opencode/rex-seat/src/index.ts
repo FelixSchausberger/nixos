@@ -1,14 +1,13 @@
-// Records the Rex pane that shows each session this TUI has visited, so a tool
-// shell can resolve REX_BLOCK from OPENCODE_SESSION_ID, including after a
-// session moves to another pane and the inherited block is stale. jjseat open
-// also reads these claims to refuse a second writer for a workspace whose
-// conversation is still open.
+// Records the TUI's claim on each OpenCode session it has shown, so jjseat
+// open can refuse a second writer for a workspace whose conversation is still
+// open. The claim carries REX_BLOCK when the TUI runs in a Rex pane and an
+// empty value outside one; jjseat only needs the live PID.
 //
 // The tab store is shared across TUI processes (tabs.scope=global keeps the
-// vertical strip complete), so the plugin claims only sessions the route has
-// shown or the new-seat plugin added to seat.sessions; a pane must not claim
-// another pane's tabs. Only the terminal client loads it (cli.json), never the
-// server role.
+// vertical strip complete), so the plugin claims only sessions this TUI has
+// shown (the current route, or a session it saw as the route that is still an
+// open tab); a pane must not claim another pane's tabs. Only the terminal
+// client loads it (cli.json), never the server role.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -42,20 +41,14 @@ const log = (message: string) => {
   if (DEBUG) console.error(`[rex-seat] ${message}`)
 }
 
-// The rexume wrapper reads the same path. An unset XDG_STATE_HOME falls back
-// to the same default on both sides.
+// jjseat reads the same path. An unset XDG_STATE_HOME falls back to the same
+// default on both sides.
 const state = join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state"), "opencode", "rex-seat")
 
 export default {
   id: "rex.seat",
   setup(context: Context) {
-    const block = process.env.REX_BLOCK
-    // Outside a Rex pane there is no block to report and no rexume command
-    // that could need one.
-    if (!block) {
-      log("not inside a Rex pane - disabled")
-      return
-    }
+    const block = process.env.REX_BLOCK ?? ""
 
     const [seat, setSeat] = context.storage.memory<SeatState>(SEAT_KEY, { initial: { sessions: [] } })
     const written = new Map<string, string>()
@@ -102,7 +95,7 @@ export default {
 
       // The tab list is global; only sessions this TUI has visited keep a
       // claim. A closed tab is forgotten so a stale claim cannot resolve a
-      // task to a pane that no longer shows the session.
+      // command to a pane that no longer shows the session.
       if (context.ui.tabs.enabled()) {
         const open = new Set<string>()
         for (const tab of context.ui.tabs.list()) {
@@ -127,7 +120,7 @@ export default {
         } catch (error) {
           // The seat is an optimisation; a read-only or full state directory
           // must not surface as an unhandled error inside the TUI, and the
-          // caller still gets rexume's own explanation.
+          // caller still gets jjseat's own explanation.
           if (!warned) {
             warned = true
             log(`could not record the seat: ${String(error)}`)
