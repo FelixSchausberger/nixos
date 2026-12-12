@@ -36,8 +36,8 @@
       {
         jj-lsp = pkgs.callPackage ../pkgs/jj-lsp {};
 
-        # Markdown viewer/editor loaded by the Rex config.
-        rex-markdown = pkgs.callPackage ../pkgs/rex-markdown {};
+        # Markdown viewer/editor for Rex panes, loaded by the Rex config.
+        rex-doc = pkgs.callPackage ../pkgs/rex-doc {};
 
         # Obsidian notes plugin loaded by the Rex config.
         rex-obsidian = pkgs.callPackage ../pkgs/rex-obsidian {};
