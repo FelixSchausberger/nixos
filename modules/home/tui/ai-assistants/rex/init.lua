@@ -47,6 +47,25 @@ else
 end
 -- rex-obsidian:end
 
+-- Plannotator plan gate and annotation. The module is installed from the
+-- package's own `rex install --print` output; a missing module leaves the rest
+-- of the keymap loading (the Windows client has no Linux binary).
+package.path = home .. "/.config/rex/?.lua;" .. package.path
+local plannotator_ok, plannotator = pcall(require, "plannotator.annotate")
+if plannotator_ok then
+  plannotator.setup{
+    placement = "popup",
+    toggle = true,
+    resume = false,
+    keys = {
+      annotate_gate = "ctrl+alt+g",
+      annotate_find = "ctrl+alt+f",
+    },
+  }
+else
+  rex.log("debug", "plannotator: " .. tostring(plannotator))
+end
+
 local function bind(key, action, args)
   rex.bind(prefix .. key, action, args)
 end
