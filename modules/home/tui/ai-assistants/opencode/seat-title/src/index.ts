@@ -7,8 +7,7 @@
 //
 // The tab store is shared across TUI processes, so an event is only this
 // TUI's when the session is the current route or one this TUI has shown. The
-// plugins record that set in storage.memory("seat.sessions"); the new-seat
-// plugin adds the sessions it creates.
+// plugins record the current route in storage.memory("seat.sessions").
 import { log } from "./config"
 import { runCommand } from "./process"
 

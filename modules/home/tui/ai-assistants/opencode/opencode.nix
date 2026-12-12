@@ -143,7 +143,6 @@
   # would race the built-in one for the pane's single program-status record.
   indicatorDir = "${config.xdg.configHome}/${configDir}/indicator-v2";
   seatTitleDir = "${config.xdg.configHome}/${configDir}/seat-title";
-  newSeatDir = "${config.xdg.configHome}/${configDir}/new-seat";
   rexSeatDir = "${config.xdg.configHome}/${configDir}/rex-seat";
   seatWatchDir = "${config.xdg.configHome}/${configDir}/seat-watch";
   osc7577Dir = "${config.xdg.configHome}/${configDir}/osc7577";
@@ -168,9 +167,6 @@
         # `jjseat title`, which renames the workspace, its description and
         # the Rex window in one guarded step; inert outside a Rex pane.
         seatTitleDir
-        # Starts a new seat and session in this TUI on ctrl+alt+n, with the
-        # palette and /new-seat as fallbacks.
-        newSeatDir
         # Records the TUI's live claims for jjseat's one-writer guard. It
         # writes an empty claim outside a Rex pane, so a plain TUI still holds
         # the seat.
@@ -460,7 +456,6 @@ in {
       );
       "${configDir}/indicator-v2".source = ./zellij-indicator-v2;
       "${configDir}/seat-title".source = ./seat-title;
-      "${configDir}/new-seat".source = ./new-seat;
       "${configDir}/rex-seat".source = ./rex-seat;
       "${configDir}/seat-watch".source = ./seat-watch;
       "${configDir}/osc7577".source = "${osc7577Package}/share/opencode-osc7577";
