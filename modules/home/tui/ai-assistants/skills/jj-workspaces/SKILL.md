@@ -37,9 +37,8 @@ own claim in the TUI that has shown it; the shared tab store does not let one
 Rex pane claim another pane's conversations.
 
 One writer per workspace. A worker is the only writer in its seat; the
-orchestrator is the read-only primary and never edits the repository. The
-orchestrator may delegate read-only checks to `explore` and `reviewer`
-subagents, never a second writer.
+orchestrator is the read-only primary and never edits the repository. It uses
+read, glob and grep for checks and does not spawn subagents.
 
 ## Orchestrated workers
 
@@ -141,9 +140,12 @@ workspace.
 4. Finish. `/done` calls `jjseat done --mark`, which runs the same state and
    PR checks as removal, writes the local `done/<workspace>` bookmark at
    `<workspace>@`, and writes `<base>/<workspace>.done`. It removes nothing.
-   It also clears the owner marker and any wait marker. For an orchestrated
-   worker the orchestrator verifies the merge and runs
-   `jjseat done --mark <workspace>`; the worker itself does not need jjseat.
+   It also clears the owner marker and any wait marker. `done --mark` refuses
+   `--force`; it may mark the current workspace, and it may mark another
+   workspace only when that workspace's owner marker names the caller's
+   `OPENCODE_SESSION_ID` as the orchestrator. For an orchestrated worker the
+   orchestrator verifies the merge and runs `jjseat done --mark <workspace>`;
+   the worker itself does not need jjseat.
    Close the conversation's OpenCode tab; the Rex window stays for its other
    conversations, and the daily `jjseat gc` reclaims the seat after the live
    process is gone.
@@ -153,8 +155,12 @@ workspace.
    workspaces, unpushed/in-flight/conflicted work, live processes, recent
    sessions and entries inside the age gate (empty + empty description 6 h,
    otherwise 24 h), and runs the PR guard before removing `empty`/`merged` work
-   or a marked seat. `--dry-run` prints every decision and changes nothing; the
-   first live pass is a dry run.
+   or a marked seat. A workspace whose directory is missing is kept by default;
+   `gc --force` or `JJSEAT_GC_MISSING=remove` is the explicit opt-in, and the
+   parent, wait, owner, live, session, state and PR holds still apply. An
+   unarchived owner keeps its seat regardless of `JJSEAT_SESSION_AGE`; only an
+   archived owner releases it. `--dry-run` prints every decision and changes
+   nothing; the first live pass is a dry run.
 
    Removal is `jj workspace forget` plus `rip <dir>`. The commit stays in the
    repository and the directory goes to the shared graveyard; restore with
@@ -177,7 +183,8 @@ workspace.
 ```text
 jjseat new [--no-exec] [name]         create/reopen, direnv allow, exec opencode2
 jjseat open [--no-exec] [--force] <name>
-                                      reopen an idle workspace; clear .done
+                                      reopen an idle workspace; clear .done after
+                                      a successful TUI exit
 jjseat spawn <task> --brief <path> [--report <path>] [--agent worker]
                                       fresh worker seat, owner marker, queued brief
 jjseat workers [--json]               orchestrated workers: state, outcome, PR, report
@@ -187,24 +194,26 @@ jjseat primary                        print the primary checkout root
 jjseat title [--dir <path>] [--no-window] <text...>
                                       claim a filler description + Rex window
 jjseat session-dir <id>               print a live OpenCode session's directory
-jjseat done [--mark|--force] [name]   safety-checked forget + rip
+jjseat done [--mark] [--force] [name] safety-checked forget + rip
 jjseat rm --force <name>              explicit discard only
 jjseat ls                             diagnostic table
-jjseat gc [--dry-run]                 age/liveness/session/PR-aware reclaim
+jjseat gc [--dry-run] [--force]       age/liveness/session/PR-aware reclaim
 jjseat wait [--dir <path>] [reason...] / go
                                       park / release a seat, optionally by path
 ```
 
-`--force` on `done` skips only the live/session refusal; the state and PR
-checks still apply. `rm --force` is the only discard: it refuses the primary,
-the current workspace, a checkout outside the base and a live process, then
-forgets and rips after the "DISCARDS WORK" warning. `/done` never calls it.
+`--force` on `done` skips only the live/session refusal; it is refused with
+`--mark`. The state and PR checks still apply. `rm --force` is the only discard:
+it refuses the primary, the current workspace, a checkout outside the base and
+a live process, then forgets and rips after the "DISCARDS WORK" warning. `/done`
+never calls it.
 
 The session hold is `JJSEAT_SESSION_AGE` (default 7 days): an unarchived
 OpenCode session whose `session_v2.directory` is the workspace keeps it. The
-query opens `OPENCODE_DB` (default
-`~/.local/share/opencode/opencode.db`) read-only and is silent when the DB or
-schema is absent.
+owner marker is stronger: an unarchived owner keeps its seat even after that
+window, and only an archived owner releases it. The query opens `OPENCODE_DB`
+(default `~/.local/share/opencode/opencode.db`) read-only and is silent when
+the DB or schema is absent.
 
 ## Safety
 
@@ -214,9 +223,11 @@ schema is absent.
   its `.done` marker or a stale owner marker.
 - The owner marker is the one-writer guard for an orchestrated worker. `spawn`
   refuses a live owner and the live-worker limit; `open` refuses a seat whose
-  owner session is still unarchived, and `--force` does not bypass it;
-  `done --mark`, `gc` and `rm` clear the marker. A popup or a tab is not a
-  claim.
+  owner session is still unarchived, and `--force` does not bypass it; an
+  unarchived owner keeps the seat through `gc`; only an archived owner releases
+  it. `done --mark` requires the current seat or an owner marker naming the
+  caller's `OPENCODE_SESSION_ID` as the orchestrator; `gc` and `rm` clear the
+  marker with the reclaimed seat. A popup or a tab is not a claim.
 - A workspace whose jj root is unknown is skipped, never mapped to a fabricated
   base path that could match a legacy workspace.
 - The PR guard is fail-closed. `empty` and `merged` are safe only when no

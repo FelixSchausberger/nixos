@@ -16,6 +16,7 @@
       (old.passthru or {})
       // {
         tests.spawn = callPackage ./tests/spawn.nix {jjseat = jjseatBase;};
+        tests.safety = callPackage ./tests/safety.nix {jjseat = jjseatBase;};
       };
   });
 in {

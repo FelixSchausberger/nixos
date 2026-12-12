@@ -106,6 +106,12 @@
         };
       })
       // {
+        # The safety matrix covers gc/done/open/spawn reclaim decisions; the
+        # spawn test was previously a passthru only. Both run under
+        # `nix flake check` so the shipped shell is exercised.
+        jjseat-safety = self.packages.${system}.jjseat.tests.safety;
+        jjseat-spawn = self.packages.${system}.jjseat.tests.spawn;
+
         # The daemon's Prometheus vocabulary is a contract with the homepage
         # cards, the health dashboard and the alert rules; an upstream rename
         # silently empties those surfaces otherwise. The daemon source is the
