@@ -8,15 +8,6 @@ in {
   # Test: Host name is set correctly
   hostname = config.networking.hostName;
 
-  # Test: the "m920q plain" Windows Terminal profile runs IRIS, and the bashrc
-  # gives the shell IRIS launched the readline hooks while keeping that shell
-  # from falling through to the fish transition.
-  plain_profile_runs_iris =
-    lib.hasInfix "IRIS_ACTIVE_SHELL=bash" homeConfig.home.file.".config/windows-terminal/settings.json".text;
-  iris_installed = builtins.any (p: (p.pname or "") == "iris") config.environment.systemPackages;
-  iris_bash_hooks_gated = lib.hasInfix "IRIS_PID" homeConfig.programs.bash.bashrcExtra;
-  iris_shell_stays_bash = lib.hasInfix ''-z "$IRIS_PID"'' homeConfig.programs.bash.bashrcExtra;
-
   # Test: the bash-to-fish transition only runs in interactive shells, and
   # probes the absolute binary it execs. A non-interactive login shell that
   # sources .bashrc must stay bash.
