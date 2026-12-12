@@ -35,9 +35,39 @@ conversation, the Rex window in one guarded step. Each conversation keeps its
 own claim in the TUI that has shown it; the shared tab store does not let one
 Rex pane claim another pane's conversations.
 
-One writer per workspace. The orchestrator is the only writer in a seat; it may
-delegate read-only checks to `explore` and `reviewer` subagents, never a second
-writer.
+One writer per workspace. A worker is the only writer in its seat; the
+orchestrator is the read-only primary and never edits the repository. The
+orchestrator may delegate read-only checks to `explore` and `reviewer`
+subagents, never a second writer.
+
+## Orchestrated workers
+
+The orchestrator spawns a worker in a fresh seat at `main@origin`; the owner
+marker is the one-writer guard, not a background tab:
+
+```text
+jjseat spawn <task> --brief <path> [--report <path>] [--agent worker]
+jjseat workers [--json]
+jjseat tell <workspace> <message...>
+jjseat done --mark <workspace>
+```
+
+`spawn` creates the workspace, creates the root session at that directory with
+the `worker` agent and `metadata.jjseat`, writes `<base>/<workspace>.owner`
+(session, orchestrator, task, brief, report), then queues the brief as the
+session's first prompt. It refuses an existing workspace name and a live owner,
+and defaults to at most `JJSEAT_MAX_WORKERS=2` live workers. A failed session
+creation leaves the fresh workspace in place; the caller reports it instead of
+discarding it. The TUI watcher opens the worker's tab from `metadata.jjseat`;
+background tabs are not claims.
+
+`workers` reports each owner's workspace, session, agent, jj state, session
+outcome, PR and report. `tell` queues a prompt on the owner session. `wait
+--dir <seat>` parks a seat from the primary, and `block` prints this session's
+Rex block from the live `rex-seat` claim for callers that target a Rex action.
+`done --mark`, `gc` and `rm` remove the owner marker with the seat. `open`
+refuses a seat whose owner session is still unarchived and clears the stale
+marker once it is archived; `--force` does not bypass the owner.
 
 ## When to Use
 
@@ -74,6 +104,11 @@ creates a second workspace.
    that already exists reopens when idle and refuses when a live process or
    OpenCode tab claim holds it. Filler collisions get `-2..-9`.
 
+   For orchestrated work the orchestrator runs
+   `jjseat spawn <task> --brief <path>`; the new workspace stays at
+   `main@origin`, the worker session carries `metadata.jjseat`, and the TUI
+   watcher opens its tab. The worker is the only writer in that seat.
+
 2. Claim the title. Do not invent a title if the plugin is off. Filler
    descriptions matching `^t-[0-9]{4,6}(-[0-9])?: started from main@origin$`
    are replaceable once; a real description is never rewritten. The plugin
@@ -93,10 +128,15 @@ creates a second workspace.
    Keep status to `done | next | needs you`; never paste transcripts.
    `REVIEW.md` is gitignored: it is workspace-local state, and an untracked
    packet would be snapshotted by jj and block the `/done` state check.
+   An orchestrated worker writes its report at the path in the owner marker
+   and stops before push; the orchestrator relays the human's decision.
 
 4. Finish. `/done` calls `jjseat done --mark`, which runs the same state and
    PR checks as removal, writes the local `done/<workspace>` bookmark at
    `<workspace>@`, and writes `<base>/<workspace>.done`. It removes nothing.
+   It also clears the owner marker and any wait marker. For an orchestrated
+   worker the orchestrator verifies the merge and runs
+   `jjseat done --mark <workspace>`; the worker itself does not need jjseat.
    Close the conversation's OpenCode tab; the Rex window stays for its other
    conversations, and the daily `jjseat gc` reclaims the seat after the live
    process is gone.
@@ -117,8 +157,8 @@ creates a second workspace.
 6. Park. When a seat waits on the outside world:
 
    ```text
-   jjseat wait [reason...]   # write <base>/<workspace>.wait
-   jjseat go                 # release it
+   jjseat wait [--dir <path>] [reason...]  # write <base>/<workspace>.wait
+   jjseat go                               # release it
    ```
 
    `jjseat gc` keeps a parked workspace whatever its commit state. Waits older
@@ -129,7 +169,13 @@ creates a second workspace.
 
 ```text
 jjseat new [--no-exec] [name]         create/reopen, direnv allow, exec opencode2
-jjseat open [--force] <name>          reopen an idle workspace; clear .done
+jjseat open [--no-exec] [--force] <name>
+                                      reopen an idle workspace; clear .done
+jjseat spawn <task> --brief <path> [--report <path>] [--agent worker]
+                                      fresh worker seat, owner marker, queued brief
+jjseat workers [--json]               orchestrated workers: state, outcome, PR, report
+jjseat tell <workspace> <message...>  queue a prompt on the owner session
+jjseat block                          print this session's Rex block
 jjseat title [--dir <path>] [--no-window] <text...>
                                       claim a filler description + Rex window
 jjseat session-dir <id>               print a live OpenCode session's directory
@@ -137,7 +183,8 @@ jjseat done [--mark|--force] [name]   safety-checked forget + rip
 jjseat rm --force <name>              explicit discard only
 jjseat ls                             diagnostic table
 jjseat gc [--dry-run]                 age/liveness/session/PR-aware reclaim
-jjseat wait [reason...] / go          park / release
+jjseat wait [--dir <path>] [reason...] / go
+                                      park / release a seat, optionally by path
 ```
 
 `--force` on `done` skips only the live/session refusal; the state and PR
@@ -156,7 +203,12 @@ schema is absent.
 - Scope is the jjseat base. `done`, `rm`, `gc`, `title`, `wait` and `go` refuse
   or skip the primary checkout, legacy workspaces and checkouts elsewhere.
   `open` may reopen an existing workspace but never mutates it beyond clearing
-  its `.done` marker.
+  its `.done` marker or a stale owner marker.
+- The owner marker is the one-writer guard for an orchestrated worker. `spawn`
+  refuses a live owner and the live-worker limit; `open` refuses a seat whose
+  owner session is still unarchived, and `--force` does not bypass it;
+  `done --mark`, `gc` and `rm` clear the marker. A background tab is not a
+  claim.
 - A workspace whose jj root is unknown is skipped, never mapped to a fabricated
   base path that could match a legacy workspace.
 - The PR guard is fail-closed. `empty` and `merged` are safe only when no

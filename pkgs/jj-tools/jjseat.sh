@@ -58,6 +58,7 @@ ws_root_for() {
 dir_for() { printf '%s/ws-%s' "$base" "$1"; }
 wait_marker_for() { printf '%s/%s.wait' "$base" "$1"; }
 done_marker_for() { printf '%s/%s.done' "$base" "$1"; }
+owner_marker_for() { printf '%s/%s.owner' "$base" "$1"; }
 name_for_dir() {
 	local here name wsroot
 	here="$(realpath -m "$1")"
@@ -215,6 +216,101 @@ ws_session_live() {
 # True when any entry under the workspace changed at or after the epoch.
 ws_touched_since() { [ -n "$(find "$1" -newermt "@$2" -print -quit 2>/dev/null)" ]; }
 
+# The owner marker records the worker session that claimed an orchestrated
+# seat. It is the one-writer guard and the report handoff; a background tab is
+# not a claim, so the session record, not the TUI, decides liveness.
+owner_session() {
+	local id
+	id="$(sed -n 's/^session=//p' "$(owner_marker_for "$1")" 2>/dev/null | head -1)"
+	case "$id" in
+	ses_*) ;;
+	*) die "owner marker for '$1' has no valid session" ;;
+	esac
+	case "$id" in
+	*[!A-Za-z0-9_]*) die "owner marker for '$1' has an invalid session" ;;
+	esac
+	printf '%s\n' "$id"
+}
+
+# 0 live (unarchived), 1 archived, anything else unknown. A missing database
+# or row is unknown: callers fail closed rather than assume a seat is free.
+session_archived() {
+	local id="$1" db out
+	case "$id" in
+	ses_*) ;;
+	*) return 2 ;;
+	esac
+	case "$id" in
+	*[!A-Za-z0-9_]*) return 2 ;;
+	esac
+	db="$(session_db)"
+	[ -r "$db" ] || return 2
+	out="$(sqlite3 -cmd '.timeout 2000' "file:$db?mode=ro" \
+		"select case when time_archived is null then 0 else 1 end from session_v2 where id = '$id' limit 1;" 2>/dev/null)" || return 2
+	case "$out" in 0 | 1) printf '%s\n' "$out" ;; *) return 2 ;; esac
+}
+
+session_field() {
+	local id="$1" field="$2" db
+	case "$id" in
+	ses_*) ;;
+	*) return 0 ;;
+	esac
+	case "$id" in
+	*[!A-Za-z0-9_]*) return 0 ;;
+	esac
+	case "$field" in agent | idle_outcome | time_archived | time_updated) ;; *) return 1 ;; esac
+	db="$(session_db)"
+	[ -r "$db" ] || return 0
+	sqlite3 -cmd '.timeout 2000' "file:$db?mode=ro" \
+		"select coalesce($field, '') from session_v2 where id = '$id' limit 1;" 2>/dev/null || true
+}
+
+owner_live_count() {
+	local db marker id live=0
+	db="$(session_db)"
+	[ -r "$db" ] || die "session database is not readable: $db"
+	for marker in "$base"/*.owner; do
+		[ -f "$marker" ] || continue
+		id="$(sed -n 's/^session=//p' "$marker" | head -1)"
+		case "$(session_archived "$id" 2>/dev/null)" in
+		1) ;;
+		*) live=$((live + 1)) ;;
+		esac
+	done
+	printf '%s\n' "$live"
+}
+
+write_owner() {
+	local ws="$1" sid="$2" orch="$3" task="$4" brief="$5" report="$6" dir="$7"
+	(
+		umask 077
+		printf 'session=%s\norchestrator=%s\ntask=%s\nworkspace=%s\nbrief=%s\nreport=%s\ndir=%s\ncreated=%s\n' \
+			"$sid" "$orch" "$task" "$ws" "$brief" "$report" "$dir" "$(date +%s)" >"$(owner_marker_for "$ws")"
+	)
+}
+
+# One API call for both orchestrated workers and manual seats. The shared
+# server owns the session; a missing server is a hard failure. The caller
+# writes the owner marker or opens the TUI at the returned id.
+session_create() {
+	local dir="$1" agent="$2" title="$3" metadata="${4:-null}" payload out id
+	command -v opencode >/dev/null 2>&1 || die "opencode is not on PATH"
+	[ -d "$dir" ] || die "session directory is missing: $dir"
+	payload="$(jq -n --arg dir "$dir" --arg agent "$agent" --arg title "$title" --argjson metadata "$metadata" \
+		'{location: {directory: $dir}, agent: $agent, title: $title} + (if $metadata == null then {} else {metadata: $metadata} end)')" ||
+		die "cannot build the session request"
+	out="$(opencode api post /api/session -d "$payload" 2>/dev/null)" ||
+		die "cannot create the session; is the OpenCode server running?"
+	id="$(printf '%s' "$out" | jq -r '.data.id // empty' 2>/dev/null)" ||
+		die "cannot read the session response"
+	case "$id" in
+	ses_*) ;;
+	*) die "opencode did not return a session id" ;;
+	esac
+	printf '%s\n' "$id"
+}
+
 gh_repo() {
 	local url
 	url="$(jj git remote list 2>/dev/null | sed -n 's/^origin[[:space:]]\{1,\}//p')"
@@ -292,6 +388,183 @@ pr_safe() {
 	return 0
 }
 
+cmd_spawn() {
+	local task="" brief="" report="" agent=worker orchestrator="${OPENCODE_SESSION_ID:-}" slug ws dir sid metadata max
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+		--brief)
+			shift
+			[ "$#" -gt 0 ] || die "--brief needs a path"
+			brief="$1"
+			shift
+			;;
+		--report)
+			shift
+			[ "$#" -gt 0 ] || die "--report needs a path"
+			report="$1"
+			shift
+			;;
+		--agent)
+			shift
+			[ "$#" -gt 0 ] || die "--agent needs a name"
+			agent="$1"
+			shift
+			;;
+		--)
+			shift
+			break
+			;;
+		-*) die "unknown flag $1" ;;
+		*)
+			[ -z "$task" ] || die "spawn takes one task"
+			task="$1"
+			shift
+			;;
+		esac
+	done
+	[ -n "$task" ] || die "spawn needs a task"
+	[ -n "$brief" ] || die "spawn needs --brief <path>"
+	[ -r "$brief" ] || die "brief is not readable: $brief"
+	slug="$(slugify "$task")"
+	[ -n "$slug" ] || die "the task does not produce a workspace name"
+	valid_ws "$slug" || die "invalid workspace name '$slug'"
+	[ "$slug" = default ] && die "the name 'default' is reserved"
+	ws="$slug"
+	if ws_exists "$ws" || [ -e "$(dir_for "$ws")" ]; then
+		die "a workspace named '$ws' already exists; choose another task"
+	fi
+	max="${JJSEAT_MAX_WORKERS:-2}"
+	case "$max" in '' | *[!0-9]*) die "JJSEAT_MAX_WORKERS must be a number" ;; esac
+	command -v opencode >/dev/null 2>&1 || die "opencode is not on PATH"
+	opencode api get /api/info >/dev/null 2>&1 || die "the OpenCode server is unreachable"
+	[ "$(owner_live_count)" -lt "$max" ] || die "already the maximum of $max live workers; land or archive one"
+	dir="$(dir_for "$ws")"
+	report="${report:-$base/$ws.report}"
+	jj workspace add "$dir" --name "$ws" -r main@origin -m "$task: started from main@origin" --no-colocate >/dev/null
+	metadata="$(jq -n --arg task "$task" --arg ws "$ws" --arg orch "$orchestrator" \
+		'{jjseat: {task: $task, workspace: $ws, orchestrator: $orch}}')"
+	if ! sid="$(session_create "$dir" "$agent" "$task" "$metadata")"; then
+		info "workspace created at $dir but no session was started"
+		info "inspect the OpenCode server, or remove it with 'jjseat rm --force $ws'"
+		exit 1
+	fi
+	write_owner "$ws" "$sid" "$orchestrator" "$task" "$brief" "$report" "$dir"
+	if ! opencode api post "/api/session/$sid/prompt" \
+		-d "$(jq -n --arg text "Read and execute the brief at $brief. Work only in this seat; stop before push and wait for the orchestrator to relay the human's decision." '{text: $text, delivery: "queue"}')" >/dev/null 2>&1; then
+		info "the session exists but the brief prompt could not be queued"
+		info "retry with: jjseat tell $ws 'read $brief'"
+	fi
+	info "spawned '$ws' in $dir"
+	info "session: $sid"
+	info "report: $report"
+}
+
+cmd_workers() {
+	local json=0 marker ws dir sid agent state outcome pr report task orch archived idle prline prstate prurl
+	local -a records=()
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+		--json)
+			json=1
+			shift
+			;;
+		-*) die "unknown flag $1" ;;
+		*) die "unexpected argument $1" ;;
+		esac
+	done
+	if [ "$json" = 0 ]; then
+		printf '%-28s %-28s %-8s %-10s %-10s %-6s %s\n' WORKSPACE SESSION AGENT STATE OUTCOME PR REPORT
+	fi
+	for marker in "$base"/*.owner; do
+		[ -f "$marker" ] || continue
+		ws="$(basename "$marker" .owner)"
+		sid="$(sed -n 's/^session=//p' "$marker" | head -1)"
+		task="$(sed -n 's/^task=//p' "$marker" | head -1)"
+		orch="$(sed -n 's/^orchestrator=//p' "$marker" | head -1)"
+		report="$(sed -n 's/^report=//p' "$marker" | head -1)"
+		dir="$(ws_root_for "$ws")"
+		state="stale"
+		if [ -n "$dir" ] && [ -d "$dir" ]; then
+			state="$(state_of "$ws" 2>/dev/null || printf unknown)"
+			state="${state%%$'\t'*}"
+		fi
+		agent="$(session_field "$sid" agent 2>/dev/null || true)"
+		agent="${agent:--}"
+		idle="$(session_field "$sid" idle_outcome 2>/dev/null || true)"
+		archived="$(session_field "$sid" time_archived 2>/dev/null || true)"
+		if [ -n "$archived" ]; then
+			outcome=archived
+		elif [ -n "$idle" ]; then
+			outcome="$idle"
+		else
+			outcome=active
+		fi
+		pr="-"
+		prstate=""
+		prurl=""
+		prline="$(pr_guard "$ws" 2>/dev/null | head -1 || true)"
+		if [ -n "$prline" ]; then
+			IFS=$'\t' read -r prstate _ prurl <<<"$prline"
+			pr="${prurl:-$prstate}"
+		fi
+		if [ "$json" = 1 ]; then
+			records+=("$(jq -n --arg ws "$ws" --arg session "$sid" --arg agent "$agent" --arg state "$state" --arg outcome "$outcome" --arg pr "$pr" --arg report "$report" --arg task "$task" --arg orchestrator "$orch" \
+				'{workspace: $ws, session: $session, agent: $agent, state: $state, outcome: $outcome, pr: (if $pr == "-" then null else $pr end), report: $report, task: $task, orchestrator: $orchestrator}')")
+		else
+			printf '%-28s %-28s %-8s %-10s %-10s %-6s %s\n' "$ws" "$sid" "$agent" "$state" "$outcome" "$pr" "$report"
+		fi
+	done
+	if [ "$json" = 1 ]; then
+		if [ "${#records[@]}" -eq 0 ]; then
+			printf '[]\n'
+		else
+			printf '%s\n' "${records[@]}" | jq -s '.'
+		fi
+	fi
+}
+
+cmd_tell() {
+	local ws="${1:-}" text sid
+	[ -n "$ws" ] || die "tell needs a workspace"
+	shift || true
+	text="$*"
+	[ -n "$text" ] || die "tell needs a message"
+	[ -f "$(owner_marker_for "$ws")" ] || die "no owner marker for '$ws'"
+	sid="$(owner_session "$ws")"
+	case "$(session_archived "$sid" 2>/dev/null)" in
+	0) ;;
+	*) die "the owner session for '$ws' is not live" ;;
+	esac
+	opencode api post "/api/session/$sid/prompt" \
+		-d "$(jq -n --arg text "$text" '{text: $text, delivery: "queue"}')" >/dev/null ||
+		die "cannot queue the message for '$ws'"
+	info "queued a message for '$ws'"
+}
+
+cmd_block() {
+	local id="${OPENCODE_SESSION_ID:-}" state file pid found=""
+	[ -n "$id" ] || die "OPENCODE_SESSION_ID is not set"
+	case "$id" in
+	ses_*) ;;
+	*) die "invalid OPENCODE_SESSION_ID '$id'" ;;
+	esac
+	case "$id" in
+	*[!A-Za-z0-9_]*) die "invalid OPENCODE_SESSION_ID '$id'" ;;
+	esac
+	state="${XDG_STATE_HOME:-$HOME/.local/state}/opencode/rex-seat"
+	[ -d "$state" ] || die "no Rex claim directory: $state"
+	for file in "$state/$id".*; do
+		[ -f "$file" ] || continue
+		pid="${file##*.}"
+		[ -d "/proc/$pid" ] || continue
+		tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q 'opencode' || continue
+		[ -n "$found" ] && die "more than one live Rex claim for '$id'"
+		found="$(cat "$file")"
+	done
+	[ -n "$found" ] || die "no live Rex claim for '$id'; open the conversation in the TUI first"
+	printf '%s\n' "$found"
+}
+
 cmd_new() {
 	local title="" ws dir desc slug named=0 no_exec=0 n=2
 	local -a extra=()
@@ -362,7 +635,7 @@ cmd_new() {
 }
 
 cmd_open() {
-	local ws="" dir no_exec=0 force=0
+	local ws="" dir no_exec=0 force=0 owner
 	local -a extra=()
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
@@ -395,6 +668,14 @@ cmd_open() {
 	dir="$(ws_root_for "$ws")"
 	[ -n "$dir" ] || die "cannot resolve the directory of '$ws'; refusing"
 	[ -d "$dir" ] || die "workspace directory is missing: $dir"
+	if [ -f "$(owner_marker_for "$ws")" ]; then
+		owner="$(owner_session "$ws")"
+		case "$(session_archived "$owner" 2>/dev/null)" in
+		0) die "'$ws' has a live owner session; archive it before opening" ;;
+		1) rip "$(owner_marker_for "$ws")" ;;
+		*) die "cannot determine the owner session state for '$ws'; refusing" ;;
+		esac
+	fi
 	if [ "$force" = 0 ]; then
 		ws_live "$dir" && die "'$ws' already has a live process; close it first, or --force"
 		ws_session_live "$dir" && die "'$ws' has a live OpenCode session; close its tab first, or --force"
@@ -597,11 +878,13 @@ cmd_done() {
 	bookmark_done "$name"
 	if [ "$mark" = 1 ]; then
 		[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
+		[ -f "$(owner_marker_for "$name")" ] && rip "$(owner_marker_for "$name")"
 		printf '%s\n%s\n%s\n' "$(date +%s)" "$state" "${desc:-}" >"$(done_marker_for "$name")"
 		info "marked '$name' done ($state); close its Rex tab, then 'jjseat gc' will reclaim it"
 		return 0
 	fi
 	[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
+	[ -f "$(owner_marker_for "$name")" ] && rip "$(owner_marker_for "$name")"
 	[ -f "$(done_marker_for "$name")" ] && rip "$(done_marker_for "$name")"
 	jj workspace forget "$name"
 	[ -d "$dir" ] && rip "$dir"
@@ -643,6 +926,7 @@ cmd_gc() {
 			else
 				[ -f "$(done_marker_for "$name")" ] && rip "$(done_marker_for "$name")"
 				[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
+				[ -f "$(owner_marker_for "$name")" ] && rip "$(owner_marker_for "$name")"
 				jj workspace forget "$name"
 				info "forgot '$name' (directory missing)"
 			fi
@@ -701,6 +985,7 @@ cmd_gc() {
 			else
 				rip "$(done_marker_for "$name")"
 				[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
+				[ -f "$(owner_marker_for "$name")" ] && rip "$(owner_marker_for "$name")"
 				jj workspace forget "$name"
 				rip "$dir"
 				info "forgot '$name' (done marker, no live process)"
@@ -732,6 +1017,7 @@ cmd_gc() {
 			info "would forget '$name' ($state)"
 		else
 			[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
+			[ -f "$(owner_marker_for "$name")" ] && rip "$(owner_marker_for "$name")"
 			jj workspace forget "$name"
 			rip "$dir"
 			info "forgot '$name' ($state)"
@@ -740,8 +1026,24 @@ cmd_gc() {
 }
 
 cmd_wait() {
-	local name reason="$*" dir marker
-	name="$(current_name)" || die "not inside a registered workspace"
+	local name reason marker dir=""
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+		--dir)
+			shift
+			[ "$#" -gt 0 ] || die "--dir needs a path"
+			dir="$1"
+			shift
+			;;
+		*) break ;;
+		esac
+	done
+	reason="$*"
+	if [ -n "$dir" ]; then
+		name="$(name_for_dir "$dir")" || die "not inside a registered workspace: $dir"
+	else
+		name="$(current_name)" || die "not inside a registered workspace"
+	fi
 	[ "$name" = default ] && die "the primary checkout is not a seat"
 	dir="$(ws_root_for "$name")"
 	[ -n "$dir" ] || die "cannot resolve the directory of '$name'; refusing"
@@ -800,6 +1102,7 @@ cmd_rm() {
 	ws_live "$dir" && die "'$name' still has a live process; close it first"
 	info "DISCARDS WORK: removing '$name' and sending $dir to the graveyard"
 	[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
+	[ -f "$(owner_marker_for "$name")" ] && rip "$(owner_marker_for "$name")"
 	[ -f "$(done_marker_for "$name")" ] && rip "$(done_marker_for "$name")"
 	jj workspace forget "$name"
 	rip "$dir"
@@ -807,13 +1110,17 @@ cmd_rm() {
 }
 
 sub="${1:-}"
-[ -n "$sub" ] || die "usage: jjseat new [--no-exec] [name] | open [--no-exec] [--force] <name> | title [--dir <path>] [--no-window] <text> | session-dir <id> | ls | done [--mark] | rm --force <name> | gc [--dry-run] | wait | go"
+[ -n "$sub" ] || die "usage: jjseat new [--no-exec] [name] | open [--no-exec] [--force] <name> | title [--dir <path>] [--no-window] <text> | session-dir <id> | spawn <task> --brief <path> [--report <path>] [--agent <id>] | workers [--json] | tell <workspace> <message...> | block | ls | done [--mark] | rm --force <name> | gc [--dry-run] | wait [--dir <path>] [reason...] | go"
 shift || true
 case "$sub" in
 new) cmd_new "$@" ;;
 open) cmd_open "$@" ;;
 title) cmd_title "$@" ;;
 session-dir) cmd_session_dir "$@" ;;
+spawn) cmd_spawn "$@" ;;
+workers) cmd_workers "$@" ;;
+tell) cmd_tell "$@" ;;
+block) cmd_block "$@" ;;
 ls | list) cmd_ls "$@" ;;
 done) cmd_done "$@" ;;
 rm) cmd_rm "$@" ;;
