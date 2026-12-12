@@ -8,6 +8,13 @@
   cfg = config.tui.rex;
   enabled = cfg.enable || cfg.server.enable;
   system = pkgs.stdenv.hostPlatform.system;
+  plannotator = inputs.self.packages.${system}.plannotator-tui;
+  # The package prints the module that names its own store path. Generating it
+  # at build time keeps the read-only Home Manager tree unmodified; the Windows
+  # client has no module and skips the require with pcall.
+  annotateModule = pkgs.runCommand "plannotator-annotate.lua" {} ''
+    ${plannotator}/bin/plannotator-tui rex install --print > $out
+  '';
 in {
   imports = [inputs.rex.homeManagerModules.default];
 
@@ -47,7 +54,11 @@ in {
       home.file.".config/rex/rex-obsidian".source = "${inputs.self.packages.${system}.rex-obsidian}/share/rex-obsidian";
 
       # rdxt renders Markdown in-process; no external renderer is installed.
-      home.packages = [inputs.self.packages.${system}.rex-doc];
+      home.packages = [inputs.self.packages.${system}.rex-doc plannotator];
+
+      # The plan gate and annotate actions load this module from init.lua; the
+      # package's binary is on PATH for the launchers.
+      xdg.configFile."rex/plannotator/annotate.lua".source = annotateModule;
 
       # Rex installs the skill for OpenCode (no hook is available for it yet).
       # The activation is idempotent and keeps the skill in step with Rex.

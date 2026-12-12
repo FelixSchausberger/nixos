@@ -42,6 +42,9 @@
         # Obsidian notes plugin loaded by the Rex config.
         rex-obsidian = pkgs.callPackage ../pkgs/rex-obsidian {};
 
+        # Terminal Markdown and diff annotator used by the Rex plan gate.
+        plannotator-tui = pkgs.callPackage ../pkgs/plannotator-tui {};
+
         wallpaper-conditions = pkgs.callPackage ../pkgs/wallpaper-conditions {};
 
         # Instant AI Git Commit message generator (from nixpkgs)
