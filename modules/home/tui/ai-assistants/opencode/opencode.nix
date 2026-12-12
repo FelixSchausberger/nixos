@@ -429,6 +429,7 @@ in {
       "${configDir}/agents/reviewer.md".source = ./agents/reviewer.md;
       "${configDir}/commands/review.md".source = ./commands/review.md;
       "${configDir}/commands/done.md".source = ./commands/done.md;
+      "${configDir}/commands/walkthrough.md".source = ./commands/walkthrough.md;
       # TokenScope reads this from the canonical $XDG_CONFIG_HOME/opencode
       # rather than the plugin host, so declaring it here keeps the fleet's
       # flags explicit instead of inheriting the plugin's defaults. The schema

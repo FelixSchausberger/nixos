@@ -310,6 +310,72 @@ rex.action{
   end,
 }
 
+-- Background review for an orchestrated worker. The orchestrator runs
+-- `rex do -b <block> worker_review dir=<seat>`; the layer opens unfocused and
+-- the human focuses it when ready. A second call closes and reopens it so the
+-- walkthrough comments added in between are loaded. The action never sends
+-- keys or focuses the review.
+rex.action{
+  name = "worker_review",
+  title = "Worker review",
+  args = { dir = "string" },
+  run = function(ctx, args)
+    local dir = args.dir
+    local home = os.getenv("HOME") or ""
+    local base = home .. "/.local/share/jjseat"
+    if dir == nil or dir == "" or dir:sub(1, #base) ~= base then
+      error("worker_review needs a seat under " .. base, 0)
+    end
+    local open = find_floating("worker-review")
+    if open ~= nil then
+      close_floating(open)
+    end
+    local stat = rex.exec.session(
+      { "jj", "diff", "--stat", "-r", "main@origin..@" },
+      { cwd = dir, timeout = 5 })
+    if stat == nil or not stat.ok then
+      flash("Review check failed")
+      return
+    end
+    if stat.output:match("^%s*$") or stat.output:match("^%s*0 files changed,") then
+      flash("No changes to review")
+      return
+    end
+    local packet = rex.exec.session(
+      { "test", "-f", "REVIEW.md" },
+      { cwd = dir, timeout = 5 })
+    if packet == nil or not packet.ok then
+      flash("Run /review first")
+      return
+    end
+    local layer, lerr = rex.session.new_layer{
+      bounds = { 0.04, 0.04, 0.92, 0.92 },
+      focus = false,
+      layout = rex.layout.horizontal(0.42,
+        rex.layout.block{
+          flavor = shell,
+          label = "worker-review-packet",
+          options = {
+            cwd = dir,
+            command = { "ttt", "REVIEW.md" },
+            exit = { on_completion = false },
+          },
+        },
+        rex.layout.block{
+          flavor = shell,
+          label = "worker-review",
+          options = {
+            cwd = dir,
+            command = { "tuicr", "-r", "main@origin..@", "-w", "--no-update-check" },
+            exit = { on_completion = false },
+          },
+        }),
+    }
+    if layer == nil then error(lerr, 0) end
+    return layer
+  end,
+}
+
 rex.action{
   name = "jj_overview",
   title = "jj overview",

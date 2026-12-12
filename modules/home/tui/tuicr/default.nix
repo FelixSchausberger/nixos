@@ -24,6 +24,9 @@
     xdg.configFile."tuicr/config.toml".text = ''
       theme = "catppuccin-mocha"
       comment_vim = true
+      comment_types = [
+        { id = "note", label = "note", definition = "walkthrough annotation", color = "blue" }
+      ]
     '';
   };
 }
