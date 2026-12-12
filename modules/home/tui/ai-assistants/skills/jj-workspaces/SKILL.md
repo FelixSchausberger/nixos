@@ -69,6 +69,11 @@ Rex block from the live `rex-seat` claim for callers that target a Rex action.
 refuses a seat whose owner session is still unarchived and clears the stale
 marker once it is archived; `--force` does not bypass the owner.
 
+After the worker reports, the orchestrator starts the background review popup
+with `rex do -b <block> worker_review dir=<seat>` and adds the walkthrough
+summary and notes to the persisted tuicr session; it never starts, focuses or
+drives the TUI. The human focuses the popup.
+
 ## When to Use
 
 Activate this skill when:
