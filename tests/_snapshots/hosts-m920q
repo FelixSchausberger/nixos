@@ -8,6 +8,8 @@
   containers_enabled = false;
   deferred_restarts_enabled = true;
   desktop_power_helper = true;
+  fish_transition_interactive_only = true;
+  fish_transition_probes_exec_binary = true;
   has_192_168_178_route = true;
   has_deferred_services = true;
   has_gateway = true;

@@ -17,6 +17,15 @@ in {
   iris_bash_hooks_gated = lib.hasInfix "IRIS_PID" homeConfig.programs.bash.bashrcExtra;
   iris_shell_stays_bash = lib.hasInfix ''-z "$IRIS_PID"'' homeConfig.programs.bash.bashrcExtra;
 
+  # Test: the bash-to-fish transition only runs in interactive shells, and
+  # probes the absolute binary it execs. A non-interactive login shell that
+  # sources .bashrc must stay bash.
+  fish_transition_interactive_only =
+    lib.hasInfix ''$- == *i*'' homeConfig.programs.bash.bashrcExtra;
+  fish_transition_probes_exec_binary =
+    lib.hasInfix "__fish_bin=" homeConfig.programs.bash.bashrcExtra
+    && lib.hasInfix ''timeout 5s "$__fish_bin"'' homeConfig.programs.bash.bashrcExtra;
+
   # Test: GUI stack is present but the session starts on demand
   is_gui = config.hostConfig.isGui;
   auto_start_session = config.hostConfig.autoStartSession;

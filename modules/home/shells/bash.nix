@@ -133,67 +133,43 @@
           eval "$(iris init bash)"
         fi
 
-        # Enhanced shell transition with safety guards
-        # Only transition to fish if we're not already in fish and conditions are safe
-        # Skip transition if running under systemd service or Home Manager activation
+        # Interactive shell transition. .bashrc is also sourced by
+        # non-interactive login shells (scripts, stdin, activation), so the
+        # guard checks $- for the interactive flag instead of relying on
+        # BASH_EXECUTION_STRING, which only covers `bash -c`. The execution
+        # string check still keeps `bash -ic` from replacing its command.
+        # A systemd service's own shell skips the transition; a terminal that
+        # the service launches does not. Rex terminals inherit the server's
+        # SYSTEMD_EXEC_PID but are a different process, so they start fish like
+        # any other interactive login. Home Manager activation is excluded by
+        # the $0 check.
         # IRIS: its child shell must stay bash (IRIS drives bash, not fish), and
         # IRIS_RESCUE marks the plain shell IRIS falls back to on config errors.
-        if [[ $(${pkgs.procps}/bin/ps --no-header --pid=$PPID --format=comm 2>/dev/null || echo "unknown") != "fish" &&
+        if [[ $- == *i* &&
               -z ''${BASH_EXECUTION_STRING} &&
-              -z "$SYSTEMD_EXEC_PID" &&
+              $(${pkgs.procps}/bin/ps --no-header --pid=$PPID --format=comm 2>/dev/null || echo "unknown") != "fish" &&
+              "''${SYSTEMD_EXEC_PID:-}" != "$$" &&
               -z "$IRIS_PID" &&
               -z "$IRIS_RESCUE" &&
               "$0" != *"hm-setup-env"* ]]; then
-          # Safety check 1: Ensure fish is available and functional
-          if command -v fish &> /dev/null; then
-            # Check if timeout command is available for safety checks
-            if command -v timeout &> /dev/null; then
-              # Safety check 2: Test fish functionality with timeout
-              if timeout 10s fish --version &> /dev/null; then
-                # Safety check 3: Verify fish can start without hanging
-                if timeout 5s fish -c 'exit' &> /dev/null; then
-                  # Safety check 4: Test fish configuration validity
-                  if timeout 5s fish -c 'set -l test_var success; test "$test_var" = success' &> /dev/null; then
-                    shopt -q login_shell && LOGIN_OPTION='--login' || LOGIN_OPTION=""
-                    exec ${pkgs.fish}/bin/fish $LOGIN_OPTION
-                  else
-                    echo "fish configuration test failed - staying in bash" >&2
-                    echo "   You can manually start fish with: fish --no-config"
-                    PS1='\u@\h:\w\$ '
-                  fi
-                else
-                  echo "fish startup test failed - staying in bash" >&2
-                  echo "   You can manually start fish with: fish"
-                  PS1='\u@\h:\w\$ '
-                fi
-              else
-                echo "fish version check failed or timed out - staying in bash" >&2
-                echo "   You can manually start fish with: fish"
-                PS1='\u@\h:\w\$ '
-              fi
+          # One bounded start of the exact binary that replaces this shell.
+          # The probe runs fish non-interactively, so it proves the binary and
+          # the non-interactive configuration start; interactive init is not
+          # exercised. A failed probe stays in bash, the emergency shell.
+          __fish_bin=${pkgs.fish}/bin/fish
+          if [[ -x $__fish_bin ]] &&
+            ${pkgs.coreutils}/bin/timeout 5s "$__fish_bin" -c 'exit 0' &> /dev/null; then
+            if shopt -q login_shell; then
+              exec "$__fish_bin" --login
             else
-              # No timeout available - do basic tests without timeouts
-              if fish --version &> /dev/null; then
-                if fish -c 'exit' &> /dev/null; then
-                  shopt -q login_shell && LOGIN_OPTION='--login' || LOGIN_OPTION=""
-                  exec ${pkgs.fish}/bin/fish $LOGIN_OPTION
-                else
-                  echo "fish basic test failed - staying in bash" >&2
-                  echo "   You can manually start fish with: fish"
-                  PS1='\u@\h:\w\$ '
-                fi
-              else
-                echo "fish version check failed - staying in bash" >&2
-                echo "   You can manually start fish with: fish"
-                PS1='\u@\h:\w\$ '
-              fi
+              exec "$__fish_bin"
             fi
           else
-            echo "fish not found - staying in bash" >&2
+            echo "fish failed to start - staying in bash" >&2
+            echo "   Try: fish --no-config" >&2
             PS1='\u@\h:\w\$ '
           fi
         else
-          # Already in fish or in non-interactive mode
           PS1='\u@\h:\w\$ '
         fi
       fi
