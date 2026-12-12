@@ -566,7 +566,7 @@ cmd_block() {
 }
 
 cmd_new() {
-	local title="" ws dir desc slug named=0 no_exec=0 n=2
+	local title="" ws dir desc slug named=0 no_exec=0 n=2 sid
 	local -a extra=()
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
@@ -630,8 +630,13 @@ cmd_new() {
 		printf '%s\n' "$dir"
 		return
 	fi
+	if ! sid="$(session_create "$dir" worker "$title")"; then
+		info "workspace created at $dir but no session was started"
+		info "inspect the OpenCode server, then start it again from the workspace"
+		exit 1
+	fi
 	cd "$dir"
-	exec opencode2 "${extra[@]}"
+	exec opencode2 --session "$sid" "${extra[@]}"
 }
 
 cmd_open() {
@@ -728,7 +733,10 @@ cmd_title() {
 	else
 		name="$(current_name)" || die "not inside a registered workspace"
 	fi
-	[ "$name" = default ] && die "the primary checkout is not a seat"
+	[ "$name" = default ] && {
+		info "the primary checkout is not a seat; nothing to title"
+		return 0
+	}
 	ws="$(ws_root_for "$name")"
 	[ -n "$ws" ] || die "cannot resolve the directory of '$name'; refusing"
 	case "$ws/" in

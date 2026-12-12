@@ -77,10 +77,10 @@ Activate this skill when:
 - A second agent session is active on the same repository
 - A task would collide with in-progress undescribed work
 
-Do not create a workspace for a small sequential task. A session that starts in
-the primary checkout must stop and ask the person to open a seat with
-`ctrl+alt+n` in the TUI; `ctrl+alt+t` opens a plain Rex shell. The agent never
-creates a second workspace.
+Do not create a workspace for a small sequential task. A writer session that
+starts in the primary checkout must stop and ask the orchestrator to spawn a
+worker; `ctrl+alt+t` opens a plain Rex shell. The agent never creates a second
+workspace.
 
 ## Lifecycle
 
@@ -98,10 +98,11 @@ creates a second workspace.
    `jjseat new` creates `<base>/ws-<slug>` (default base
    `~/.local/share/jjseat`) at `main@origin` with the description
    `<name>: started from main@origin`, runs `direnv allow` only when the
-   workspace `.envrc` matches `main@origin`, then execs `opencode2`. In the TUI,
-   the new-seat plugin calls `jjseat new --no-exec`, reads the returned
-   directory, creates the session there, and focuses its tab. A named workspace
-   that already exists reopens when idle and refuses when a live process or
+   workspace `.envrc` matches `main@origin`, creates the worker session through
+   the shared OpenCode API, then execs `opencode2 --session`. In the TUI, the
+   new-seat plugin calls `jjseat new --no-exec`, reads the returned directory,
+   creates the session there, and focuses its tab. A named workspace that
+   already exists reopens when idle and refuses when a live process or
    OpenCode tab claim holds it. Filler collisions get `-2..-9`.
 
    For orchestrated work the orchestrator runs
