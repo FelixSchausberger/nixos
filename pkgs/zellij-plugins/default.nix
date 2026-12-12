@@ -8,7 +8,7 @@
   # regenerating every lock below and porting the patches, then bumping
   # pluginTileVersion with them. The assertion keeps a bare nixpkgs bump from
   # failing later in cargo with an opaque offline-resolution error.
-  pluginTileVersion = "0.46.0";
+  pluginTileVersion = "0.46.1";
   tileVersion = zellij.version;
   builder = callPackage ./build-wasm.nix {};
 in
@@ -33,8 +33,8 @@ in
     };
     # On-demand plugins (launched via LaunchOrFocusPlugin keybind)
     # v0.3.1 upstream targets zellij-tile 0.45.1; the local lock and patch port
-    # it to 0.46.0 (Text::new became Text::from). Drop both once upstream ships
-    # a 0.46 port.
+    # it to the 0.46 API (Text::new became Text::from). Drop both once upstream
+    # ships a 0.46 port.
     harpoon = builder.buildZellijPlugin {
       pname = "harpoon";
       version = "0.3.1";
