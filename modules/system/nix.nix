@@ -26,7 +26,7 @@
         zjstatus = prev.zellijPlugins.zjstatus;
       in {
         inherit zjstatus;
-        "zjstatus-hints" = zellijPlugins.zjstatus-hints;
+        inherit (zellijPlugins) zjhints;
         harpoon-plugin = zellijPlugins.harpoon;
         inherit (zellijPlugins) zellij-forgot;
         dssh = final.callPackage ../../pkgs/dssh {};

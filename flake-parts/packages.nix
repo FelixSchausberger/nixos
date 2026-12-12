@@ -74,7 +74,7 @@
           (zellijPlugins)
           harpoon
           zellij-forgot
-          zjstatus-hints
+          zjhints
           ;
 
         # Prometheus exporter for AdGuard Home
