@@ -20,4 +20,4 @@ REVIEW.md (objective, decisions, files in review order with why and what,
 tests run, risks, open questions, next action; one page) and refresh it
 before `/done`. One writer per workspace; never start a second writer.
 
-Stop before push, merge, or cleanup. Do not create another workspace.
+Stop before push or cleanup. Do not create another workspace.
