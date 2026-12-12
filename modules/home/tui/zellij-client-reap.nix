@@ -8,13 +8,12 @@
 #
 # Two kinds of client are not viewers:
 #
-# - A client left behind by a dead mosh transport. Mosh outlives its transport
-#   by design: closing the laptop, restarting WSL or changing networks kills
-#   mosh-client without a clean quit, mosh-server keeps running, and its
-#   `zellij attach` stays registered as a viewer.
-# - A client with a 0x0 pty. WSL's init starts a systemd login for the user
-#   with no terminal when the distro boots; if fish auto-attaches from there,
-#   the session is created at 80x24 and every real client is clamped to it.
+# - An attach client whose SSH transport died without a clean quit: the client
+#   can stay registered for hours after its terminal is gone, and the tab is
+#   laid out for its stale pty geometry.
+# - A client with a 0x0 pty, such as one that lost its terminal geometry after
+#   attaching. The fish auto-attach guard keeps unsized logins from attaching
+#   in the first place, but a live client can still be resized to nothing.
 #
 # Detaching either phantom is lossless - the session and every pane keep
 # running server-side, only the dead client's terminal goes away.

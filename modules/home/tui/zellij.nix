@@ -120,20 +120,17 @@ in {
       default_cwd = defaults.paths.homeDir;
       default_mode = "Locked";
 
-      # mosh cannot forward kitty keyboard protocol probes reliably (its
-      # server-side terminal emulator eats the sequences), which desyncs
-      # input parsing between ssh and mosh sessions. Legacy encoding makes
-      # both paths behave identically; no functionality is lost since
-      # Windows Terminal does not support the protocol either.
+      # Windows Terminal does not support the kitty keyboard protocol, and the
+      # SSH path must parse input the same way on every client, so keep the
+      # legacy encoding.
       support_kitty_keyboard_protocol = false;
 
       # Desktop notifications: re-encode pane notifications (opencode's
       # attention events) as a host bell. Bell is the only sequence Windows
       # Terminal converts to feedback (sound/flash via bellStyle, plus a
-      # toast on channels carrying the notification bell flag) and the only
-      # one that survives mosh; OSC 9/99 is dropped by both WT and mosh.
-      # Applied to connected clients whenever config.kdl changes, so this
-      # key needs no restart.
+      # toast on channels carrying the notification bell flag); OSC 9/99 is
+      # dropped by WT. Applied to connected clients whenever config.kdl
+      # changes, so this key needs no restart.
       host_notification_protocol = "bell";
 
       # OpenTUI inside zellij reports no notification capability until the
@@ -231,7 +228,7 @@ in {
 
           // Fallback unlock key: Ctrl g sends BEL (0x07), which survives
           // transports known to mangle NUL/Ctrl Space (Windows Terminal
-          // ConPTY, mosh)
+          // ConPTY)
           bind "Ctrl g" { SwitchToMode "Normal"; }
 
           // Attention inbox: the fleet's keybinds clear the defaults, so the

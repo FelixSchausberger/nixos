@@ -15,12 +15,12 @@
 
   # wsl.exe sometimes fails before fish starts: it reports "Error code:
   # Wsl/Service/0x8007274c" (timeout on the WSL service socket) and exits -1,
-  # which closed the tab without any mosh output. Process exits from Linux are
-  # always 0-255, so a negative $LASTEXITCODE can only be the Windows-side
-  # session creation failing; that gets exactly one retry, while mosh and ssh
-  # failures (>= 0) keep their own exit code. The explicit title keeps the tab
-  # labelled like the profile instead of the powershell.exe path until mosh
-  # sends its own.
+  # which closed the tab before the ssh session started. Process exits from
+  # Linux are always 0-255, so a negative $LASTEXITCODE can only be the
+  # Windows-side session creation failing; that gets exactly one retry, while
+  # ssh and zr failures (>= 0) keep their own exit code. The explicit title
+  # keeps the tab labelled like the profile instead of the powershell.exe path
+  # until ssh opens the remote session.
   zellijM920qCommandline =
     "powershell.exe -NoProfile -Command \""
     + "$Host.UI.RawUI.WindowTitle = 'm920q zellij'; "
@@ -61,10 +61,10 @@ in {
           };
           keys = "ctrl+alt+d";
         }
-        # Open the Zellij session on m920q directly (Ctrl+Alt+Z). Prefer this
-        # over plain ssh for interactive zellij work: mosh survives IP changes
-        # and suspend, and it preserves SSH_CONNECTION on the server, so the
-        # fish zellij auto-attach still fires on m920q.
+        # Open the Zellij session on m920q directly (Ctrl+Alt+Z). The fish
+        # function tries the LAN alias, then the tailnet alias, and falls back
+        # to the Zellij web attach; SSH sets SSH_CONNECTION on the server, so
+        # the fish zellij auto-attach still fires on m920q.
         {
           command = {
             action = "newTab";
@@ -147,17 +147,16 @@ in {
             # ssh LocalCommand in the Windows .ssh/config).
             name = "dssh";
           }
-          # Zellij session on m920q, reached over mosh via WSL. dssh cannot
-          # launch mosh (ssh-only launcher), so this profile wraps the fish
-          # function that picks the tailscale/LAN path. Routed through the WSL
-          # default-shell wrapper (no -e): a direct exec would skip
-          # /etc/set-environment and miss PATH/LANG. Tab closes when the
+          # Zellij session on m920q, reached over ssh via WSL. This profile
+          # wraps the fish function that picks the LAN/tailnet path. Routed
+          # through the WSL default-shell wrapper (no -e): a direct exec would
+          # skip /etc/set-environment and miss PATH/LANG. Tab closes when the
           # session ends. The command line is the retry wrapper declared above;
           # wsl.exe itself is unchanged.
           #
           # Icon: Segoe Fluent Icons "Wifi" glyph (U+E701), same value the WT
-          # settings UI writes when picking the wifi icon - distinguishes mosh
-          # tabs from plain ssh tabs at a glance. Nix has no \uXXXX string
+          # settings UI writes when picking the wifi icon - distinguishes the
+          # Zellij tab from plain ssh tabs at a glance. Nix has no \uXXXX string
           # escape (a bare backslash is dropped silently), so the glyph is
           # parsed out of a JSON string literal via fromJSON.
           {

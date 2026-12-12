@@ -37,33 +37,38 @@
     git.enable = true;
   };
 
-  # Interactive homelab access: mosh over the LAN, then over the tailnet, then
+  # Interactive homelab access: ssh over the LAN, then over the tailnet, then
   # the Zellij web attach. The LAN alias carries a 3s ConnectTimeout
   # (modules/home/tui/git.nix) because its RFC1918 address is unroutable off
   # the home network, so the tailnet attempt costs one bounded stall and
-  # reaches m920q from anywhere. mosh is roaming-friendly (survives suspend and
-  # network changes) and reads ~/.ssh/config for the bootstrap connection, so
-  # keys and host aliases apply unchanged. Its stmclient "Timed out waiting for
-  # server..." path is what a UDP-filtered network produces; `zr` then takes
-  # over over HTTPS and carries its own reconnect loop. Plain ssh stays
-  # available for scripts, scp and a raw shell when Zellij itself is broken.
+  # reaches m920q from anywhere. Only ssh's 255 exit status means the
+  # transport failed; anything else is the remote session's own status and
+  # must not open a second connection. `zr` attaches over HTTPS with its own
+  # reconnect loop. Plain ssh stays available for scripts and scp.
   programs.fish.functions.m920q = {
     body = ''
-      command mosh m920q $argv
-      or command mosh m920q-tail $argv
-      or begin
-        echo "m920q: mosh could not reach the homelab over the LAN or the tailnet, attaching through the Zellij web transport" >&2
-        zr
+      command ssh m920q $argv
+      set -l __m920q_status $status
+      if test $__m920q_status -ne 255
+        return $__m920q_status
       end
+
+      command ssh m920q-tail $argv
+      set __m920q_status $status
+      if test $__m920q_status -ne 255
+        return $__m920q_status
+      end
+
+      echo "m920q: ssh could not reach the homelab over the LAN or the tailnet, attaching through the Zellij web transport" >&2
+      zr
     '';
-    description = "Homelab session: mosh over LAN or tailnet, falling back to the Zellij web attach";
+    description = "Homelab session: ssh over LAN or tailnet, falling back to the Zellij web attach";
   };
 
   # WSL-specific home configuration
   home = {
     packages = with pkgs; [
       lazyssh
-      mosh
     ];
 
     sessionVariables = {
