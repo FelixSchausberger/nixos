@@ -381,6 +381,55 @@ rex.action{
   end,
 }
 
+-- On-demand worker popup. The Workers command runs
+-- `rex do -b <block> worker_popup workspace=<name> session=<id>`; the layer
+-- floats above the terminal and carries the worker's TUI. A second call for
+-- the same workspace closes it. The worker session runs headless in the
+-- background, so this only attaches a viewer; it never touches the owner
+-- marker or claims the seat.
+rex.action{
+  name = "worker_popup",
+  title = "Worker popup",
+  args = { workspace = "string", session = "string" },
+  run = function(ctx, args)
+    local workspace = args.workspace
+    local session = args.session
+    if workspace == nil or not workspace:match("^[%w][%w._-]*$") then
+      error("worker_popup needs a workspace name", 0)
+    end
+    if session == nil or not session:match("^ses_[%w_]+$") then
+      error("worker_popup needs a session id", 0)
+    end
+    local home = os.getenv("HOME") or ""
+    local dir = home .. "/.local/share/jjseat/ws-" .. workspace
+    local check = rex.exec.session({ "test", "-d", dir }, { timeout = 5 })
+    if check == nil or not check.ok then
+      error("worker_popup: no seat at " .. dir, 0)
+    end
+    local label = "worker-" .. workspace
+    local open = find_floating(label)
+    if open ~= nil then
+      close_floating(open)
+      return
+    end
+    local layer, err = rex.session.new_layer{
+      bounds = { 0.10, 0.06, 0.80, 0.86 },
+      focus = true,
+      layout = rex.layout.block{
+        flavor = shell,
+        label = label,
+        options = {
+          cwd = dir,
+          command = { "opencode2", "--session", session },
+          exit = { on_completion = false },
+        },
+      },
+    }
+    if layer == nil then error(err, 0) end
+    return layer
+  end,
+}
+
 rex.action{
   name = "jj_overview",
   title = "jj overview",

@@ -172,8 +172,9 @@
         # writes an empty claim outside a Rex pane, so a plain TUI still holds
         # the seat.
         rexSeatDir
-        # Lists the orchestrated workers and opens the selected session's tab
-        # on demand. Workers run in the background; no event opens a tab.
+        # Lists the workers this orchestrator owns, plus manual ones, and
+        # opens the selected one in a floating popup on demand. Workers run in
+        # the background; no event opens a view.
         seatWorkersDir
         # Opens a new orchestrator conversation as a tab at the primary on
         # ctrl+alt+n. Workers come from that conversation, not this key.
