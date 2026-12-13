@@ -10,6 +10,7 @@
 // plugins record the current route in storage.memory("seat.sessions"); the
 // new-task plugin adds the session it creates.
 import { log } from "./config"
+import { rexBlock } from "./env"
 import { runCommand } from "./process"
 
 type Route = { type: string; sessionID?: string }
@@ -53,7 +54,8 @@ const SEAT_KEY = "seat.sessions"
 export default {
   id: "seat.title",
   async setup(context: Context) {
-    if (!process.env.REX_BLOCK) {
+    const block = rexBlock()
+    if (!block) {
       log("not inside a Rex pane - disabled")
       return
     }
@@ -111,7 +113,9 @@ export default {
       if (!known(rootID)) return
       const text = (title ?? info?.title)?.trim()
       if (!text || FILLER.test(text)) return
-      const dir = directory ?? info?.location?.directory
+      // The native host's session record does not always carry a location, and
+      // OPENCODE_DIRECTORY is the directory the client was started in.
+      const dir = directory ?? info?.location?.directory ?? process.env.OPENCODE_DIRECTORY
       if (!dir) {
         log(`no location for ${rootID}; leaving the seat unclaimed`)
         return
@@ -125,7 +129,9 @@ export default {
       const args = ["title", "--dir", dir]
       if (!active(rootID)) args.push("--no-window")
       args.push("--", text)
-      const result = await runCommand("jjseat", args)
+      // jjseat renames the Rex window with REX_BLOCK from its own environment,
+      // which the JS host does not pass on; hand it the pane's block.
+      const result = await runCommand("jjseat", args, { env: { REX_BLOCK: block } })
       if (result.exitCode === 0) {
         claimed.add(rootID)
         log(`claimed the seat as ${JSON.stringify(text)}`)

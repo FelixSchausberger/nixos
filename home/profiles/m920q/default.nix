@@ -58,6 +58,13 @@
   # every call instead of relying on the tab's direnv.
   ai-assistants.opencode.sharedServer.devShell = "/per/etc/nixos";
 
+  # Side-by-side native client trial. The wrapper runs standalone with its own
+  # database and channel, so the deployed TypeScript client and its systemd
+  # server are not touched; both live here until the native client is confirmed.
+  # The second command, opencode-native-shared, attaches to the shared server
+  # and refuses until that server is bumped past the bundled 2.5.1.
+  ai-assistants.opencode.native.enable = true;
+
   home = {
     shellAliases = {
       just = "just --justfile /per/etc/nixos/justfile --working-directory /per/etc/nixos";

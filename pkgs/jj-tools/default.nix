@@ -17,6 +17,7 @@
       // {
         tests.spawn = callPackage ./tests/spawn.nix {jjseat = jjseatBase;};
         tests.safety = callPackage ./tests/safety.nix {jjseat = jjseatBase;};
+        tests.select = callPackage ./tests/select.nix {jjseat = jjseatBase;};
       };
   });
 in {

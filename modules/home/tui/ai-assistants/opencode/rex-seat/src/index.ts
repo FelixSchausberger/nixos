@@ -11,6 +11,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { rexBlock } from "./env"
 
 type Route = { type: string; sessionID?: string }
 type SeatState = { sessions: string[] }
@@ -36,10 +37,21 @@ type Context = {
 
 const POLL_MS = 1000
 const SEAT_KEY = "seat.sessions"
-const DEBUG = process.env.REX_SEAT_DEBUG === "1"
+// REX_SEAT_DEBUG for the TypeScript client, OPENCODE_REX_SEAT_DEBUG for the
+// native one, whose JS host passes only its environment allowlist on.
+const DEBUG = process.env.REX_SEAT_DEBUG === "1" || process.env.OPENCODE_REX_SEAT_DEBUG === "1"
 const log = (message: string) => {
   if (DEBUG) console.error(`[rex-seat] ${message}`)
 }
+
+// The TUI process the user sees. The native client runs its plugins in a JS
+// host child, whose own PID dies with a host restart while the client lives on,
+// so the wrapper hands it the client PID as OPENCODE_CLIENT_PID. The
+// TypeScript client runs the plugin in-process and needs nothing.
+const clientPid = (() => {
+  const pid = Number(process.env.OPENCODE_CLIENT_PID)
+  return Number.isInteger(pid) && pid > 0 ? pid : process.pid
+})()
 
 // jjseat reads the same path. An unset XDG_STATE_HOME falls back to the same
 // default on both sides.
@@ -48,7 +60,7 @@ const state = join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state")
 export default {
   id: "rex.seat",
   setup(context: Context) {
-    const block = process.env.REX_BLOCK ?? ""
+    const block = rexBlock()
 
     const [seat, setSeat] = context.storage.memory<SeatState>(SEAT_KEY, { initial: { sessions: [] } })
     const written = new Map<string, string>()
@@ -111,7 +123,8 @@ export default {
         if (written.has(sessionID)) continue
         // The pid in the name keeps two panes that show one session apart, so
         // a claim left behind by a TUI that exited can be told from a live one.
-        const file = join(state, `${sessionID}.${process.pid}`)
+        // It is the client's PID, not the JS host's.
+        const file = join(state, `${sessionID}.${clientPid}`)
         try {
           mkdirSync(state, { recursive: true })
           writeFileSync(file, `${block}\n`)

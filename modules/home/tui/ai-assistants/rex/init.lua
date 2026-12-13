@@ -142,6 +142,26 @@ rex.set("resume.trust.opencode2", {
   },
 })
 
+-- The native client reports its own resume command over OSC 7577 (the
+-- `osc7577` plugin is not loaded there): `opencode-native --session <id>`, with
+-- --standalone when the trial wrapper started a private server. Resuming by
+-- that name runs the wrapper again, so the trial environment comes back too;
+-- keep the store and TUI channel selection a worker was started with.
+rex.set("resume.trust.opencode-native", {
+  command = { "opencode-native", "--session", rex.match.id },
+  env = { OPENCODE_DB = "keep", OPENCODE_TUI_CHANNEL = "keep" },
+  flags = {
+    ["--standalone"] = "keep",
+    ["--server"] = { "keep", values = 1 },
+    ["--auto"] = "drop",
+    ["--session"] = { "drop", values = 1 },
+    ["-s"] = { "drop", values = 1 },
+    ["--continue"] = "drop",
+    ["-c"] = "drop",
+    ["--prompt"] = { "drop", values = 1 },
+  },
+})
+
 -- Agent seats. The actions run from the Rex server's configuration; on
 -- Windows the bundled server reads %AppData%\rex\init.lua, which the WSL host
 -- deploys. jjseat creates the workspace at main@origin and starts OpenCode.
