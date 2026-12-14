@@ -119,10 +119,14 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   A follow-up stays in the same seat and session.
 - After a worker report the orchestrator confirms `REVIEW.md` and posts the
   review summary in chat, ending with "review is ready; press ctrl+alt+r". The
-  human opens the seat review with `ctrl+alt+r` (the same chord closes it),
-  reads the packet with `ctrl+alt+p`, comments in tuicr and decides from the
-  pane. The orchestrator never starts, focuses or drives tuicr and never opens
-  the layer itself. Do not use plannotator's git code review in a jjseat.
+  human opens the seat review with `ctrl+alt+r`; the focused pane decides: an
+  orchestrator tab opens its own worker's review (one directly, several through
+  a picker, none with a toast), the review pane or a worker popup toggles its
+  seat, and a different seat's open review is replaced. The chord closes only
+  the review it shows. The human reads the packet with `ctrl+alt+p`, comments
+  in tuicr and decides from the pane. The orchestrator never starts, focuses
+  or drives tuicr and never opens the layer itself. Do not use plannotator's
+  git code review in a jjseat.
   The Rex Annotate module is vendored (`pkgs/plannotator-tui/annotate.nix`): the
   pinned generator hands Rex a raw block id in the session position, where only
   a namespaced full block ID resolves, so the shortcut must not be regenerated.

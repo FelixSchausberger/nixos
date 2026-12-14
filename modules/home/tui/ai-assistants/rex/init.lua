@@ -10,6 +10,27 @@ local prefix = "ctrl+b>"
 local repo = "/per/etc/nixos"
 local shell = "com.superlogical.terminal.shell"
 
+-- The jjseat base. The actions ignore JJSEAT_BASE, a test override, and follow
+-- the documented default so a value left in a shell profile cannot point the
+-- action at a scratch directory the jjseat command never sees.
+local function seat_base()
+  local data = os.getenv("XDG_DATA_HOME")
+  if data == nil or data == "" then
+    data = (os.getenv("HOME") or "") .. "/.local/share"
+  end
+  return data .. "/jjseat"
+end
+
+-- jjseat runs without the test overrides, so a variable left in a shell
+-- profile cannot split the action from the command it runs. The values are
+-- empty, not false: Rex passes the value through to the shell, where jjseat's
+-- `${JJSEAT_BASE:-...}` only applies its default for an unset or empty value,
+-- and a literal "false" became a base directory named false.
+local seat_env = {
+  JJSEAT_BASE = "",
+  OPENCODE_DB = "",
+}
+
 -- Plugin loading. The Windows bundled server has no plugin directory and does
 -- not necessarily set HOME; both loads tolerate a missing path so the keymap
 -- still loads.
@@ -165,13 +186,38 @@ rex.set("resume.trust.opencode-native", {
 -- Agent seats. The actions run from the Rex server's configuration; on
 -- Windows the bundled server reads %AppData%\rex\init.lua, which the WSL host
 -- deploys. jjseat creates the workspace at main@origin and starts OpenCode.
-local function focused_root(ctx)
-  local block, err = rex.block(ctx.block_id)
+-- The working directory of the process running in a block. A block's
+-- foreground or only child is the program the terminal hosts; a dead block or
+-- one with no child yields nothing.
+local function block_cwd(block_id)
+  if block_id == nil then return nil, "no block" end
+  local block, err = rex.block(block_id)
   if block == nil then return nil, err end
   local info, perr = block:process{}
   if info == nil then return nil, perr end
   local fg = info.foreground or info.child
   return fg and fg.cwd or nil, "no working directory"
+end
+
+local function focused_root(ctx)
+  return block_cwd(ctx.block_id)
+end
+
+-- The OpenCode session displayed in a block, from the record the TUI reports
+-- over OSC 7577 (the resume record carries the session id). A plain shell or a
+-- review pane has no record and yields nil.
+local function focused_session(ctx)
+  if ctx == nil or ctx.block_id == nil then return nil end
+  local root = focused_root(ctx)
+  if root == nil then return nil end
+  local script = [=[
+rex block call -b "$1" program_resume_records | sed -n 's/.*"--session",[[:space:]]*"\(ses_[A-Za-z0-9]*\)".*/\1/p' | head -1
+]=]
+  local out = rex.exec.session(
+    { "sh", "-c", script, "sh", ctx.block_id },
+    { cwd = root, timeout = 5 })
+  if out == nil or not out.ok then return nil end
+  return (out.output or ""):match("^%s*(ses_[%w_]+)")
 end
 
 -- The foreground cwd is the TUI's launch workspace, which can differ from the
@@ -181,17 +227,13 @@ end
 local function active_root(ctx)
   local root, err = focused_root(ctx)
   if root == nil then return nil, err end
-  if ctx.block_id == nil then return root end
-  local script = [=[
-id=$(rex block call -b "$1" program_resume_records | sed -n 's/.*"--session",[[:space:]]*"\(ses_[A-Za-z0-9]*\)".*/\1/p' | head -1)
-[ -n "$id" ] || exit 1
-jjseat session-dir "$id"
-]=]
+  local id = focused_session(ctx)
+  if id == nil then return root end
   local out = rex.exec.session(
-    { "sh", "-c", script, "sh", ctx.block_id },
-    { cwd = root, timeout = 5 })
+    { "jjseat", "session-dir", id },
+    { cwd = root, timeout = 5, env = seat_env })
   if out ~= nil and out.ok then
-    local dir = out.output:gsub("%s+$", "")
+    local dir = (out.output or ""):gsub("%s+$", "")
     if dir ~= "" then return dir end
   end
   return root
@@ -213,9 +255,9 @@ local function flash(ctx, text)
   return nil
 end
 
--- The floating layer whose block carries label, if this session has one.
--- Labels are user-editable, so a renamed layer is not found and its toggle
--- opens a fresh layer instead of closing the renamed one.
+-- The floating layer whose block carries label, if this session has one, and
+-- the id of that block. Labels are user-editable, so a renamed layer is not
+-- found and its toggle opens a fresh layer instead of closing the renamed one.
 local function find_floating(label)
   local view = rex.session.view{}
   if view == nil then return nil end
@@ -223,7 +265,7 @@ local function find_floating(label)
     for _, layer in ipairs(window.layers or {}) do
       if layer.kind == "floating" then
         for _, block in ipairs(layer.blocks or {}) do
-          if block.label == label then return layer.layer_id end
+          if block.label == label then return layer.layer_id, block.block_id end
         end
       end
     end
@@ -235,27 +277,6 @@ local function close_floating(layer_id)
   local _, err = rex.session.close_layer{ layer_id = layer_id }
   if err ~= nil then error(err, 0) end
 end
-
--- The jjseat base. The actions ignore JJSEAT_BASE, a test override, and follow
--- the documented default so a value left in a shell profile cannot point the
--- action at a scratch directory the jjseat command never sees.
-local function seat_base()
-  local data = os.getenv("XDG_DATA_HOME")
-  if data == nil or data == "" then
-    data = (os.getenv("HOME") or "") .. "/.local/share"
-  end
-  return data .. "/jjseat"
-end
-
--- jjseat runs without the test overrides, so a variable left in a shell
--- profile cannot split the action from the command it runs. The values are
--- empty, not false: Rex passes the value through to the shell, where jjseat's
--- `${JJSEAT_BASE:-...}` only applies its default for an unset or empty value,
--- and a literal "false" became a base directory named false.
-local seat_env = {
-  JJSEAT_BASE = "",
-  OPENCODE_DB = "",
-}
 
 -- The workspace a directory belongs to. Every review decision refuses a
 -- directory outside the jjseat base, so the primary checkout can never be
@@ -327,16 +348,56 @@ local function pick_worker()
   return rex.ui.pick{ title = "Worker review", items = items }, nil
 end
 
--- The seat the review pane shows. The last opened review wins, so a decision
--- chord pressed outside the pane still refers to the review the human opened;
--- otherwise the focused terminal's working directory decides.
-local review_dir_state = nil
+-- The workers one orchestrator session owns, from the owner markers. rex.exec
+-- captures stdout directly (no terminal reflows it), so the JSON keeps the
+-- task and PR fields the picker shows.
+local function orchestrator_workers(orch)
+  local out, err = rex.exec(
+    { "jjseat", "workers", "--json", "--orchestrator", orch },
+    { cwd = repo, timeout = 10, env = seat_env })
+  if out == nil then
+    return nil, "jjseat is not reachable from this Rex session: " .. tostring(err)
+  end
+  if not out.ok then
+    local text = (out.stderr or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if text == "" then text = (out.stdout or ""):gsub("^%s+", ""):gsub("%s+$", "") end
+    return nil, "Worker listing failed: " .. (text:match("^[^\n]+") or "no output")
+  end
+  local body = out.stdout or ""
+  if body:match("^%s*$") then return {} end
+  local list, derr = rex.json.decode(body)
+  if list == nil then
+    return nil, "Worker listing failed: " .. tostring(derr)
+  end
+  return list
+end
 
+-- The picker for one orchestrator's workers. The workspace is the row; the
+-- subtitle names the task, state, outcome and PR so the human can pick without
+-- opening each popup.
+local function pick_orchestrator_worker(workers)
+  local items = {}
+  for _, worker in ipairs(workers) do
+    local parts = {
+      worker.task or worker.workspace,
+      worker.state or "-",
+      worker.outcome or "-",
+    }
+    if worker.pr ~= nil and worker.pr ~= "" then parts[#parts + 1] = worker.pr end
+    items[#items + 1] = {
+      id = worker.workspace,
+      title = worker.workspace,
+      subtitle = table.concat(parts, " · "),
+    }
+  end
+  return rex.ui.pick{ title = "Worker review", items = items }
+end
+
+-- The seat the focused pane belongs to: the review pane, a worker popup or a
+-- seat terminal names it by its working directory. The focused block decides;
+-- nothing is remembered from an earlier review.
 local function review_seat(ctx, pick)
-  local name, dir = seat_at(review_dir_state)
-  if name ~= nil then return name, dir end
-  local cwd = focused_root(ctx)
-  name, dir = seat_at(cwd)
+  local name, dir = seat_at(focused_root(ctx))
   if name ~= nil then return name, dir end
   if not pick then
     return nil, nil, "Focus the worker review pane first"
@@ -346,13 +407,11 @@ local function review_seat(ctx, pick)
   return ws, seat_base() .. "/ws-" .. ws
 end
 
--- The directory the packet renders. A packet is read-only context, so it may
--- follow the last opened review into the primary checkout; the decision
--- actions keep the stricter seat check in review_seat.
+-- The directory the packet renders: the focused pane when it is a seat or the
+-- primary, else the picker. A packet is read-only context, so it may follow
+-- the primary checkout; the decision actions keep the stricter seat check in
+-- review_seat.
 local function packet_dir(ctx)
-  if review_dir_state ~= nil and review_dir_state ~= "" then
-    return review_dir_state
-  end
   local cwd = focused_root(ctx)
   if cwd ~= nil and (seat_at(cwd) ~= nil or is_primary(cwd)) then return cwd end
   local ws, err = pick_worker()
@@ -431,9 +490,8 @@ local function wake_orchestrator(ctx, dir, ws, text)
   return true
 end
 
--- Open the tuicr layer for a worker seat. The human's ctrl+alt+r opens it
--- through the worker picker, and the same chord closes it; the layer is
--- open-only so the toggle never flickers through a close-and-reopen.
+-- Open the tuicr layer for a worker seat. The layer is open-only: the toggle in
+-- toggle_worker_review closes it without a close-and-reopen flicker.
 local function open_worker_review(ctx, dir)
   local name, seat = seat_at(dir)
   if name == nil then
@@ -454,7 +512,6 @@ local function open_worker_review(ctx, dir)
   if packet == nil or not packet.ok then
     return flash(ctx, "Run /review first")
   end
-  review_dir_state = seat
   -- One block: the diff gets the whole layer, and the packet is one chord away
   -- (ctrl+alt+p) instead of splitting the width in a second block.
   local layer, lerr = rex.session.new_layer{
@@ -474,6 +531,23 @@ local function open_worker_review(ctx, dir)
   return layer
 end
 
+-- Show the worker review for one seat against a layer that may already be open:
+-- the same seat closes it, another seat is closed and replaced. The open
+-- layer's block runs in its seat directory, so the view says which seat it
+-- shows without remembering the last review.
+local function toggle_worker_review(ctx, seat_dir)
+  local layer, block = find_floating("worker-review")
+  if layer ~= nil then
+    local open_dir = block_cwd(block)
+    if open_dir ~= nil and open_dir == seat_dir then
+      close_floating(layer)
+      return
+    end
+    close_floating(layer)
+  end
+  return open_worker_review(ctx, seat_dir)
+end
+
 -- One shortcut for a new orchestration task: the TUI plugin opens a new
 -- orchestrator conversation as a tab at the primary. The Rex ctrl+alt+n action
 -- is gone; ctrl+alt+t still opens a plain Rex shell.
@@ -482,20 +556,48 @@ rex.action{
   name = "review_task",
   title = "Review task",
   run = function(ctx)
-    -- ctrl+alt+r closes the worker review from any focus, including a block
-    -- inside the layer; nothing is open when it opens the worker picker.
-    local worker = find_floating("worker-review")
-    if worker ~= nil then
-      close_floating(worker)
-      return
+    local root, err = active_root(ctx)
+    if root == nil then error(err, 0) end
+
+    -- Resolve the seat this press reviews. A focused seat pane (the review
+    -- itself, a worker popup or a seat terminal) names its own seat. An
+    -- orchestrator tab at the primary names its workers through the OpenCode
+    -- session in its block's OSC 7577 record: one worker opens directly,
+    -- several prompt, none says so.
+    local _, seat_dir = seat_at(root)
+    if seat_dir == nil and is_primary(root) then
+      local sid = focused_session(ctx)
+      if sid ~= nil then
+        local workers, lerr = orchestrator_workers(sid)
+        if workers == nil then
+          flash(ctx, lerr)
+          return
+        end
+        if #workers == 0 then
+          flash(ctx, "No workers to review for this orchestrator")
+          return
+        end
+        local worker = workers[1]
+        if #workers > 1 then
+          local chosen = pick_orchestrator_worker(workers)
+          worker = nil
+          for _, candidate in ipairs(workers) do
+            if candidate.workspace == chosen then worker = candidate end
+          end
+          if worker == nil then return end
+        end
+        seat_dir = seat_base() .. "/ws-" .. worker.workspace
+      end
     end
+    if seat_dir ~= nil then
+      return toggle_worker_review(ctx, seat_dir)
+    end
+
     local open = find_floating("review-diff")
     if open ~= nil then
       close_floating(open)
       return
     end
-    local root, err = active_root(ctx)
-    if root == nil then error(err, 0) end
     -- jj reads a positional range as a fileset, so pass the revset with -r.
     -- --stat prints a zero summary even for an empty revset, so treat that
     -- line as no output too.
@@ -508,13 +610,14 @@ rex.action{
     end
     if stat.output:match("^%s*$") or stat.output:match("^%s*0 files changed,") then
       if is_primary(root) then
-        -- The orchestrator primary has no diff; list the workers and pick one.
+        -- A plain terminal at the primary has no session to name workers:
+        -- list every worker and pick one.
         local ws, perr = pick_worker()
         if ws == nil then
           if perr ~= nil then flash(ctx, perr) end
           return
         end
-        return open_worker_review(ctx, seat_base() .. "/ws-" .. ws)
+        return toggle_worker_review(ctx, seat_base() .. "/ws-" .. ws)
       end
       flash(ctx, "No changes to review")
       return
@@ -526,7 +629,6 @@ rex.action{
       flash(ctx, "Run /review first")
       return
     end
-    review_dir_state = root
     -- One block for the same reason as the worker review: the diff keeps the
     -- width and ctrl+alt+p opens the packet over it on demand.
     local layer, lerr = rex.session.new_layer{

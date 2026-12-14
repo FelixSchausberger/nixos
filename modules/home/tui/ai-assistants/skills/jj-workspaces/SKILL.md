@@ -47,7 +47,7 @@ marker is the one-writer guard, not a popup or tab:
 
 ```text
 jjseat spawn <task> --brief <path> [--report <path>] [--agent worker]
-jjseat workers [--json | --short]
+jjseat workers [--json | --short] [--orchestrator <session-id>]
 jjseat tell <workspace> <message...>
 jjseat tell-orchestrator [--dry-run] <workspace> <message...>
 jjseat report [--dry-run] <workspace> [message...]
@@ -85,9 +85,13 @@ the stale marker once it is archived; `--force` does not bypass the owner.
 
 After the worker reports, the orchestrator confirms `REVIEW.md` and posts the
 review summary in chat, ending with "review is ready; press ctrl+alt+r". The
-human opens the seat review with `ctrl+alt+r` (the same chord closes it),
-reads the packet with `ctrl+alt+p`, comments in the pane, and decides with
-`ctrl+alt+a` (approve) or `ctrl+alt+f` (follow-up). The orchestrator never
+human opens the seat review with `ctrl+alt+r`, which resolves from the focused
+pane: an orchestrator tab opens the review of its own worker (one directly,
+several through a picker showing task/state/outcome/PR, none with a toast), and
+the review pane or a worker popup uses its own seat. The same chord closes the
+review only when it shows that seat; another seat's review is replaced. The
+human reads the packet with `ctrl+alt+p`, comments in the pane, and decides
+with `ctrl+alt+a` (approve) or `ctrl+alt+f` (follow-up). The orchestrator never
 starts, focuses or drives the TUI and never opens the layer itself. Both
 decisions wake the orchestrator; the worker lands only after the orchestrator
 relays the approval.
@@ -211,8 +215,10 @@ jjseat open [--no-exec] [--force] <name>
                                       a successful TUI exit
 jjseat spawn <task> --brief <path> [--report <path>] [--agent worker]
                                       fresh worker seat, owner marker, queued brief
-jjseat workers [--json | --short]     orchestrated workers: state, outcome, PR, report;
-                                      --short is the terminal-safe picker listing
+jjseat workers [--json | --short] [--orchestrator <session-id>]
+                                      orchestrated workers: state, outcome, PR, report;
+                                      --short is the terminal-safe picker listing;
+                                      --orchestrator keeps one orchestrator's seats
 jjseat tell <workspace> <message...>  queue a prompt on the owner session
 jjseat tell-orchestrator [--dry-run] <workspace> <message...>
                                       queue the review-pane decision on the

@@ -120,6 +120,20 @@ if "$jjseat" workers --short --json >/dev/null 2>&1; then
 	fail "workers accepted --short together with --json"
 fi
 
+# --orchestrator narrows the listing to the workers one orchestrator owns,
+# before any jj or gh lookup; a manual seat matches no orchestrator.
+printf '%s' "$workers" | jq -e '[.[] | select(.orchestrator == "ses_orchestrator")] | length == 2' >/dev/null ||
+	fail "workers did not report the orchestrator on both seats"
+printf '%s' "$("$jjseat" workers --json --orchestrator ses_orchestrator)" | jq -e 'length == 2' >/dev/null ||
+	fail "workers --orchestrator did not keep its own seats"
+printf '%s' "$("$jjseat" workers --json --orchestrator ses_other)" | jq -e 'length == 0' >/dev/null ||
+	fail "workers --orchestrator listed another orchestrator's seats"
+"$jjseat" workers --short --orchestrator ses_orchestrator | head -1 | grep -qx '#workers 2' ||
+	fail "workers --short --orchestrator did not declare two seats"
+if "$jjseat" workers --orchestrator not-a-session >/dev/null 2>&1; then
+	fail "workers accepted an invalid orchestrator id"
+fi
+
 if "$jjseat" open --no-exec task-a >/dev/null 2>&1; then
 	fail "open accepted a live owner"
 fi
@@ -227,6 +241,8 @@ grep -qx 'orchestrator=ses_other' "$JJSEAT_BASE/cap-c.owner" || fail "spawn reco
 grep -qF 'cap-c · other plan' "$OPENCODE_STUB_LOG" || fail "spawn did not read the second orchestrator's title"
 OPENCODE_SESSION_ID=ses_other JJSEAT_MAX_WORKERS=8 "$jjseat" spawn cap-d --brief "$brief" --report "$TMPDIR/cap-d.report" >/dev/null ||
 	fail "the second spawn under a second orchestrator was refused"
+printf '%s' "$("$jjseat" workers --json --orchestrator ses_other)" | jq -e '[.[].workspace] | sort == ["cap-c", "cap-d"]' >/dev/null ||
+	fail "workers --orchestrator did not list the second orchestrator's seats"
 if out="$(OPENCODE_SESSION_ID=ses_other JJSEAT_MAX_WORKERS=8 "$jjseat" spawn cap-e --brief "$brief" 2>&1)"; then
 	fail "spawn over the second orchestrator's cap succeeded"
 fi
