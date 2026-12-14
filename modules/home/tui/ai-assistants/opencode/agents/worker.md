@@ -12,6 +12,9 @@ permissions:
   - action: edit
     resource: "~/.local/state/opencode/orchestrator/*"
     effect: deny
+  - action: subagent
+    resource: "*"
+    effect: deny
   - action: shell
     resource: "jjseat *"
     effect: deny
@@ -22,13 +25,37 @@ permissions:
     resource: "jj workspace *"
     effect: deny
   - action: shell
+    resource: "jj --ignore-working-copy workspace *"
+    effect: deny
+  - action: shell
+    resource: "jj -R * workspace *"
+    effect: deny
+  - action: shell
+    resource: "jj --repository * workspace *"
+    effect: deny
+  - action: shell
     resource: "jj git push *"
+    effect: deny
+  - action: shell
+    resource: "jj --ignore-working-copy git push *"
+    effect: deny
+  - action: shell
+    resource: "jj -R * git push *"
+    effect: deny
+  - action: shell
+    resource: "jj --repository * git push *"
     effect: deny
   - action: shell
     resource: "git push *"
     effect: deny
   - action: shell
+    resource: "git -C * push *"
+    effect: deny
+  - action: shell
     resource: "gh pr merge *"
+    effect: deny
+  - action: shell
+    resource: "gh api *"
     effect: deny
   - action: shell
     resource: "tuicr *"
@@ -41,6 +68,9 @@ permissions:
     effect: deny
   - action: shell
     resource: "opencode *"
+    effect: deny
+  - action: shell
+    resource: "opencode2 *"
     effect: deny
   - action: shell
     resource: "sudo *"

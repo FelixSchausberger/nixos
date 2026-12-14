@@ -12,6 +12,9 @@ permissions:
   - action: execute
     resource: "*"
     effect: deny
+  - action: subagent
+    resource: "*"
+    effect: deny
   - action: shell
     resource: "*"
     effect: deny
@@ -28,8 +31,17 @@ permissions:
     resource: "jj show *"
     effect: allow
   - action: shell
-    resource: "jj file *"
+    resource: "jj file show *"
     effect: allow
+  - action: shell
+    resource: "jj file list *"
+    effect: allow
+  - action: shell
+    resource: "jj file annotate *"
+    effect: allow
+  - action: shell
+    resource: "jj file untrack *"
+    effect: deny
   - action: shell
     resource: "jj bookmark list *"
     effect: allow
