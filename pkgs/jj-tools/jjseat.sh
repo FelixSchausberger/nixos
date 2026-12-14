@@ -20,9 +20,11 @@ die() {
 info() { printf 'jjseat: %s\n' "$*"; }
 
 # The TUI that runs a seat. JJSEAT_OPENCODE selects it, OPENCODE_BIN is the
-# fallback name, and opencode2 stays the default. Session creation stays on
-# `opencode api` against the shared server, so a client that runs its own
-# server - the native trial wrapper does - cannot create the worker's session.
+# fallback name, and opencode2 stays the default. For a shared native seat use
+# JJSEAT_OPENCODE=opencode-native; opencode-native-trial is the isolated trial
+# and runs its own server. Session creation stays on `opencode api` against the
+# shared server, so a client with a private server cannot create the worker's
+# session.
 opencode_tui() { printf '%s' "${JJSEAT_OPENCODE:-${OPENCODE_BIN:-opencode2}}"; }
 
 valid_ws() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$'; }

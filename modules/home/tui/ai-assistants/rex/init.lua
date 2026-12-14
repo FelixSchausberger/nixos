@@ -142,11 +142,11 @@ rex.set("resume.trust.opencode2", {
   },
 })
 
--- The native client reports its own resume command over OSC 7577 (the
--- `osc7577` plugin is not loaded there): `opencode-native --session <id>`, with
--- --standalone when the trial wrapper started a private server. Resuming by
--- that name runs the wrapper again, so the trial environment comes back too;
--- keep the store and TUI channel selection a worker was started with.
+-- The shared native client reports its own resume command over OSC 7577 (the
+-- `osc7577` plugin is not loaded there): `opencode-native --session <id>`, and
+-- --standalone only if it was started with one. Resuming by that name runs the
+-- shared wrapper again, which attaches to the same server. The isolated trial
+-- reports `opencode-native-trial`, has no rule here, and is started by hand.
 rex.set("resume.trust.opencode-native", {
   command = { "opencode-native", "--session", rex.match.id },
   env = { OPENCODE_DB = "keep", OPENCODE_TUI_CHANNEL = "keep" },
