@@ -121,3 +121,94 @@ jobs:
           disk-budget-min-gb: "45"
       - name: Build portable recovery ISO
         run: nix build .#installer-iso-portable --print-out-paths
+  # A failed warm-up otherwise leaves only a red run: the next push to main
+  # re-warms the closure, so no host converges stale and nothing pages. The
+  # daily-updates tracker exists because a stalled updater degrades hosts;
+  # this one records the failure class before it scrolls away, and the
+  # recovery job closes it again. Job names and log tails are enough here:
+  # the drv-ownership analysis in the daily tracker needs that workflow's
+  # decision output and a pkgs/ checkout.
+  report-failure:
+    name: Report failure
+    needs: [deployed-hosts, build-and-push, iso-cache-state, build-portable-iso]
+    if: failure() || cancelled()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - name: Ensure the failure label exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh label create "cachix-push-failure" \
+            --repo "$REPO" \
+            --color "b60205" \
+            --description "Build and Push to Cachix failed" \
+            2>/dev/null || true
+      - name: Open or update the tracking issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="$(printf '## Build and Push to Cachix failed\n\nThe cache warm-up did not finish for this push, so later builds substitute from an unwarmed closure.\n\n- Run: %s\n' "$RUN_URL")"
+          # The reporter is a job of the run it reports on, so
+          # `gh run view --log-failed` refuses with "run ... is still in
+          # progress" while this job runs; the job endpoint serves a completed
+          # job's log regardless. --allow-escape-sequences keeps nix's colour
+          # codes, the sed strips them. Read the log per job, never the run.
+          failed_jobs="$(gh run view "$RUN_ID" --repo "$REPO" --json jobs \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | [.databaseId, .name] | @tsv' 2>/dev/null || true)"
+          failing="$(gh run view "$RUN_ID" --repo "$REPO" --json jobs \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "- \(.name) (\(.conclusion))"' 2>/dev/null || true)"
+          if [ -n "$failing" ]; then
+            body+=$'\n\n**Failed/cancelled job(s):**\n'"$failing"
+          fi
+          while IFS=$'\t' read -r job_id job_name; do
+            [ -n "$job_id" ] || continue
+            log_tail="$(gh api --allow-escape-sequences "repos/$REPO/actions/jobs/$job_id/logs" 2>/dev/null \
+              | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | tail -40 || true)"
+            if [ -n "$log_tail" ]; then
+              body+=$'\n\n<details><summary>'"$job_name"$' log tail</summary>\n\n```\n'"$log_tail"$'\n```\n</details>'
+            fi
+          done <<<"$failed_jobs"
+          existing="$(gh issue list --repo "$REPO" --label "cachix-push-failure" --state open \
+            --json number --jq '.[0].number' 2>/dev/null || true)"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$REPO" --body "$body"
+          else
+            gh issue create --repo "$REPO" \
+              --title "Build and Push to Cachix is failing" \
+              --label "cachix-push-failure" \
+              --body "$body"
+          fi
+  # An open tracker that outlives its failure reads as current; the daily
+  # tracker once collected 37 comments across two green days. A skipped ISO
+  # job is not a failure, so `always()` plus the two negations keeps this
+  # job green on a run that skipped work instead of failing it.
+  close-tracker:
+    name: Close the failure tracker on recovery
+    needs: [deployed-hosts, build-and-push, iso-cache-state, build-portable-iso]
+    if: always() && !failure() && !cancelled()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Close the tracker
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          existing="$(gh issue list --repo "$REPO" --label "cachix-push-failure" --state open \
+            --json number --jq '.[0].number' 2>/dev/null || true)"
+          [ -n "$existing" ] || exit 0
+          gh issue comment "$existing" --repo "$REPO" \
+            --body "$(printf 'Recovered: this run warmed the closures again. %s' "$RUN_URL")"
+          gh issue close "$existing" --repo "$REPO" --reason completed
