@@ -249,6 +249,28 @@ session_archived() {
 	case "$out" in 0 | 1) printf '%s\n' "$out" ;; *) return 2 ;; esac
 }
 
+# gc owner hold: the owner marker keeps its seat while the recorded session is
+# unarchived. A malformed marker or an unreadable session state is a hold too;
+# only a confirmed archived session releases the seat. The 7-day
+# ws_session_recent window is not a substitute: an unarchived owner can be
+# older than that and still be the one writer.
+owner_hold() {
+	local ws="$1" sid
+	[ -f "$(owner_marker_for "$ws")" ] || return 1
+	sid="$(sed -n 's/^session=//p' "$(owner_marker_for "$ws")" 2>/dev/null | head -1)"
+	case "$sid" in
+	ses_*) ;;
+	*) return 0 ;;
+	esac
+	case "$sid" in
+	*[!A-Za-z0-9_]*) return 0 ;;
+	esac
+	case "$(session_archived "$sid" 2>/dev/null)" in
+	1) return 1 ;;
+	*) return 0 ;;
+	esac
+}
+
 session_field() {
 	local id="$1" field="$2" db
 	case "$id" in
@@ -639,7 +661,7 @@ cmd_new() {
 }
 
 cmd_open() {
-	local ws="" dir no_exec=0 force=0 owner
+	local ws="" dir no_exec=0 force=0 owner rc
 	local -a extra=()
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
@@ -684,13 +706,23 @@ cmd_open() {
 		ws_live "$dir" && die "'$ws' already has a live process; close it first, or --force"
 		ws_session_live "$dir" && die "'$ws' has a live OpenCode session; close its tab first, or --force"
 	fi
-	[ -f "$(done_marker_for "$ws")" ] && rip "$(done_marker_for "$ws")"
 	if [ "$no_exec" = 1 ]; then
 		printf '%s\n' "$dir"
 		return
 	fi
-	cd "$dir"
-	exec opencode2 "${extra[@]}"
+	# Success means opencode2 exited 0. A non-zero exit (failed start, crash,
+	# interrupt) keeps .done so gc still sees the seat as done; while the TUI
+	# runs, the live process and the session claim, not this marker, hold it.
+	command -v opencode2 >/dev/null 2>&1 || die "opencode2 is not on PATH; refusing to start"
+	cd "$dir" || die "cannot enter '$dir'; refusing to start"
+	opencode2 "${extra[@]}" || {
+		rc=$?
+		exit "$rc"
+	}
+	if [ -f "$(done_marker_for "$ws")" ]; then
+		rip "$(done_marker_for "$ws")"
+	fi
+	exit 0
 }
 
 rex_rename() {
@@ -828,7 +860,7 @@ print_commits() {
 }
 
 cmd_done() {
-	local mark=0 force=0 name="" dir state desc out pr
+	local mark=0 force=0 name="" dir state desc out pr orch current
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
 		--mark)
@@ -859,6 +891,21 @@ cmd_done() {
 	esac
 	[ -d "$dir" ] || die "workspace directory is missing: $dir; run 'jjseat gc' to forget it"
 	[ "$dir" = "$root" ] && [ "$mark" = 0 ] && die "'$name' is the current workspace; use --mark and close the tab"
+
+	# --mark is the orchestrator's release path and the in-TUI /done path. A
+	# worker may mark its own current seat; marking another seat requires the
+	# owner marker to name this session as the orchestrator. --force has no
+	# meaning for --mark and is refused so a slip cannot widen the guard.
+	if [ "$mark" = 1 ]; then
+		[ "$force" = 0 ] || die "'done --mark' does not accept --force"
+		if [ "$dir" != "$root" ]; then
+			[ -f "$(owner_marker_for "$name")" ] || die "'$name' has no owner marker; refusing to mark it done from outside the seat"
+			orch="$(sed -n 's/^orchestrator=//p' "$(owner_marker_for "$name")" | head -1)"
+			current="${OPENCODE_SESSION_ID:-}"
+			[ -n "$current" ] || die "OPENCODE_SESSION_ID is not set; refusing to mark '$name' done"
+			[ "$orch" = "$current" ] || die "'$name' is owned by another session; refusing to mark it done"
+		fi
+	fi
 
 	# Snapshot the target so unsnapshotted edits are visible to the safety gate.
 	(cd "$dir" && jj status >/dev/null 2>&1) || die "cannot read '$name'; refusing"
@@ -908,17 +955,23 @@ cmd_done() {
 }
 
 cmd_gc() {
-	local dry=0 name dir state desc marker now age_limit wait_reason wait_created wait_days out pr
+	local dry=0 force=0 name dir state desc marker now age_limit wait_reason wait_created wait_days out pr
+	local missing_remove=0
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
 		--dry-run)
 			dry=1
 			shift
 			;;
+		--force)
+			force=1
+			shift
+			;;
 		-*) die "unknown flag $1" ;;
 		*) die "unexpected argument $1" ;;
 		esac
 	done
+	if [ "${JJSEAT_GC_MISSING:-keep}" = remove ]; then missing_remove=1; fi
 	now="$(date +%s)"
 	if [ "$dry" = 0 ]; then
 		jj git fetch >/dev/null 2>&1 || true
@@ -937,14 +990,63 @@ cmd_gc() {
 		esac
 		[ "$dir" = "$root" ] && continue
 		if [ ! -d "$dir" ]; then
+			# A missing directory can be transient (mount outage, moved seat),
+			# so this branch is conservative: every normal hold still applies,
+			# a missing parent is treated as a mount symptom, and removal needs
+			# --force or JJSEAT_GC_MISSING=remove. Never rip a marker before the
+			# workspace is forgotten: a failed forget must leave the owner claim.
+			if [ ! -d "$(dirname "$dir")" ]; then
+				info "keeping '$name' (parent directory missing)"
+				continue
+			fi
+			if [ -f "$(wait_marker_for "$name")" ]; then
+				info "keeping '$name' (parked; directory missing)"
+				continue
+			fi
+			if owner_hold "$name"; then
+				info "keeping '$name' (owner session unarchived; directory missing)"
+				continue
+			fi
+			if ! out="$(state_of "$name")"; then
+				info "keeping '$name' (cannot classify; directory missing)"
+				continue
+			fi
+			state="${out%%$'\t'*}"
+			desc="${out#*$'\t'}"
+			case "$state" in
+			unpushed | in-flight | conflict)
+				info "keeping '$name' ($state; directory missing)"
+				continue
+				;;
+			esac
+			ws_live "$dir" && {
+				info "keeping '$name' (live process; directory missing)"
+				continue
+			}
+			ws_session_live "$dir" && {
+				info "keeping '$name' (live session; directory missing)"
+				continue
+			}
+			ws_session_recent "$dir" && {
+				info "keeping '$name' (recent session; directory missing)"
+				continue
+			}
+			if ! pr="$(pr_safe "$name" 1)"; then
+				info "keeping '$name' ($pr; directory missing)"
+				continue
+			fi
+			if [ "$force" = 0 ] && [ "$missing_remove" = 0 ]; then
+				info "keeping '$name' (directory missing; pass --force or set JJSEAT_GC_MISSING=remove)"
+				continue
+			fi
 			if [ "$dry" = 1 ]; then
 				info "would forget '$name' (directory missing)"
 			else
+				jj workspace forget "$name"
 				[ -f "$(done_marker_for "$name")" ] && rip "$(done_marker_for "$name")"
 				[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
 				[ -f "$(owner_marker_for "$name")" ] && rip "$(owner_marker_for "$name")"
-				jj workspace forget "$name"
-				info "forgot '$name' (directory missing)"
+				info "forgot '$name' (directory missing; forced)"
 			fi
 			continue
 		fi
@@ -987,6 +1089,10 @@ cmd_gc() {
 			info "keeping '$name' (live process)"
 			continue
 		}
+		owner_hold "$name" && {
+			info "keeping '$name' (owner session unarchived)"
+			continue
+		}
 		if [ -f "$(done_marker_for "$name")" ]; then
 			if ! pr="$(pr_safe "$name" 1)"; then
 				info "keeping '$name' ($pr)"
@@ -996,14 +1102,27 @@ cmd_gc() {
 				info "keeping '$name' (live session)"
 				continue
 			}
+			ws_session_recent "$dir" && {
+				info "keeping '$name' (recent session)"
+				continue
+			}
+			if [ "$state" = empty ] && [ -z "$desc" ]; then
+				age_limit="$gc_empty_age"
+			else
+				age_limit="$gc_age"
+			fi
+			ws_touched_since "$dir" "$((now - age_limit))" && {
+				info "keeping '$name' (recent activity)"
+				continue
+			}
 			if [ "$dry" = 1 ]; then
 				info "would forget '$name' (done marker, no live process)"
 			else
-				rip "$(done_marker_for "$name")"
-				[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
-				[ -f "$(owner_marker_for "$name")" ] && rip "$(owner_marker_for "$name")"
 				jj workspace forget "$name"
 				rip "$dir"
+				[ -f "$(done_marker_for "$name")" ] && rip "$(done_marker_for "$name")"
+				[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
+				[ -f "$(owner_marker_for "$name")" ] && rip "$(owner_marker_for "$name")"
 				info "forgot '$name' (done marker, no live process)"
 			fi
 			continue
@@ -1032,10 +1151,10 @@ cmd_gc() {
 		if [ "$dry" = 1 ]; then
 			info "would forget '$name' ($state)"
 		else
-			[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
-			[ -f "$(owner_marker_for "$name")" ] && rip "$(owner_marker_for "$name")"
 			jj workspace forget "$name"
 			rip "$dir"
+			[ -f "$(wait_marker_for "$name")" ] && rip "$(wait_marker_for "$name")"
+			[ -f "$(owner_marker_for "$name")" ] && rip "$(owner_marker_for "$name")"
 			info "forgot '$name' ($state)"
 		fi
 	done < <(ws_names)
@@ -1126,7 +1245,7 @@ cmd_rm() {
 }
 
 sub="${1:-}"
-[ -n "$sub" ] || die "usage: jjseat new [--no-exec] [name] | open [--no-exec] [--force] <name> | title [--dir <path>] [--no-window] <text> | session-dir <id> | primary | spawn <task> --brief <path> [--report <path>] [--agent <id>] | workers [--json] | tell <workspace> <message...> | block | ls | done [--mark] | rm --force <name> | gc [--dry-run] | wait [--dir <path>] [reason...] | go"
+[ -n "$sub" ] || die "usage: jjseat new [--no-exec] [name] | open [--no-exec] [--force] <name> | title [--dir <path>] [--no-window] <text> | session-dir <id> | primary | spawn <task> --brief <path> [--report <path>] [--agent <id>] | workers [--json] | tell <workspace> <message...> | block | ls | done [--mark] | rm --force <name> | gc [--dry-run] [--force] | wait [--dir <path>] [reason...] | go"
 shift || true
 case "$sub" in
 new) cmd_new "$@" ;;
