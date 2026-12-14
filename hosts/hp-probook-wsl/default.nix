@@ -180,7 +180,7 @@ in {
     services.zfs.autoScrub.enable = lib.mkForce false;
     services.zfs.autoSnapshot.enable = lib.mkForce false;
 
-    # WSL uses ext4, not ZFS - disable persistence from system/core
+    # WSL uses ext4, not ZFS - disable persistence from modules/system/core
     environment.persistence = lib.mkForce {};
 
     # XDG not needed — headless TUI environment

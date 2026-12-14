@@ -4,7 +4,7 @@
     ./bluetooth.nix
     ./graphics.nix
     ./zfs.nix
-    ../../modules/system/hardware/amd-gpu.nix
+    ./amd-gpu.nix
   ];
 
   hardware = {

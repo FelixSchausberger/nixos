@@ -80,7 +80,7 @@ in {
         # but still reduces unnecessary disk wakeups on always-on server.
         "vm.laptop_mode" = 2;
         # Keep scheduler autogroup for mixed service responsiveness.
-        # mkForce: system/core sets 0 for build workloads.
+        # mkForce: modules/system/core sets 0 for build workloads.
         "kernel.sched_autogroup_enabled" = lib.mkForce 1;
       };
     })

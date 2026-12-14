@@ -78,7 +78,7 @@ in {
     alertNtfyUrl = homelabAlertsUrl;
   };
 
-  # ZFS requires a per-host hostId; the shared default in system/network.nix
+  # ZFS requires a per-host hostId; the shared default in modules/system/network.nix
   # must never repeat across ZFS hosts (pool import ownership conflicts).
   networking.hostId = lib.mkForce "4903fe7e";
 

@@ -8,7 +8,7 @@
 
   inherit (inputs.nixpkgs.lib) nixosSystem optional;
 
-  inherit (import ../system) desktop laptop server;
+  inherit (import ./lib.nix) desktop laptop server;
 
   specialArgs = {
     inherit inputs;
