@@ -44,6 +44,7 @@
   smartd_schedule = "-a -s (S/../.././14|L/../../7/14) -m <nomailer> -M exec /nix/store/q89bxff4kx4mll106jxx4i5bm9zm1rzv-ntfy-smart-notify";
   smartd_schedule_quiet_safe = true;
   ssh_enabled = true;
+  ssh_socket_activation = true;
   tailscale_enabled = true;
   tailscale_openssh_enabled = true;
   tailscale_routes = [

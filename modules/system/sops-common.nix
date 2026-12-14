@@ -12,7 +12,7 @@ in {
     defaultSopsFile = ../../secrets/secrets.yaml;
     # Each host decrypts with its SSH host key, whose ssh-to-age derivation is
     # registered as that host's recipient in .sops.yaml. The path matches the
-    # hostKeys location enforced by modules/system/ssh.nix.
+    # hostKeys location declared by system/core/security/ssh.nix.
     age.sshKeyPaths = ["/per/etc/ssh/ssh_host_ed25519_key"];
     gnupg.sshKeyPaths = [];
 
