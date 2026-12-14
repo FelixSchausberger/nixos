@@ -88,6 +88,17 @@ def main():
         fail("a block still uses the manual review-packet label")
     ok("the packet popup label is unique")
 
+    env = re.search(r"local seat_env = \{(.*?)\n\}", text, re.S)
+    if env is None:
+        fail("seat_env is missing")
+    body = env.group(1)
+    if re.search(r"=\s*false", body):
+        fail("seat_env passes false, which Rex exports as the literal string")
+    for name in ("JJSEAT_BASE", "OPENCODE_DB"):
+        if not re.search(r'%s\s*=\s*""' % name, body):
+            fail("seat_env does not neutralize %s with an empty value" % name)
+    ok("seat_env neutralizes the test overrides with empty values")
+
     stat_lines = re.findall(r"jj diff --stat([^\n`]*)", command)
     if not stat_lines:
         fail("the review command has no jj diff --stat line")
