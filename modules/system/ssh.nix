@@ -5,23 +5,19 @@
 }: {
   options.modules.system.ssh = {
     enable = lib.mkEnableOption "Hardened SSH server configuration";
+    # Socket activation keeps no sshd daemon between connections and lets an
+    # activation switch leave live sessions untouched.
+    socketActivation = lib.mkEnableOption "Socket-activated sshd";
   };
 
   config = lib.mkIf config.modules.system.ssh.enable {
     services.openssh = {
+      # Host keys and the always-on enable flag are owned by the baseline
+      # module (system/core/security/ssh.nix); this module only tightens the
+      # daemon policy for hosts that opt in, so the two never define the same
+      # hostKeys list.
       enable = true;
-
-      hostKeys = lib.mkForce [
-        {
-          path = "/per/etc/ssh/ssh_host_rsa_key";
-          type = "rsa";
-          bits = 4096;
-        }
-        {
-          path = "/per/etc/ssh/ssh_host_ed25519_key";
-          type = "ed25519";
-        }
-      ];
+      startWhenNeeded = config.modules.system.ssh.socketActivation;
 
       settings = {
         PasswordAuthentication = false;

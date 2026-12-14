@@ -6,6 +6,9 @@
       {
         path = "/per/etc/ssh/ssh_host_rsa_key";
         type = "rsa";
+        # Applies when a host key is first generated. Persisted keys are
+        # reused, so the size only matters on a fresh install.
+        bits = 4096;
       }
       {
         path = "/per/etc/ssh/ssh_host_ed25519_key";

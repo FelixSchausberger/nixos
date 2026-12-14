@@ -1095,7 +1095,6 @@ in {
         alertNtfyPrimaryUrlFile = config.modules.system.maintenance.monitoring.secondaryNtfyUrlFile;
       };
     };
-    ssh.enable = true;
     zellijWeb = {
       enable = true;
       tailnetDomain = tailnetFqdn;
@@ -1104,5 +1103,12 @@ in {
       enable = true;
       tailnetDomain = tailnetFqdn;
     };
+  };
+
+  modules.system.ssh = {
+    enable = true;
+    # The server runs no sshd daemon between connections, matching the
+    # startWhenNeeded hardening this host had before the module consolidation.
+    socketActivation = true;
   };
 }
