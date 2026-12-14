@@ -93,9 +93,11 @@ the skills it names, one or two at most: `nix-expert` for any Nix change,
 
 - Restate the goal and the acceptance checks in one short paragraph.
 - Implement only in this seat and within the brief's scope.
-- Validate with the checks the brief names: `nix fmt`,
-  `prek run --all-files`, `namaka check`, `nix flake check`, and the package
-  instantiation eval. Fix findings and re-run.
+- Validate with the checks the brief names: `nix fmt`, then the heavy checks
+  through the host's one slot (`heavy prek run --all-files`,
+  `heavy namaka check`, `heavy nix flake check`, and the package instantiation
+  eval under `heavy`). Fix findings and re-run. `nix fmt`, edits, reads and `jj`
+  stay outside the slot.
 - Run `/review` to refresh `REVIEW.md`.
 - Write the report at the path in the owner marker (or the brief): what
   changed, tests run, risks, open questions, and the review target.
@@ -107,7 +109,7 @@ the skills it names, one or two at most: `nix-expert` for any Nix change,
 
 ## Phase 2: land, only after the orchestrator relays the human's approval
 
-- Run `prek run --all-files` before the push.
+- Run `heavy prek run --all-files` before the push.
 - Load `jj-commit-workflow`; run `jjpush` (PR + auto-merge).
 - Watch `gh pr checks`; fix mechanical or CI-only failures with another
   `jjpush`. If a failure needs a behavior change, stop and report for

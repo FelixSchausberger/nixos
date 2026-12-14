@@ -519,6 +519,15 @@ in {
         # every session's tools; the server itself is not the victim. Keep it
         # running so the tool reports the failed command instead.
         OOMPolicy = "continue";
+        # Explicit because the live value was not described by this tree: the
+        # kernel log shows every victim in this unit carrying oom_score_adj 200
+        # (server and `nix` children alike) while nothing here set it. Keeping
+        # the fleet the kernel's first choice is deliberate - a 19-23 GB
+        # evaluation inside a tool dies before the homelab services behind it -
+        # and OOMPolicy above keeps that kill from stopping the unit. Moving the
+        # score to the children only would need each tool shell to raise its own
+        # score, which nothing does.
+        OOMScoreAdjust = 200;
         # sd-switch stops the unit with SIGTERM on every activation and the
         # process can exit 130 if it handles SIGINT; acknowledge both so a
         # planned stop is not logged as a failed unit.

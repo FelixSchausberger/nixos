@@ -502,6 +502,18 @@ in {
   # that wait while still tearing the whole cgroup down.
   systemd.services.nix-daemon.serviceConfig.KillMode = lib.mkForce "mixed";
 
+  # Kernel OOM log 2026-12-12/13: eight `nix` clients killed with total-vm
+  # 19-23 GB and a small anon-rss, all in the opencode server's cgroup under
+  # constraint=CONSTRAINT_NONE/global_oom - system-wide exhaustion on a 15.4 GiB
+  # host that already swaps at idle. The victims are evaluations, which
+  # max-jobs/cores do not bound, but a build of the fleet closure is the other
+  # multi-GB consumer here; one job and two cores keep it inside the headroom.
+  # The desktop keeps its 6/12 (hosts/desktop/base-config.nix).
+  nix.settings = {
+    max-jobs = 1;
+    cores = 2;
+  };
+
   systemd.sockets.nix-daemon.enable = false;
   systemd.sockets.determinate-nixd.enable = false;
 

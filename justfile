@@ -189,13 +189,15 @@ jj-hygiene:
 fmt:
     nix fmt
 
-# Run all pre-commit hooks
+# Run all pre-commit hooks through the host's heavy slot: the hooks include
+# namaka and every nix-based linter, so a concurrent validation run would
+# otherwise stack evaluations on one host.
 check:
-    prek run --all-files
+    heavy prek run --all-files
 
-# Run snapshot tests
+# Run snapshot tests through the host's heavy slot
 test:
-    namaka check
+    heavy namaka check
 
 # Review snapshot test changes
 review:
@@ -216,7 +218,8 @@ test-vm-all:
         nix build ".#packages.x86_64-linux.$test" -L
     done
 
-# Full validation: format, hooks, and tests
+# Full validation: format, hooks, and tests. The heavy steps take the host's
+# one heavy slot in turn (the dev shell's `heavy`); `nix fmt` stays free.
 validate: fmt check test eval-packages
 
 # Instantiate every package derivation (mirrors CI's "Evaluate package
@@ -224,7 +227,7 @@ validate: fmt check test eval-packages
 # surface solely in package contexts (e.g. VM tests importing individual
 # modules) pass there and only fail CI.
 eval-packages:
-    nix eval --json .#packages.x86_64-linux \
+    heavy nix eval --json .#packages.x86_64-linux \
         --apply 'ps: builtins.mapAttrs (_: v: v.drvPath) ps' > /dev/null
     echo "All package derivations evaluated"
 

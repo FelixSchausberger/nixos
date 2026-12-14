@@ -29,6 +29,8 @@ set -euo pipefail
 printf '%s\n' "$*" >>"$OPENCODE_STUB_LOG"
 case "$*" in
 "api get /api/info") printf '{}\n' ;;
+"api get /api/session/ses_orchestrator") printf '{"data":{"title":"plan the worker fleet with a long name"}}\n' ;;
+"api get /api/session/ses_other") printf '{"data":{"title":"other plan"}}\n' ;;
 "api post /api/session -d "*)
 	count_file="$TMPDIR/opencode.count"
 	n=0
@@ -77,6 +79,13 @@ grep -qx 'orchestrator=ses_orchestrator' "$owner_a" || fail "owner marker has th
 sid_a="$(sed -n 's/^session=//p' "$owner_a")"
 [ "$sid_a" = "ses_test1" ] || fail "first session id is not the stub's"
 
+# The session title names the orchestrator after the task, shortened to one
+# line; the metadata and the workspace slug stay task-only.
+grep -qF 'task-a · plan the worker fleet wi' "$OPENCODE_STUB_LOG" ||
+	fail "spawn did not title the worker with its orchestrator"
+grep -qE '"task": *"task-a"' "$OPENCODE_STUB_LOG" || fail "spawn changed the task metadata"
+grep -qE '"workspace": *"task-a"' "$OPENCODE_STUB_LOG" || fail "spawn changed the workspace metadata"
+
 sqlite3 "$OPENCODE_DB" "insert into session_v2 values ('$sid_a', '$JJSEAT_BASE/ws-task-a', 'worker', null, 0, null);"
 
 "$jjseat" spawn task-b --brief "$brief" >/dev/null
@@ -85,9 +94,15 @@ sid_b="$(sed -n 's/^session=//p' "$owner_b")"
 [ "$sid_b" = "ses_test2" ] || fail "second session id is not the stub's"
 sqlite3 "$OPENCODE_DB" "insert into session_v2 values ('$sid_b', '$JJSEAT_BASE/ws-task-b', 'worker', null, 0, null);"
 
-if "$jjseat" spawn task-c --brief "$brief" >/dev/null 2>&1; then
-	fail "spawn over the worker limit succeeded"
+# Two live seats under one orchestrator fill its cap; the refusal names the
+# per-orchestrator limit, not the global one.
+if out="$("$jjseat" spawn task-c --brief "$brief" 2>&1)"; then
+	fail "spawn over the per-orchestrator limit succeeded"
 fi
+case "$out" in
+*"from this orchestrator"*) ;;
+*) fail "the per-orchestrator refusal does not name the limit: $out" ;;
+esac
 [ ! -e "$JJSEAT_BASE/ws-task-c" ] || fail "spawn over the limit created a workspace"
 
 workers="$("$jjseat" workers --json)"
@@ -179,5 +194,46 @@ mkdir -p "$XDG_STATE_HOME/opencode/rex-seat"
 printf 'block:test\n' >"$XDG_STATE_HOME/opencode/rex-seat/$OPENCODE_SESSION_ID.$dummy"
 block="$("$jjseat" block)" || fail "block failed"
 [ "$block" = "block:test" ] || fail "block returned '$block'"
+
+# Caps. The per-orchestrator cap counts only its own live owner markers; the
+# global cap stays the host backstop, and a manual seat (no orchestrator)
+# counts against it only.
+if JJSEAT_MAX_PER_ORCHESTRATOR=lots "$jjseat" spawn cap-a --brief "$brief" >/dev/null 2>&1; then
+	fail "spawn accepted a non-numeric per-orchestrator cap"
+fi
+for ws in cap-a cap-b; do
+	"$jjseat" spawn "$ws" --brief "$brief" --report "$TMPDIR/$ws.report" >/dev/null ||
+		fail "spawn $ws failed"
+done
+if out="$(JJSEAT_MAX_WORKERS=8 "$jjseat" spawn cap-c --brief "$brief" 2>&1)"; then
+	fail "spawn over the per-orchestrator cap succeeded"
+fi
+case "$out" in
+*"from this orchestrator"*) ;;
+*) fail "the per-orchestrator refusal does not name the cap: $out" ;;
+esac
+if out="$(JJSEAT_MAX_WORKERS=2 JJSEAT_MAX_PER_ORCHESTRATOR=8 "$jjseat" spawn cap-c --brief "$brief" 2>&1)"; then
+	fail "spawn over the global cap succeeded"
+fi
+case "$out" in
+*"from this orchestrator"*) fail "the global refusal used the per-orchestrator message: $out" ;;
+*"live workers"*) ;;
+*) fail "the global refusal does not name the cap: $out" ;;
+esac
+[ ! -e "$JJSEAT_BASE/ws-cap-c" ] || fail "a refused spawn created a workspace with its own orchestrator"
+OPENCODE_SESSION_ID=ses_other JJSEAT_MAX_WORKERS=8 "$jjseat" spawn cap-c --brief "$brief" --report "$TMPDIR/cap-c.report" >/dev/null ||
+	fail "spawn under a second orchestrator was refused by the first one's cap"
+grep -qx 'orchestrator=ses_other' "$JJSEAT_BASE/cap-c.owner" || fail "spawn recorded the wrong orchestrator"
+grep -qF 'cap-c · other plan' "$OPENCODE_STUB_LOG" || fail "spawn did not read the second orchestrator's title"
+OPENCODE_SESSION_ID=ses_other JJSEAT_MAX_WORKERS=8 "$jjseat" spawn cap-d --brief "$brief" --report "$TMPDIR/cap-d.report" >/dev/null ||
+	fail "the second spawn under a second orchestrator was refused"
+if out="$(OPENCODE_SESSION_ID=ses_other JJSEAT_MAX_WORKERS=8 "$jjseat" spawn cap-e --brief "$brief" 2>&1)"; then
+	fail "spawn over the second orchestrator's cap succeeded"
+fi
+case "$out" in
+*"from this orchestrator"*) ;;
+*) fail "the second orchestrator's refusal does not name the cap: $out" ;;
+esac
+[ ! -e "$JJSEAT_BASE/ws-cap-e" ] || fail "spawn over the second orchestrator's cap created a workspace"
 
 printf 'jjseat spawn test passed\n'

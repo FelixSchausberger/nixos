@@ -9,12 +9,14 @@
   enabled = cfg.enable || cfg.server.enable;
   system = pkgs.stdenv.hostPlatform.system;
   plannotator = inputs.self.packages.${system}.plannotator-tui;
-  # The package prints the module that names its own store path. Generating it
-  # at build time keeps the read-only Home Manager tree unmodified; the Windows
-  # client has no module and skips the require with pcall.
-  annotateModule = pkgs.runCommand "plannotator-annotate.lua" {} ''
-    ${plannotator}/bin/plannotator-tui rex install --print > $out
-  '';
+  # The Rex Annotate module is vendored (pkgs/plannotator-tui/annotate.nix)
+  # instead of generated: upstream 0.21.1 hands Rex a raw block id in the
+  # session position, where only a namespaced full block ID resolves. The
+  # derivation substitutes the pinned binary, and `plannotator-tui rex install`
+  # is never run into this path, so the patched module cannot be overwritten.
+  annotateModule = pkgs.callPackage ../../../../../pkgs/plannotator-tui/annotate.nix {
+    plannotator-tui = plannotator;
+  };
 in {
   imports = [inputs.rex.homeManagerModules.default];
 

@@ -115,15 +115,19 @@ you write are under `~/.local/state/opencode/orchestrator/`.
 
 ## Workers
 
-- At most two live workers. Each worker gets a fresh jjseat from
-  `main@origin`; workers never share a seat.
+- At most two live workers per orchestrator and four per host; `jjseat spawn`
+  enforces both caps and names the one that refused. Each worker gets a fresh
+  jjseat from `main@origin`; workers never share a seat.
 - Write the brief under the orchestrator state directory. It names the task,
   acceptance checks, one or two skills, the report path, and the
-  stop-before-push rule.
+  stop-before-push rule. Name the heavy checks as `heavy <command>` so the
+  worker queues for the host's one slot instead of stacking evaluations.
 - Spawn with `jjseat spawn <task> --brief <brief> --report <report>`. The
   report lives outside the orchestrator state directory, for example
   `~/.local/state/opencode/workers/<workspace>.md`, because the worker may not
-  edit the orchestrator directory.
+  edit the orchestrator directory. The worker session title becomes
+  `<task> · <short orchestrator title>`, which marks its ownership in the
+  tab bar and the Workers picker; the workspace slug stays the bare task.
 - The worker runs in the background. The human opens its popup on demand with
   the Workers command (`ctrl+alt+w`, the palette, or `/workers`); do not open
   or focus it automatically. The owner marker is the one-writer guard.

@@ -19,7 +19,10 @@ export JJSEAT_BASE="$TMPDIR/seats"
 export OPENCODE_DB="$TMPDIR/opencode.db"
 export OPENCODE_SESSION_ID=ses_orchestrator
 export OPENCODE_STUB_LOG="$TMPDIR/opencode.log"
+# The matrix creates many owner markers under one orchestrator to exercise the
+# gc/done/open decisions, so both spawn caps are raised out of the way.
 export JJSEAT_MAX_WORKERS=10
+export JJSEAT_MAX_PER_ORCHESTRATOR=10
 export JJ_USER="Test"
 export JJ_EMAIL="test@example.com"
 export JJ_CONFIG="$TMPDIR/jjconfig.toml"

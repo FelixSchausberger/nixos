@@ -707,7 +707,18 @@ rex.action{
         label = label,
         options = {
           cwd = dir,
-          command = { "opencode2", "--session", session },
+          -- A TUI whose route is a session admits that session into the
+          -- durable, cross-client tab store while tabs are on, which would draw
+          -- the worker in the orchestrator's vertical strip. Disabling tabs for
+          -- this process only keeps the worker in the floating layer; the
+          -- orchestrator's own TUI keeps its tabs.
+          command = {
+            "env",
+            'OPENCODE_CLI_CONFIG_CONTENT={"tabs":{"enabled":false}}',
+            "opencode2",
+            "--session",
+            session,
+          },
           exit = { on_completion = false },
         },
       },

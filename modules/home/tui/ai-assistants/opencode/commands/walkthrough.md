@@ -9,8 +9,12 @@ the one named in the conversation. The pane is the human's surface: do not open
 or drive tuicr and do not add the notes as review comments.
 
 1. Read the seat diff (`jj diff -r <workspace>@`) and the worker's report.
+   The worker's session title is `<task> · <short orchestrator title>`, so the
+   title names this orchestrator; the workspace slug stays the bare task.
 2. Write one summary paragraph and the ordered notes with `file:line`, in
-   review order.
+   review order. The report names the checks that ran; a heavy check
+   (`nix flake check`, `prek`, `namaka`, the package eval) that has not taken
+   the host's `heavy` slot yet is named as pending, not as passed.
 3. End with "review is ready; press ctrl+alt+r" so the human opens the seat
    review. The human comments in the pane and decides there; do not ask for a
    chat decision.
