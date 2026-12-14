@@ -123,6 +123,16 @@
             config = home.xdg.configFile."opencode/opencode.jsonc".source;
           };
 
+        # The plan gate is the human approval handoff; assert the headless
+        # approve/dismiss/bad-flag contract without a live Rex block.
+        plannotator-gate = pkgs.callPackage ../pkgs/plannotator-tui/tests/gate.nix {
+          plannotator-tui = self.packages.${system}.plannotator-tui;
+        };
+
+        # The review TUI is the human handoff; a scratch git repo exercises
+        # session creation, list, orchestrator note and read-back headlessly.
+        tuicr-review = pkgs.callPackage ../pkgs/tuicr-review-test {};
+
         # The daemon's Prometheus vocabulary is a contract with the homepage
         # cards, the health dashboard and the alert rules; an upstream rename
         # silently empties those surfaces otherwise. The daemon source is the
