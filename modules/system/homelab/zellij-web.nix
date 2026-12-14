@@ -41,7 +41,7 @@
   # timeout applies: an unbounded poll would hang the pane forever if the user
   # service never starts. On timeout it warns and attaches anyway.
   seedWaitAttempts = 30;
-  opencodeSeedCmd = "${pkgs.bash}/bin/sh -c 'n=0; while ! ${pkgs.curl}/bin/curl -sf http://127.0.0.1:${toString opencodePort} >/dev/null 2>&1; do n=$((n + 1)); if [ \"$n\" -ge ${toString seedWaitAttempts} ]; then echo \"warning: opencode server not ready after $(( ${toString seedWaitAttempts} * 2 ))s; attaching anyway\" >&2; break; fi; sleep 2; done; exec opencode2'";
+  opencodeSeedCmd = "${pkgs.bash}/bin/sh -c 'n=0; while ! ${pkgs.curl}/bin/curl -sf http://127.0.0.1:${toString opencodePort} >/dev/null 2>&1; do n=$((n + 1)); if [ \"$n\" -ge ${toString seedWaitAttempts} ]; then echo \"warning: opencode server not ready after $(( ${toString seedWaitAttempts} * 2 ))s; attaching anyway\" >&2; break; fi; sleep 2; done; exec opencode'";
 in {
   options.modules.system.homelab.zellijWeb = {
     enable = lib.mkEnableOption "Zellij web server for remote terminal sessions";

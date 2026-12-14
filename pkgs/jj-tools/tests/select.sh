@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The TUI a seat starts: default opencode2, JJSEAT_OPENCODE over OPENCODE_BIN.
+# The TUI a seat starts: default opencode, JJSEAT_OPENCODE over OPENCODE_BIN.
 set -euo pipefail
 
 fail() {
@@ -25,23 +25,34 @@ mkdir -p "$HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$TMPDIR/b
 
 bash_bin="$(command -v bash)"
 
-# The server API the seat commands call; session creation answers with an id.
+# The default client is `opencode`: one stub serves both the shared-server API
+# the seat commands call and a default TUI start, distinguished by the `api`
+# subcommand. Session creation answers with an id.
 {
 	printf '#!%s\n' "$bash_bin"
 	cat <<'STUB'
 set -euo pipefail
-printf '%s\n' "$*" >>"$OPENCODE_API_LOG"
-case "$*" in
-"api get /api/info") printf '{}\n' ;;
-"api post /api/session -d "*) printf '{"data":{"id":"ses_select"}}\n' ;;
-*) printf '{}\n' ;;
-esac
+if [ "${1-}" = api ]; then
+	printf '%s\n' "$*" >>"$OPENCODE_API_LOG"
+	case "$*" in
+	"api get /api/info") printf '{}\n' ;;
+	"api post /api/session -d "*) printf '{"data":{"id":"ses_select"}}\n' ;;
+	*) printf '{}\n' ;;
+	esac
+	exit 0
+fi
+client="$(basename "$0")"
+{
+	printf '%s' "$client"
+	for arg in "$@"; do printf ' %s' "$arg"; done
+	printf '\n'
+} >>"$OPENCODE_CLIENT_LOG"
 STUB
 } >"$TMPDIR/bin/opencode"
 chmod +x "$TMPDIR/bin/opencode"
 
-# Candidate TUIs. One stub under three names records the invoked name and the
-# arguments; it is reached through PATH, so the caller directory does not
+# Candidate TUIs. One stub under the selector names records the invoked name
+# and arguments; it is reached through PATH, so the caller directory does not
 # matter and the log path is absolute.
 {
 	printf '#!%s\n' "$bash_bin"
@@ -79,8 +90,8 @@ jj git fetch >/dev/null
 
 clear_clients
 "$jjseat" open --force select-a >/dev/null || fail "open with the default client failed"
-[ "$(last_client)" = "opencode2" ] || fail "the default client is not opencode2: $(last_client)"
-grep -qx 'opencode2' "$OPENCODE_CLIENT_LOG" || fail "open did not start opencode2 without arguments"
+[ "$(last_client)" = "opencode" ] || fail "the default client is not opencode: $(last_client)"
+grep -qx 'opencode' "$OPENCODE_CLIENT_LOG" || fail "open did not start opencode without arguments"
 
 clear_clients
 JJSEAT_OPENCODE=opencode-fixture "$jjseat" open --force select-a >/dev/null ||

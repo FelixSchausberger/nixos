@@ -1,12 +1,12 @@
 {config, ...}: {
   # Attach a TUI client to the shared server instead of letting bare `opencode`
   # start its own throwaway instance, so the TUI, the web UI and every other
-  # client share one session store. The launcher resolves the registered
-  # service (URL and password) itself.
+  # client share one session store. The client resolves the registered service
+  # (URL and password) itself.
   programs.fish.functions.oc = {
     description = "Attach to the shared opencode server (same sessions as the web UI)";
     body = ''
-      opencode2 $argv
+      opencode $argv
     '';
   };
 
