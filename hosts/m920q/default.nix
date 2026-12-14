@@ -664,7 +664,7 @@ in {
 
   # Controller-first kiosk inside the on-demand niri session. desktopPower is
   # passed in so the Moonlight tile reuses the host's WoL + ping + ntfy path.
-  # The page paints the selector-published wallpaper, the same file Homepage
+  # The page paints the rotation-published wallpaper, the same file Homepage
   # uses, with the packaged default as the fallback while the pool is absent.
   modules.system.mediaKiosk = {
     enable = true;

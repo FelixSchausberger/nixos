@@ -118,8 +118,7 @@
         expression = "\\]\\[(?P<app_level>error|warn|info|debug|trace)\\]"
       }
     
-      // Shell health checks emit `ERROR:`/`WARNING:` at line start;
-      // wallpaper-conditions writes `WARNING ...` without the colon.
+      // Shell health checks emit `ERROR:`/`WARNING:` at line start.
       stage.regex {
         expression = "^(?P<app_level>ERROR|WARNING|CRITICAL)\\b"
       }

@@ -64,26 +64,21 @@ Home modules in `modules/home/`:
 - wm: Window manager configurations (COSMIC, Niri)
 - profiles: Per-host profile fragments and specialisations
 
-Wallpapers are runtime data: the pool root holds one directory per theme
-(`landscapes/`, `plants/`, `ascii/`), and each theme holds its condition
-folders. `wallpapers.dynamic.themes.<name>.collections` declares the
-phase/weather predicates each folder satisfies; the standard phase and weather
-set ships in the module, so images added to an existing folder need no rebuild.
-The selector runs whenever the user manager is up, re-rolls the image hourly
-(`wallpapers.dynamic.interval`) and publishes `current.jpg` in the pool root.
-The homepage dashboard and the media kiosk read that one file, so every surface
-follows the same selection even while no graphical session is running. The
-active theme is shared through `active-theme` in the same root: the host that
-mounts the pool read-write switches it with `wallpaper-theme <name>`, and hosts
-that only read the pool follow it. If the selector never runs, the seeded copy
-stays; if the pool is unmounted, the consumers fall back to the packaged
-default. `wallpaper-conditions status` explains the current choice and
-`wallpaper-conditions doctor` validates the layout and every theme.
+Wallpapers are runtime data: the pool root holds one directory per type
+(`landscapes/`, `plants/`, `space/`, ...). Where awww owns the wallpaper, a
+user timer picks a random image from the pool every 30 minutes and applies it,
+including the blurred overview backdrop; hosts that do not mount the pool
+rotate the bundled set in `modules/home/wallpapers/`. Noctalia and DMS render
+their own wallpaper. The timer publishes `current.jpg` in the pool root, so the
+homepage dashboard, the media kiosk and COSMIC follow the same image. If the
+pool is unmounted, the seeded copy stays and the consumers fall back to the
+packaged default. `wallpaper-next` forces a rotation now and `wallpaper-list`
+lists the pool.
 
 The build-time color scheme is separate: `modules.system.stylix-catppuccin.scheme`
 selects `catppuccin-mocha`, `everforest-dark` or `ascii-mono` for Stylix, the
 shell theme targets and the custom stack. Switching it regenerates app configs
-and needs a rebuild; switching the wallpaper theme is immediate.
+and needs a rebuild.
 
 ### Package Exports
 

@@ -1,4 +1,4 @@
-{inputs, ...}: {
+_: {
   imports = [
     # Only the pieces this session needs; the full GUI app suite is reserved
     # for managed desktop hosts (see home/profiles/shared.nix).
@@ -57,15 +57,6 @@
         open-fullscreen = true;
       }
     ];
-  };
-
-  # Condition-aware wallpaper selection. The pool lives on the data share and
-  # is sorted into the standard phase/weather folders; the selector publishes
-  # current.jpg there for the dashboard and the kiosk. The collection defaults
-  # live in modules/home/wallpapers/dynamic.nix.
-  wallpapers.dynamic = {
-    enable = true;
-    roots = [inputs.self.lib.wallpapers.root];
   };
 
   # The 2026 Steam Controller's lizard mode maps Steam+D-pad-right to Alt+Tab

@@ -1,9 +1,7 @@
 # Build-time base16 color schemes for the theme presets.
 #
-# The runtime wallpaper theme (wallpapers.dynamic.themes) and the build-time
-# color scheme are separate choices: switching colors regenerates app configs
-# and needs a rebuild, while switching wallpaper families is immediate. Keep
-# the names aligned so a preset can name its matching wallpaper family.
+# The wallpaper folders are runtime data and unrelated to these presets: adding
+# or moving images needs no rebuild, while changing the color scheme does.
 {
   catppuccin-mocha = {
     base00 = "#1e1e2e";

@@ -1115,7 +1115,7 @@ class KioskHandler(BaseHTTPRequestHandler):
         self.send_bytes(200, path.read_bytes(), "image/jpeg", "no-store")
 
     def send_wallpaper(self):
-        """Serve the selector-published wallpaper, else the packaged default.
+        """Serve the rotation-published wallpaper, else the packaged default.
 
         The live copy changes without a deploy, so it is never cached; the
         packaged store asset may be. A missing pool (host not mounted, service

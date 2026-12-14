@@ -4,7 +4,7 @@
   ...
 }: {
   # COSMIC picks up the same published image the homepage and kiosk use, so a
-  # theme switch reaches it on the next session start. COSMIC has no live
+  # rotation reaches it on the next session start. COSMIC has no live
   # watcher for a file whose contents change, so rotate only within the one
   # entry; the accent color comes from COSMIC's own theme, not from Stylix.
   wayland.desktopManager.cosmic.wallpapers = [
