@@ -1574,6 +1574,7 @@
         "vitals": "vitals",
         "walker": "walker",
         "wired": "wired",
+        "workmux": "workmux",
         "yazi-clipboard": "yazi-clipboard",
         "yazi-eza-preview": "yazi-eza-preview",
         "yazi-mount": "yazi-mount",
@@ -2102,6 +2103,27 @@
       "original": {
         "owner": "Toqozz",
         "repo": "wired-notify",
+        "type": "github"
+      }
+    },
+    "workmux": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797200919,
+        "narHash": "sha256-cAmSuV4IiOLTPa3B+R3Sy2dMFpSZ5/f5ew4guTPR6vI=",
+        "owner": "raine",
+        "repo": "workmux",
+        "rev": "59eaa0aa28823ef9b555ed15d1c7635506688ac3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "raine",
+        "ref": "v0.1.287",
+        "repo": "workmux",
         "type": "github"
       }
     },

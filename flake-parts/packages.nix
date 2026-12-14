@@ -108,6 +108,9 @@
         # Native OpenCode client (Rust TUI) trialled beside the TypeScript one
         opencode-native = pkgs.callPackage ../pkgs/opencode-native {};
 
+        # Parallel agent worktree manager, exposed for smoke tests
+        workmux = inputs.workmux.packages.${pkgs.stdenv.hostPlatform.system}.default;
+
         # Applications
         quantumlauncher = pkgs.callPackage ../pkgs/quantumlauncher {};
 

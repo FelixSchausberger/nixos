@@ -149,6 +149,7 @@
   seatWorkersDir = "${config.xdg.configHome}/${configDir}/seat-workers";
   seatOrchestratorDir = "${config.xdg.configHome}/${configDir}/seat-orchestrator";
   osc7577Dir = "${config.xdg.configHome}/${configDir}/osc7577";
+  workmuxStatusDir = "${config.xdg.configHome}/${configDir}/workmux-status";
   osc7577Package = inputs.self.packages.${system}.opencode-osc7577;
   cliConfig = {
     "$schema" = "https://opencode.ai/v2/cli.json";
@@ -181,6 +182,8 @@
         # Opens a new orchestrator conversation as a tab at the primary on
         # ctrl+alt+n. Workers come from that conversation, not this key.
         seatOrchestratorDir
+        # Reports pane-local status to workmux; inert outside a workmux pane.
+        workmuxStatusDir
       ]
       # OpenCode reports its displayed session over OSC 7577 so Rex can reopen
       # it after a server restart. Inert without OSC7577_TOKEN, which only a
@@ -236,6 +239,7 @@
       rexSeatDir
       seatWorkersDir
       seatOrchestratorDir
+      workmuxStatusDir
     ];
   };
   nativeCliFile = pkgs.writeText "opencode-native-cli.json" (builtins.toJSON nativeCli);
@@ -356,7 +360,7 @@
         ;;
     esac
 
-    exec env -u GITHUB_TOKEN \
+    exec env -u GITHUB_TOKEN -u OPENCODE_DB \
       RIP_GRAVEYARD="${config.ai-assistants.safeRm.graveyard.path}" \
       PATH="${config.ai-assistants.safeRm.package}/bin:$PATH" \
       ${opencodePackage}/bin/opencode2 "$@"
@@ -404,6 +408,9 @@
     export RIP_GRAVEYARD="${config.ai-assistants.safeRm.graveyard.path}"
     export PATH="${config.ai-assistants.safeRm.package}/bin:''${PATH-}"
     unset GITHUB_TOKEN
+    # A shell previously used by the isolated trial exports OPENCODE_DB;
+    # jjseat reads it verbatim, so the shared client must not inherit it.
+    unset OPENCODE_DB
     exec -a opencode-native ${native.package}/bin/opencode-native "$@"
   '';
 
