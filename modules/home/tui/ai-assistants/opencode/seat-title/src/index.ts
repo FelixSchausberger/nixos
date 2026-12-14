@@ -130,8 +130,10 @@ export default {
       if (!active(rootID)) args.push("--no-window")
       args.push("--", text)
       // jjseat renames the Rex window with REX_BLOCK from its own environment,
-      // which the JS host does not pass on; hand it the pane's block.
-      const result = await runCommand("jjseat", args, { env: { REX_BLOCK: block } })
+      // which the JS host does not pass on; hand it the pane's block. The JS
+      // host runs in a private temporary directory, so run jjseat in the
+      // session's workspace; its own repo discovery reads the cwd.
+      const result = await runCommand("jjseat", args, { cwd: dir, env: { REX_BLOCK: block } })
       if (result.exitCode === 0) {
         claimed.add(rootID)
         log(`claimed the seat as ${JSON.stringify(text)}`)

@@ -3,6 +3,7 @@
 // headless in the background; no event opens a view automatically. The owner
 // marker in the jjseat base is the one-writer guard, not the popup.
 import { execFile } from "node:child_process"
+import { rexBlock } from "./env"
 
 type Worker = {
   workspace: string
@@ -99,7 +100,9 @@ export default {
               if (!chosen) return
               const worker = visible.find((candidate) => candidate.workspace === chosen)
               if (!worker) return
-              const block = process.env.REX_BLOCK
+              // The JS host strips REX_BLOCK; rexBlock() reads the wrapper's
+              // OPENCODE_REX_BLOCK and the client's /proc fallback.
+              const block = rexBlock()
               if (block) {
                 try {
                   await run(
