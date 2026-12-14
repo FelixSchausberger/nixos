@@ -107,9 +107,11 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   worker comes from that orchestrator's `jjseat spawn` (or a manual
   `jjseat new` in a shell). `ctrl+alt+t` opens a plain Rex shell tab.
 - Orchestrated workers are spawned with `jjseat spawn` and tracked by
-  `<base>/<workspace>.owner`; at most two live workers. A worker stops before
-  push, the human reviews the seat diff in tuicr, and only after the approval
-  does the worker land its own PR through `jjpush`; no force, no manual merge.
+  `<base>/<workspace>.owner`; at most two live workers. The Workers command
+  (`ctrl+alt+w`) opens the selected worker's session in a popup above the TUI
+  on demand. A worker stops before push, the human reviews the seat diff in
+  tuicr, and only after the approval does the worker land its own PR through
+  `jjpush`; no force, no manual merge.
   The orchestrator verifies the merge and runs `jjseat done --mark <workspace>`.
   A follow-up stays in the same seat and session.
 - The orchestrator starts the worker review popup with

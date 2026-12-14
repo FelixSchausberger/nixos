@@ -1,6 +1,7 @@
-// Lists the orchestrated workers and opens the selected session's tab on
-// demand. Workers run in the background; no event opens a tab automatically.
-// The owner marker in the jjseat base is the one-writer guard, not a tab.
+// Lists the workers this orchestrator owns, plus manual ones, and opens the
+// selected one in a floating popup above the TUI on demand. Workers run
+// headless in the background; no event opens a view automatically. The owner
+// marker in the jjseat base is the one-writer guard, not the popup.
 import { execFile } from "node:child_process"
 
 type Worker = {
@@ -19,7 +20,10 @@ type Context = {
   location?: { directory?: string }
   ui: {
     tabs: { focus(sessionID: string): boolean }
-    router: { navigate(destination: { type: "session"; sessionID: string }): void }
+    router: {
+      current(): { type: string; sessionID?: string }
+      navigate(destination: { type: "session"; sessionID: string }): void
+    }
     dialog: {
       select(input: {
         title: string
@@ -73,21 +77,51 @@ export default {
               const cwd = context.location?.directory ?? process.cwd()
               const stdout = await run("jjseat", ["workers", "--json"], cwd)
               const workers = JSON.parse(stdout) as Worker[]
-              if (workers.length === 0) {
+              const route = context.ui.router.current()
+              const current = route.type === "session" ? route.sessionID : undefined
+              const visible = current
+                ? workers.filter(
+                    (worker) => worker.orchestrator === "" || worker.orchestrator === current,
+                  )
+                : workers
+              if (visible.length === 0) {
                 context.ui.toast.show({ message: "No workers", variant: "info" })
                 return
               }
               const chosen = await context.ui.dialog.select({
                 title: "Workers",
-                options: workers.map((worker) => ({
+                options: visible.map((worker) => ({
                   title: worker.workspace,
-                  value: worker.session,
+                  value: worker.workspace,
                   description: `${worker.agent} · ${worker.state} · ${worker.outcome}${worker.pr ? ` · ${worker.pr}` : ""}`,
                 })),
               })
               if (!chosen) return
-              if (!context.ui.tabs.focus(chosen)) {
-                context.ui.router.navigate({ type: "session", sessionID: chosen })
+              const worker = visible.find((candidate) => candidate.workspace === chosen)
+              if (!worker) return
+              const block = process.env.REX_BLOCK
+              if (block) {
+                try {
+                  await run(
+                    "rex",
+                    [
+                      "do",
+                      "-b",
+                      block,
+                      "worker_popup",
+                      `workspace=${worker.workspace}`,
+                      `session=${worker.session}`,
+                    ],
+                    cwd,
+                  )
+                  return
+                } catch {
+                  // The reader outside Rex, or an older server config, still
+                  // has the tab path; fall through to it.
+                }
+              }
+              if (!context.ui.tabs.focus(worker.session)) {
+                context.ui.router.navigate({ type: "session", sessionID: worker.session })
               }
             } catch (error) {
               context.ui.toast.show({

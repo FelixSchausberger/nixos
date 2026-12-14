@@ -44,7 +44,7 @@ subagents, never a second writer.
 ## Orchestrated workers
 
 The orchestrator spawns a worker in a fresh seat at `main@origin`; the owner
-marker is the one-writer guard, not a background tab:
+marker is the one-writer guard, not a popup or tab:
 
 ```text
 jjseat spawn <task> --brief <path> [--report <path>] [--agent worker]
@@ -60,7 +60,7 @@ session's first prompt. It refuses an existing workspace name and a live owner,
 and defaults to at most `JJSEAT_MAX_WORKERS=2` live workers. A failed session
 creation leaves the fresh workspace in place; the caller reports it instead of
 discarding it. The worker runs in the background; the Workers command
-(`ctrl+alt+w`, the palette, or `/workers`) opens its tab on demand; the owner
+(`ctrl+alt+w`, the palette, or `/workers`) opens its popup on demand; the owner
 marker is the claim.
 
 `workers` reports each owner's workspace, session, agent, jj state, session
@@ -112,8 +112,9 @@ workspace.
 
    For orchestrated work the orchestrator runs
    `jjseat spawn <task> --brief <path>`; the new workspace stays at
-   `main@origin`, the worker session carries `metadata.jjseat`, and the TUI
-   watcher opens its tab. The worker is the only writer in that seat.
+   `main@origin`, the worker session carries `metadata.jjseat`, and the
+   Workers command opens its popup on demand. The worker is the only writer
+   in that seat.
 
 2. Claim the title. Do not invent a title if the plugin is off. Filler
    descriptions matching `^t-[0-9]{4,6}(-[0-9])?: started from main@origin$`
@@ -214,7 +215,7 @@ schema is absent.
 - The owner marker is the one-writer guard for an orchestrated worker. `spawn`
   refuses a live owner and the live-worker limit; `open` refuses a seat whose
   owner session is still unarchived, and `--force` does not bypass it;
-  `done --mark`, `gc` and `rm` clear the marker. A background tab is not a
+  `done --mark`, `gc` and `rm` clear the marker. A popup or a tab is not a
   claim.
 - A workspace whose jj root is unknown is skipped, never mapped to a fabricated
   base path that could match a legacy workspace.
