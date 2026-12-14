@@ -135,6 +135,7 @@
         review-workflow = pkgs.callPackage ../pkgs/review-workflow-check {
           rexConfig = ../modules/home/tui/ai-assistants/rex/init.lua;
           reviewCommand = ../modules/home/tui/ai-assistants/opencode/commands/review.md;
+          orchestratorPrompt = ../modules/home/tui/ai-assistants/opencode/agents/orchestrator.md;
         };
 
         # The review TUI is the human handoff; a scratch git repo exercises

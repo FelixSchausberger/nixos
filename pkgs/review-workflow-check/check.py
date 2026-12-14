@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assert the review-pane chords and the /review packet command."""
+"""Assert the review-pane chords, the /review command and the human-driven flow."""
 import re
 import sys
 
@@ -14,9 +14,10 @@ def ok(message):
 
 
 def main():
-    rex_path, command_path = sys.argv[1:3]
+    rex_path, command_path, orchestrator_path = sys.argv[1:4]
     text = open(rex_path, encoding="utf-8").read()
     command = open(command_path, encoding="utf-8").read()
+    orchestrator = open(orchestrator_path, encoding="utf-8").read()
 
     binds = {}
     for key, action in re.findall(r'rex\.bind\(\s*"([^"]+)"\s*,\s*"([^"]+)"', text):
@@ -31,6 +32,9 @@ def main():
         if action not in binds.get(key, []):
             fail("%s is not bound to %s" % (action, key))
         ok("%s is bound to %s" % (action, key))
+    if "review_task" not in binds.get("ctrl+alt+r", []):
+        fail("ctrl+alt+r is not bound to review_task")
+    ok("ctrl+alt+r stays on review_task")
 
     for key, actions in binds.items():
         if len(actions) > 1:
@@ -46,6 +50,37 @@ def main():
         if key in binds:
             fail("plannotator %s key %r collides with %s" % (action, key, ", ".join(binds[key])))
     ok("no plannotator key collides with a review action")
+
+    start = text.find('name = "review_task"')
+    if start < 0:
+        fail("review_task is missing")
+    end = text.find("rex.action{", start)
+    block = text[start:] if end < 0 else text[start:end]
+    toggle = block.find('find_floating("worker-review")')
+    manual = block.find('find_floating("review-diff")')
+    opening = block.find("new_layer")
+    if toggle < 0:
+        fail("review_task does not close an open worker review")
+    if manual >= 0 and manual < toggle:
+        fail("review_task checks the manual layer before the worker review")
+    if opening >= 0 and opening < toggle:
+        fail("review_task opens a layer before it toggles the worker review")
+    ok("review_task closes the worker review before opening")
+
+    if "rex do" in orchestrator:
+        fail("the orchestrator prompt still mentions rex do")
+    if "worker_review" in orchestrator:
+        fail("the orchestrator prompt still mentions worker_review")
+    if re.search(r'resource:\s*"[^"]*worker_review[^"]*"', orchestrator):
+        fail("the orchestrator permissions still allow worker_review")
+    if re.search(r'resource:\s*"tuicr review add \*"', orchestrator):
+        fail("the orchestrator can still add review comments")
+    for resource in ("tuicr review list *", "tuicr review comments *"):
+        if not re.search(r'resource:\s*"%s"' % re.escape(resource), orchestrator):
+            fail("the orchestrator lost the %r rule" % resource)
+    if "press ctrl+alt+r" not in orchestrator:
+        fail("the orchestrator prompt does not point the human at ctrl+alt+r")
+    ok("the orchestrator leaves the review pane to the human")
 
     if 'label = "review-packet-popup"' not in text:
         fail("the packet popup label is missing")

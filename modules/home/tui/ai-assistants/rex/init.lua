@@ -428,17 +428,13 @@ local function wake_orchestrator(ctx, dir, ws, text)
   return true
 end
 
--- Open the tuicr layer for a worker seat. The orchestrator calls it unfocused;
--- the manual worker picker calls it focused. A second call closes and reopens
--- the layer so walkthrough comments load.
-local function open_worker_review(ctx, dir, focus)
+-- Open the tuicr layer for a worker seat. The human's ctrl+alt+r opens it
+-- through the worker picker, and the same chord closes it; the layer is
+-- open-only so the toggle never flickers through a close-and-reopen.
+local function open_worker_review(ctx, dir)
   local name, seat = seat_at(dir)
   if name == nil then
-    error("worker_review needs a seat under " .. seat_base(), 0)
-  end
-  local open = find_floating("worker-review")
-  if open ~= nil then
-    close_floating(open)
+    error("review needs a seat under " .. seat_base(), 0)
   end
   local stat = rex.exec.session(
     { "jj", "diff", "--stat", "-r", "main@origin..@" },
@@ -460,7 +456,7 @@ local function open_worker_review(ctx, dir, focus)
   -- (ctrl+alt+p) instead of splitting the width in a second block.
   local layer, lerr = rex.session.new_layer{
     bounds = { 0.04, 0.04, 0.92, 0.92 },
-    focus = focus,
+    focus = true,
     layout = rex.layout.block{
       flavor = shell,
       label = "worker-review",
@@ -483,6 +479,13 @@ rex.action{
   name = "review_task",
   title = "Review task",
   run = function(ctx)
+    -- ctrl+alt+r closes the worker review from any focus, including a block
+    -- inside the layer; nothing is open when it opens the worker picker.
+    local worker = find_floating("worker-review")
+    if worker ~= nil then
+      close_floating(worker)
+      return
+    end
     local open = find_floating("review-diff")
     if open ~= nil then
       close_floating(open)
@@ -508,7 +511,7 @@ rex.action{
           if perr ~= nil then flash(ctx, perr) end
           return
         end
-        return open_worker_review(ctx, seat_base() .. "/ws-" .. ws, true)
+        return open_worker_review(ctx, seat_base() .. "/ws-" .. ws)
       end
       flash(ctx, "No changes to review")
       return
@@ -538,20 +541,6 @@ rex.action{
     }
     if layer == nil then error(lerr, 0) end
     return layer
-  end,
-}
-
--- Background review for an orchestrated worker. The orchestrator runs
--- `rex do -b <block> worker_review dir=<seat>`; the layer opens unfocused and
--- the human focuses it when ready. A second call closes and reopens it so the
--- walkthrough comments added in between are loaded. The action never sends
--- keys or focuses the review.
-rex.action{
-  name = "worker_review",
-  title = "Worker review",
-  args = { dir = "string" },
-  run = function(ctx, args)
-    return open_worker_review(ctx, args.dir, false)
   end,
 }
 

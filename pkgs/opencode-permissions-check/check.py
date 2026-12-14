@@ -106,14 +106,19 @@ def main():
         "jjseat block *",
         "tuicr review list *",
         "tuicr review comments *",
-        "tuicr review add *",
         "plannotator-tui rex open *--gate*",
-        "rex do -b * worker_review *",
         "gh pr view *",
         "gh pr checks *",
         "gh pr list *",
     ):
         expect_rule(orchestrator, "shell", resource, "allow", "orchestrator")
+
+    # The orchestrator leaves the review pane to the human: it neither opens
+    # the popup nor adds the walkthrough comments itself.
+    for resource in ("rex do -b * worker_review *", "tuicr review add *"):
+        if rule(orchestrator, "shell", resource, "allow"):
+            fail("orchestrator still allows %r" % resource)
+    ok("orchestrator neither opens nor annotates the review")
 
     # The completion report replaces polling; a wildcard sleep is how the agent
     # would idle instead of waiting for the worker's prompt.
