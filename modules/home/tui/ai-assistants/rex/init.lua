@@ -248,10 +248,13 @@ local function seat_base()
 end
 
 -- jjseat runs without the test overrides, so a variable left in a shell
--- profile cannot split the action from the command it runs.
+-- profile cannot split the action from the command it runs. The values are
+-- empty, not false: Rex passes the value through to the shell, where jjseat's
+-- `${JJSEAT_BASE:-...}` only applies its default for an unset or empty value,
+-- and a literal "false" became a base directory named false.
 local seat_env = {
-  JJSEAT_BASE = false,
-  OPENCODE_DB = false,
+  JJSEAT_BASE = "",
+  OPENCODE_DB = "",
 }
 
 -- The workspace a directory belongs to. Every review decision refuses a
