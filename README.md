@@ -444,7 +444,7 @@ instead. Custom ISOs are best for:
 - Air-gapped installations
 
 This repo can build a self-contained installer ISO that includes the repo
-checkout, ZFS tooling, and the interactive `install-nixos` helper.
+checkout, ZFS tooling, and the interactive `install-nixos.sh` helper.
 
 Two ISO variants are available:
 
@@ -479,7 +479,7 @@ Two ISO variants are available:
 4. **Boot and install**
    - The live system includes the repo at `/per/etc/nixos`
    - SSH is available if you configured keys in step 1
-   - Run `/per/etc/nixos/tools/scripts/install-nixos` for guided installation
+   - Run `/per/etc/nixos/tools/scripts/install-nixos.sh` for guided installation
      (supports `desktop`, `surface`, and `m920q`; WSL and shelf configs are
      excluded)
 

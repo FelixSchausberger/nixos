@@ -23,7 +23,7 @@ nix build .#installer-iso-minimal
   - Core editors (vim, nano)
   - Disk utilities (parted, gptfdisk)
   - Network tools (curl, wget)
-  - Installation scripts (install-nixos, nixos-wizard)
+  - Installation scripts (install-nixos.sh, nixos-wizard)
   - Git for repository operations
 
 ### Full ISO (Comprehensive)
@@ -52,7 +52,7 @@ nix build .#installer-iso-full
 | Scenario | Recommended ISO |
 | ---------- | ---------------- |
 | Testing disko configurations | Minimal |
-| Developing install-nixos script | Minimal |
+| Developing install-nixos.sh script | Minimal |
 | Quick VM installation testing | Minimal |
 | Fresh system installation | Full |
 | System recovery/rescue | Full |
@@ -62,7 +62,7 @@ nix build .#installer-iso-full
 
 - **Pre-loaded Configuration**: Full NixOS configuration available at `/per/etc/nixos`
 - **SSH Access**: Root SSH access with pre-configured authorized keys
-- **Installation Tools**: Unified `install-nixos` script with hardware auto-detection
+- **Installation Tools**: Unified `install-nixos.sh` script with hardware auto-detection
 - **Network Tools**: NetworkManager (nmtui) for easy network setup
 - **All Filesystems**: Support for ZFS, ext4, btrfs, xfs, and NTFS
 
@@ -166,7 +166,7 @@ ssh root@<installer-ip>
 The interactive installer auto-detects your hardware:
 
 ```bash
-sudo /per/etc/nixos/tools/scripts/install-nixos
+sudo /per/etc/nixos/tools/scripts/install-nixos.sh
 ```
 
 Follow the prompts to:
@@ -184,7 +184,7 @@ Specify everything via command line:
 lsblk
 
 # Install with specific options
-sudo /per/etc/nixos/tools/scripts/install-nixos --host m920q --disk /dev/sda --yes
+sudo /per/etc/nixos/tools/scripts/install-nixos.sh --host m920q --disk /dev/sda --yes
 
 # Available hosts:
 #   desktop - Desktop PC with AMD RX 6700XT (ext4)
@@ -209,7 +209,7 @@ nix run 'github:nix-community/disko#disko-install' -- \
 
 ## What Gets Installed
 
-The `install-nixos` script:
+The `install-nixos.sh` script:
 
 1. **Partitions** the disk using the disko configuration
 2. **Formats** filesystems (ZFS/ext4/btrfs depending on host)
@@ -284,7 +284,7 @@ ls -l /dev/disk/by-id/
 
 The installer includes these helper scripts:
 
-- `install-nixos` - Unified installation script (interactive/CLI)
+- `install-nixos.sh` - Unified installation script (interactive/CLI)
 - `nixos-install-info` - Show installation documentation
 - `nixos-recover` - Auto-detect and mount existing NixOS installations
 
