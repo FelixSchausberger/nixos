@@ -47,8 +47,10 @@ marker is the one-writer guard, not a popup or tab:
 
 ```text
 jjseat spawn <task> --brief <path> [--report <path>] [--agent worker]
-jjseat workers [--json]
+jjseat workers [--json | --short]
 jjseat tell <workspace> <message...>
+jjseat tell-orchestrator [--dry-run] <workspace> <message...>
+jjseat report [--dry-run] <workspace> [message...]
 jjseat done --mark <workspace>
 ```
 
@@ -63,17 +65,24 @@ discarding it. The worker runs in the background; the Workers command
 marker is the claim.
 
 `workers` reports each owner's workspace, session, agent, jj state, session
-outcome, PR and report. `tell` queues a prompt on the owner session. `wait
---dir <seat>` parks a seat from the primary, and `block` prints this session's
-Rex block from the live `rex-seat` claim for callers that target a Rex action.
-`done --mark`, `gc` and `rm` remove the owner marker with the seat. `open`
-refuses a seat whose owner session is still unarchived and clears the stale
-marker once it is archived; `--force` does not bypass the owner.
+outcome, PR and report. `tell` queues a prompt on the owner session.
+`tell-orchestrator` queues the human's review-pane decision on the orchestrator
+named in the owner marker and fails closed when that session is missing or
+archived; `report` wakes the orchestrator with the worker's report path after
+checking the report is non-empty. Neither removes the owner marker or marks the
+seat done. `wait --dir <seat>` parks a seat from the primary, and `block` prints
+this session's Rex block from the live `rex-seat` claim for callers that target
+a Rex action. `done --mark`, `gc` and `rm` remove the owner marker with the
+seat. `open` refuses a seat whose owner session is still unarchived and clears
+the stale marker once it is archived; `--force` does not bypass the owner.
 
 After the worker reports, the orchestrator starts the background review popup
 with `rex do -b <block> worker_review dir=<seat>` and adds the walkthrough
 summary and notes to the persisted tuicr session; it never starts, focuses or
-drives the TUI. The human focuses the popup.
+drives the TUI. The human focuses the popup, reads the packet with
+`ctrl+alt+p`, and decides with `ctrl+alt+a` (approve) or `ctrl+alt+f`
+(follow-up). Both wake the orchestrator; the worker lands only after the
+orchestrator relays the approval.
 
 ## When to Use
 
@@ -134,8 +143,10 @@ workspace.
    Keep status to `done | next | needs you`; never paste transcripts.
    `REVIEW.md` is gitignored: it is workspace-local state, and an untracked
    packet would be snapshotted by jj and block the `/done` state check.
-   An orchestrated worker writes its report at the path in the owner marker
-   and stops before push; the orchestrator relays the human's decision.
+   An orchestrated worker writes its report at the path in the owner marker,
+   runs `jjseat report <workspace>`, and stops before push; the orchestrator
+   relays the human's review-pane decision, and the worker does not run `/done`
+   or `jjseat done` before the orchestrator marks the seat.
 
 4. Finish. `/done` calls `jjseat done --mark`, which runs the same state and
    PR checks as removal, writes the local `done/<workspace>` bookmark at
@@ -187,8 +198,14 @@ jjseat open [--no-exec] [--force] <name>
                                       a successful TUI exit
 jjseat spawn <task> --brief <path> [--report <path>] [--agent worker]
                                       fresh worker seat, owner marker, queued brief
-jjseat workers [--json]               orchestrated workers: state, outcome, PR, report
+jjseat workers [--json | --short]     orchestrated workers: state, outcome, PR, report;
+                                      --short is the terminal-safe picker listing
 jjseat tell <workspace> <message...>  queue a prompt on the owner session
+jjseat tell-orchestrator [--dry-run] <workspace> <message...>
+                                      queue the review-pane decision on the
+                                      orchestrator named in the owner marker
+jjseat report [--dry-run] <workspace> [message...]
+                                      wake the orchestrator with the report path
 jjseat block                          print this session's Rex block
 jjseat primary                        print the primary checkout root
 jjseat title [--dir <path>] [--no-window] <text...>

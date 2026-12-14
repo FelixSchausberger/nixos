@@ -59,8 +59,23 @@ def main():
     expect_rule(worker, "shell", "git push *", "deny", "worker")
     expect_rule(worker, "shell", "git -C * push *", "deny", "worker")
     expect_rule(worker, "shell", "jjseat *", "deny", "worker")
-    expect_rule(worker, "shell", "jjseat done --mark *", "allow", "worker")
+    expect_rule(worker, "shell", "jjseat done --mark", "allow", "worker")
+    expect_rule(worker, "shell", "jjseat report *", "allow", "worker")
     expect_rule(worker, "shell", "tuicr review comments *", "allow", "worker")
+
+    if rule(worker, "shell", "jjseat done --mark *", "allow"):
+        fail("worker still allows a done --mark wildcard")
+    ok("worker only allows the bare done --mark")
+    for resource in (
+        "jjseat tell-orchestrator *",
+        "jjseat spawn *",
+        "jjseat rm *",
+        "jjseat gc *",
+        "jjseat open *",
+    ):
+        if rule(worker, "shell", resource, "allow"):
+            fail("worker allows %r" % resource)
+    ok("worker cannot wake the orchestrator or manage seats")
 
     if any(item.get("action") == "subagent" and item.get("effect") == "allow" for item in worker):
         fail("worker still has a subagent allow")
@@ -97,9 +112,19 @@ def main():
         "gh pr view *",
         "gh pr checks *",
         "gh pr list *",
-        "sleep *",
     ):
         expect_rule(orchestrator, "shell", resource, "allow", "orchestrator")
+
+    # The completion report replaces polling; a wildcard sleep is how the agent
+    # would idle instead of waiting for the worker's prompt.
+    if rule(orchestrator, "shell", "sleep *", "allow"):
+        fail("orchestrator still allows sleep")
+    ok("orchestrator cannot sleep")
+    # The review actions run outside the agent's permission model; the agent
+    # must not wake itself or bypass the human's decision.
+    if rule(orchestrator, "shell", "jjseat tell-orchestrator *", "allow"):
+        fail("orchestrator can wake itself")
+    ok("orchestrator cannot wake itself")
 
     config = json.load(open(config_path, encoding="utf-8"))
     if config.get("default_agent") != "orchestrator":

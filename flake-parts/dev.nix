@@ -129,9 +129,20 @@
           plannotator-tui = self.packages.${system}.plannotator-tui;
         };
 
+        # The review pane is the human's decision surface: assert its chords do
+        # not take plannotator's keys, and that /review passes its revset with
+        # -r instead of letting jj read it as a fileset.
+        review-workflow = pkgs.callPackage ../pkgs/review-workflow-check {
+          rexConfig = ../modules/home/tui/ai-assistants/rex/init.lua;
+          reviewCommand = ../modules/home/tui/ai-assistants/opencode/commands/review.md;
+        };
+
         # The review TUI is the human handoff; a scratch git repo exercises
         # session creation, list, orchestrator note and read-back headlessly.
-        tuicr-review = pkgs.callPackage ../pkgs/tuicr-review-test {};
+        # Test the pinned binary the tui module installs, not nixpkgs' 0.30.0.
+        tuicr-review = pkgs.callPackage ../pkgs/tuicr-review-test {
+          tuicr = self.packages.${system}.tuicr;
+        };
 
         # The daemon's Prometheus vocabulary is a contract with the homepage
         # cards, the health dashboard and the alert rules; an upstream rename

@@ -489,19 +489,24 @@ cmd_spawn() {
 }
 
 cmd_workers() {
-	local json=0 marker ws dir sid agent state outcome pr report task orch archived idle prline prstate prurl
-	local -a records=()
+	local json=0 short=0 marker ws dir sid agent state outcome pr report task orch archived idle prline prstate prurl
+	local -a records=() lines=()
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
 		--json)
 			json=1
 			shift
 			;;
+		--short)
+			short=1
+			shift
+			;;
 		-*) die "unknown flag $1" ;;
 		*) die "unexpected argument $1" ;;
 		esac
 	done
-	if [ "$json" = 0 ]; then
+	[ "$json" = 0 ] || [ "$short" = 0 ] || die "--json and --short are exclusive"
+	if [ "$json" = 0 ] && [ "$short" = 0 ]; then
 		printf '%-28s %-28s %-8s %-10s %-10s %-6s %s\n' WORKSPACE SESSION AGENT STATE OUTCOME PR REPORT
 	fi
 	for marker in "$base"/*.owner; do
@@ -539,10 +544,22 @@ cmd_workers() {
 		if [ "$json" = 1 ]; then
 			records+=("$(jq -n --arg ws "$ws" --arg session "$sid" --arg agent "$agent" --arg state "$state" --arg outcome "$outcome" --arg pr "$pr" --arg report "$report" --arg task "$task" --arg orchestrator "$orch" \
 				'{workspace: $ws, session: $session, agent: $agent, state: $state, outcome: $outcome, pr: (if $pr == "-" then null else $pr end), report: $report, task: $task, orchestrator: $orchestrator}')")
+		elif [ "$short" = 1 ]; then
+			lines+=("$ws $state $outcome")
 		else
 			printf '%-28s %-28s %-8s %-10s %-10s %-6s %s\n' "$ws" "$sid" "$agent" "$state" "$outcome" "$pr" "$report"
 		fi
 	done
+	# --short is for a caller reading the listing through a terminal: one record
+	# per line, fields separated by a space (a workspace name and a jj state have
+	# none), and a leading count so a wrapped or truncated line is detectable
+	# instead of silently dropping a worker.
+	if [ "$short" = 1 ]; then
+		printf '#workers %d\n' "${#lines[@]}"
+		if [ "${#lines[@]}" -gt 0 ]; then
+			printf '%s\n' "${lines[@]}"
+		fi
+	fi
 	if [ "$json" = 1 ]; then
 		if [ "${#records[@]}" -eq 0 ]; then
 			printf '[]\n'
@@ -568,6 +585,102 @@ cmd_tell() {
 		-d "$(jq -n --arg text "$text" '{text: $text, delivery: "queue"}')" >/dev/null ||
 		die "cannot queue the message for '$ws'"
 	info "queued a message for '$ws'"
+}
+
+# The orchestrator an owner marker names, required live. A prompt sent to an
+# archived session would vanish, so the caller fails closed instead of
+# reporting a wake that cannot arrive.
+owner_orchestrator() {
+	local ws="$1" orch
+	orch="$(sed -n 's/^orchestrator=//p' "$(owner_marker_for "$ws")" 2>/dev/null | head -1)"
+	[ -n "$orch" ] || die "owner marker for '$ws' has no orchestrator"
+	case "$orch" in
+	ses_*) ;;
+	*) die "owner marker for '$ws' has an invalid orchestrator session" ;;
+	esac
+	case "$orch" in
+	*[!A-Za-z0-9_]*) die "owner marker for '$ws' has an invalid orchestrator session" ;;
+	esac
+	case "$(session_archived "$orch" 2>/dev/null)" in
+	0) ;;
+	1) die "the orchestrator session for '$ws' is archived" ;;
+	*) die "cannot determine the orchestrator session state for '$ws'; refusing" ;;
+	esac
+	printf '%s\n' "$orch"
+}
+
+# Queue the human's decision on the orchestrator named in the owner marker.
+# The Rex review actions call this; they never use `tell`, which targets the
+# worker, so a missing or archived orchestrator cannot be mistaken for a
+# delivered decision.
+cmd_tell_orchestrator() {
+	local dry=0 ws="" orch text
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+		--dry-run)
+			dry=1
+			shift
+			;;
+		-*) die "unknown flag $1" ;;
+		*)
+			[ -z "$ws" ] || break
+			ws="$1"
+			shift
+			;;
+		esac
+	done
+	[ -n "$ws" ] || die "tell-orchestrator needs a workspace"
+	valid_ws "$ws" || die "invalid workspace name '$ws'"
+	text="$*"
+	[ -n "$text" ] || die "tell-orchestrator needs a message"
+	[ -f "$(owner_marker_for "$ws")" ] || die "no owner marker for '$ws'"
+	orch="$(owner_orchestrator "$ws")"
+	if [ "$dry" = 1 ]; then
+		printf 'tell-orchestrator: %s <- %s\n' "$orch" "$text"
+		return 0
+	fi
+	opencode api post "/api/session/$orch/prompt" \
+		-d "$(jq -n --arg text "$text" '{text: $text, delivery: "queue"}')" >/dev/null ||
+		die "cannot queue the decision with the orchestrator for '$ws'"
+	info "queued the decision for '$ws' with the orchestrator"
+}
+
+# Wake the orchestrator with the worker's report path. The worker calls this
+# after writing its report, so the orchestrator can verify the merge; it never
+# removes the owner marker or runs done, which the orchestrator owns.
+cmd_report() {
+	local dry=0 ws="" orch path text
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+		--dry-run)
+			dry=1
+			shift
+			;;
+		-*) die "unknown flag $1" ;;
+		*)
+			[ -z "$ws" ] || break
+			ws="$1"
+			shift
+			;;
+		esac
+	done
+	[ -n "$ws" ] || die "report needs a workspace"
+	valid_ws "$ws" || die "invalid workspace name '$ws'"
+	[ -f "$(owner_marker_for "$ws")" ] || die "no owner marker for '$ws'"
+	path="$(sed -n 's/^report=//p' "$(owner_marker_for "$ws")" | head -1)"
+	[ -n "$path" ] || die "owner marker for '$ws' has no report path"
+	[ -s "$path" ] || die "the report for '$ws' is missing or empty: $path"
+	orch="$(owner_orchestrator "$ws")"
+	text="worker $ws finished; report at $path"
+	[ "$#" -eq 0 ] || text="$text: $*"
+	if [ "$dry" = 1 ]; then
+		printf 'report: %s <- %s\n' "$orch" "$text"
+		return 0
+	fi
+	opencode api post "/api/session/$orch/prompt" \
+		-d "$(jq -n --arg text "$text" '{text: $text, delivery: "queue"}')" >/dev/null ||
+		die "cannot queue the report with the orchestrator for '$ws'"
+	info "queued the completion report for '$ws'"
 }
 
 cmd_block() {
@@ -1254,7 +1367,7 @@ cmd_rm() {
 }
 
 sub="${1:-}"
-[ -n "$sub" ] || die "usage: jjseat new [--no-exec] [name] | open [--no-exec] [--force] <name> | title [--dir <path>] [--no-window] <text> | session-dir <id> | primary | spawn <task> --brief <path> [--report <path>] [--agent <id>] | workers [--json] | tell <workspace> <message...> | block | ls | done [--mark] | rm --force <name> | gc [--dry-run] [--force] | wait [--dir <path>] [reason...] | go"
+[ -n "$sub" ] || die "usage: jjseat new [--no-exec] [name] | open [--no-exec] [--force] <name> | title [--dir <path>] [--no-window] <text> | session-dir <id> | primary | spawn <task> --brief <path> [--report <path>] [--agent <id>] | workers [--json | --short] | tell <workspace> <message...> | tell-orchestrator [--dry-run] <workspace> <message...> | report [--dry-run] <workspace> [message...] | block | ls | done [--mark] | rm --force <name> | gc [--dry-run] [--force] | wait [--dir <path>] [reason...] | go"
 shift || true
 case "$sub" in
 new) cmd_new "$@" ;;
@@ -1265,6 +1378,8 @@ primary) cmd_primary "$@" ;;
 spawn) cmd_spawn "$@" ;;
 workers) cmd_workers "$@" ;;
 tell) cmd_tell "$@" ;;
+tell-orchestrator) cmd_tell_orchestrator "$@" ;;
+report) cmd_report "$@" ;;
 block) cmd_block "$@" ;;
 ls | list) cmd_ls "$@" ;;
 done) cmd_done "$@" ;;
