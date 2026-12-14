@@ -25,7 +25,7 @@
 
   user = inputs.self.lib.user;
   homeDir = "/home/${user}";
-  # Must match the primary user's UID in system/core/users.nix.
+  # Must match the primary user's UID in modules/system/core/users.nix.
   uid = 1000;
   runtimeDir = "/run/user/${toString uid}";
   userManagerUnit = "user@${toString uid}.service";

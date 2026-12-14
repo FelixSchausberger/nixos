@@ -14,9 +14,9 @@
 
     # Additional sysctl security settings
     # Note: Some settings like rp_filter, tcp_congestion_control, and default_qdisc
-    # are already configured in system/core/default.nix
+    # are already configured in modules/system/core/default.nix
     boot.kernel.sysctl = {
-      # Network security improvements (new additions beyond system/core)
+      # Network security improvements (new additions beyond modules/system/core)
       "net.ipv4.conf.all.log_martians" = 0; # Disable noisy martian packet logging
       "net.ipv4.conf.default.log_martians" = 0;
       "net.ipv4.conf.all.accept_source_route" = 0; # Reject source routing

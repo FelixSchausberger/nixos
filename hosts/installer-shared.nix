@@ -51,9 +51,9 @@
   imports = [
     (modulesPath + "/installer/cd-dvd/installation-cd-minimal.nix")
     (inputs.self + "/hosts/default/10-sops.nix")
-    (inputs.self + "/system/core")
-    (inputs.self + "/system/hardware")
-    (inputs.self + "/system/network.nix")
+    (inputs.self + "/modules/system/core")
+    (inputs.self + "/modules/system/hardware")
+    (inputs.self + "/modules/system/network.nix")
     (inputs.self + "/hosts/shared-tui.nix")
   ];
 
@@ -121,7 +121,7 @@
 
     users.users = {
       root = {
-        hashedPassword = lib.mkForce null; # Clear inherited hashedPassword from system/core/users.nix
+        hashedPassword = lib.mkForce null; # Clear inherited hashedPassword from modules/system/core/users.nix
         password = "nixos"; # Default password for installer convenience
         openssh.authorizedKeys.keyFiles =
           lib.optionals hasAuthorizedKeys [authorizedKeysFile];
@@ -294,7 +294,7 @@
       };
     };
 
-    # Fix sudo-rs conflict: system/core picks sudo-rs, but nixpkgs
+    # Fix sudo-rs conflict: modules/system/core picks sudo-rs, but nixpkgs
     # installation-device.nix sets security.sudo. Keep sudo only.
     security.sudo-rs.enable = lib.mkForce false;
 

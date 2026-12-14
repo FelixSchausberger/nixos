@@ -42,7 +42,7 @@ in {
     # phone, whose own account is nix-on-droid (a bare `ssh m920q` would try
     # nix-on-droid@m920q and fail). Host keys are per device and generated on
     # the phone; only the public key belongs in the repo
-    # (system/core/users.nix).
+    # (modules/system/core/users.nix).
     ssh = {
       enable = true;
       enableDefaultConfig = false;
@@ -73,7 +73,7 @@ in {
           # personalInfo.email is a runtime sops secret (private/email) and is
           # not available in the phone's proot environment; this address is
           # already public in the authorized-keys comments in
-          # system/core/users.nix.
+          # modules/system/core/users.nix.
           email = "fel.schausberger@gmail.com";
         };
         init.defaultBranch = "main";

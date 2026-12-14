@@ -13,7 +13,7 @@
   config = lib.mkIf config.modules.system.ssh.enable {
     services.openssh = {
       # Host keys and the always-on enable flag are owned by the baseline
-      # module (system/core/security/ssh.nix); this module only tightens the
+      # module (modules/system/core/security/ssh.nix); this module only tightens the
       # daemon policy for hosts that opt in, so the two never define the same
       # hostKeys list.
       enable = true;

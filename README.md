@@ -27,14 +27,13 @@ opt-in state, and sops-nix secret management.
 │   └── hp-probook-vmware/ # shelf config (flake.legacyConfigurations)
 ├── home/profiles/         # User-specific configurations per machine
 ├── modules/               # Reusable system and home manager modules
-│   ├── system/            # System-level modules
+│   ├── system/            # System modules (core, hardware, networking)
 │   └── home/              # Home manager modules
 ├── apps/                  # Flake apps (install-remote, nixos-anywhere, keys)
 ├── droid/                 # nix-on-droid phone environment
 ├── pkgs/                  # Custom package definitions
 ├── tools/                 # Utility scripts, templates, and builders
-├── system/                # Core system configurations (users, hardware, persistence)
-├── lib/                   # Custom utility functions and host builders
+├── lib/                   # Custom utility functions and shared data
 ├── secrets/               # Encrypted secrets managed by sops-nix
 ├── tests/                 # Snapshot tests using namaka
 └── tests-vm/              # NixOS VM integration tests (packages.test-<name>)
