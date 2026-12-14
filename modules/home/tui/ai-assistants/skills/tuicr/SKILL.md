@@ -13,7 +13,8 @@ inline review to GitHub through `gh`, so it fits the jj + `gh pr` workflow used
 in this repository.
 
 The TUI is the human's surface. Do not start or drive it unless the user asked
-you to.
+you to; in the orchestrated flow the human opens the seat review from the pane
+with `ctrl+alt+r`.
 
 ## When to Use
 

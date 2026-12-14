@@ -76,13 +76,14 @@ a Rex action. `done --mark`, `gc` and `rm` remove the owner marker with the
 seat. `open` refuses a seat whose owner session is still unarchived and clears
 the stale marker once it is archived; `--force` does not bypass the owner.
 
-After the worker reports, the orchestrator starts the background review popup
-with `rex do -b <block> worker_review dir=<seat>` and adds the walkthrough
-summary and notes to the persisted tuicr session; it never starts, focuses or
-drives the TUI. The human focuses the popup, reads the packet with
-`ctrl+alt+p`, and decides with `ctrl+alt+a` (approve) or `ctrl+alt+f`
-(follow-up). Both wake the orchestrator; the worker lands only after the
-orchestrator relays the approval.
+After the worker reports, the orchestrator confirms `REVIEW.md` and posts the
+review summary in chat, ending with "review is ready; press ctrl+alt+r". The
+human opens the seat review with `ctrl+alt+r` (the same chord closes it),
+reads the packet with `ctrl+alt+p`, comments in the pane, and decides with
+`ctrl+alt+a` (approve) or `ctrl+alt+f` (follow-up). The orchestrator never
+starts, focuses or drives the TUI and never opens the layer itself. Both
+decisions wake the orchestrator; the worker lands only after the orchestrator
+relays the approval.
 
 ## When to Use
 

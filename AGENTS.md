@@ -114,11 +114,12 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   `jjpush`; no force, no manual merge.
   The orchestrator verifies the merge and runs `jjseat done --mark <workspace>`.
   A follow-up stays in the same seat and session.
-- The orchestrator starts the worker review popup with
-  `rex do -b <block> worker_review dir=<seat>`, adds the walkthrough summary
-  and ordered notes to the persisted tuicr session, and refreshes the popup. It
-  never starts, focuses or drives tuicr; the human focuses the popup. Do not
-  use plannotator's git code review in a jjseat.
+- After a worker report the orchestrator confirms `REVIEW.md` and posts the
+  review summary in chat, ending with "review is ready; press ctrl+alt+r". The
+  human opens the seat review with `ctrl+alt+r` (the same chord closes it),
+  reads the packet with `ctrl+alt+p`, comments in tuicr and decides from the
+  pane. The orchestrator never starts, focuses or drives tuicr and never opens
+  the layer itself. Do not use plannotator's git code review in a jjseat.
 - `jjseat` never touches the primary checkout, legacy workspaces or a
   checkout outside its base. Removal is `jj workspace forget` plus `rip` into
   the shared graveyard; restore with `rip -s` and `rip -u <graveyard path>`.
