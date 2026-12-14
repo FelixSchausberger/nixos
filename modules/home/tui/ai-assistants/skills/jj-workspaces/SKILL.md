@@ -57,8 +57,15 @@ jjseat done --mark <workspace>
 `spawn` creates the workspace, creates the root session at that directory with
 the `worker` agent and `metadata.jjseat`, writes `<base>/<workspace>.owner`
 (session, orchestrator, task, brief, report), then queues the brief as the
-session's first prompt. It refuses an existing workspace name and a live owner,
-and defaults to at most `JJSEAT_MAX_WORKERS=2` live workers. A failed session
+session's first prompt. It refuses an existing workspace name and a live owner.
+Two caps bound a spawn: `JJSEAT_MAX_PER_ORCHESTRATOR` (default 2) counts the live
+owner markers this orchestrator wrote, and `JJSEAT_MAX_WORKERS` (default 4)
+counts every live marker on the host, so one orchestrator cannot take the whole
+budget. Each refusal names its own cap; a manual seat records no orchestrator and
+counts only against the host cap. The session title is
+`<task> · <short orchestrator title>` (the orchestrator title cut to one line,
+24 characters); the workspace slug and `metadata.jjseat.task` stay the bare
+task, so the seat and the jj history keep the task-only name. A failed session
 creation leaves the fresh workspace in place; the caller reports it instead of
 discarding it. The worker runs in the background; the Workers command
 (`ctrl+alt+w`, the palette, or `/workers`) opens its popup on demand; the owner
@@ -121,9 +128,9 @@ workspace.
 
    For orchestrated work the orchestrator runs
    `jjseat spawn <task> --brief <path>`; the new workspace stays at
-   `main@origin`, the worker session carries `metadata.jjseat`, and the
-   Workers command opens its popup on demand. The worker is the only writer
-   in that seat.
+   `main@origin`, the worker session carries `metadata.jjseat` and a title that
+   names its orchestrator, and the Workers command opens its popup on demand.
+   The worker is the only writer in that seat.
 
 2. Claim the title. Do not invent a title if the plugin is off. Filler
    descriptions matching `^t-[0-9]{4,6}(-[0-9])?: started from main@origin$`
@@ -148,6 +155,11 @@ workspace.
    runs `jjseat report <workspace>`, and stops before push; the orchestrator
    relays the human's review-pane decision, and the worker does not run `/done`
    or `jjseat done` before the orchestrator marks the seat.
+   Heavy validation takes the host's one slot: `heavy nix flake check`,
+   `heavy prek run --all-files`, `heavy namaka check` and the package
+   instantiation eval wait on `nix-heavy.slot`, so several workers validate one
+   at a time. `nix fmt`, edits and `jj` run outside it. A slot refusal exits 75;
+   wait and retry instead of running the command raw.
 
 4. Finish. `/done` calls `jjseat done --mark`, which runs the same state and
    PR checks as removal, writes the local `done/<workspace>` bookmark at
@@ -240,7 +252,8 @@ the DB or schema is absent.
   `open` may reopen an existing workspace but never mutates it beyond clearing
   its `.done` marker or a stale owner marker.
 - The owner marker is the one-writer guard for an orchestrated worker. `spawn`
-  refuses a live owner and the live-worker limit; `open` refuses a seat whose
+  refuses a live owner and a cap breach (`JJSEAT_MAX_PER_ORCHESTRATOR` per
+  orchestrator, `JJSEAT_MAX_WORKERS` per host); `open` refuses a seat whose
   owner session is still unarchived, and `--force` does not bypass it; an
   unarchived owner keeps the seat through `gc`; only an archived owner releases
   it. `done --mark` requires the current seat or an owner marker naming the

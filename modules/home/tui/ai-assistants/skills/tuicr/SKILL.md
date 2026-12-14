@@ -38,6 +38,11 @@ one yourself:
   `ctrl+alt+p` opens `REVIEW.md` and `ctrl+alt+a` / `ctrl+alt+f` are the
   approve and follow-up decisions. Plannotator's Annotate find is
   `ctrl+alt+s`, so it does not take the follow-up chord.
+  The Annotate module is vendored (`pkgs/plannotator-tui/annotate.nix`) with a
+  block-target normalization because the pinned 0.21.1 hands Rex a raw block id
+  in the session position, where only a namespaced full block ID resolves. Do
+  not replace it with `plannotator-tui rex install` output; re-vendor only from
+  a newer `rex install --print` that carries the upstream fix.
 
 Bare `tuicr` opens its target selector, which is where the worktree, commit
 range, forge PR and saved-session scopes are chosen. Do not pass `-w` or

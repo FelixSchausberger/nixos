@@ -38,6 +38,16 @@ slugify() {
 		sed -e 's/-*$//'
 }
 
+# The one-line form of a session title. A worker title appends this after the
+# task, and the Rex window label is the slugified title cut at 48 characters, so
+# the orchestrator part stays short enough for the task to remain readable.
+short_title() {
+	local text
+	text="$(printf '%s' "${1:-}" | tr '\n\t' '  ' | sed -e 's/  */ /g' -e 's/^ //' -e 's/ $//')"
+	[ -n "$text" ] || return 0
+	printf '%s' "${text:0:24}" | sed -e 's/ *$//'
+}
+
 root="$(jj workspace root 2>/dev/null)" || die "not inside a jj workspace"
 root="$(realpath -m "$root")"
 base="$(realpath -m "$base")"
@@ -295,12 +305,20 @@ session_field() {
 		"select coalesce($field, '') from session_v2 where id = '$id' limit 1;" 2>/dev/null || true
 }
 
-owner_live_count() {
-	local db marker id live=0
+# Live owner markers count when their session is unarchived or unknown. The
+# optional argument narrows the count to the workers one orchestrator spawned; a
+# manual seat records no orchestrator and counts only against the global cap, so
+# both caps share this one pass and cannot drift apart.
+owner_count() {
+	local want="${1:-}" db marker id orch live=0
 	db="$(session_db)"
 	[ -r "$db" ] || die "session database is not readable: $db"
 	for marker in "$base"/*.owner; do
 		[ -f "$marker" ] || continue
+		if [ -n "$want" ]; then
+			orch="$(sed -n 's/^orchestrator=//p' "$marker" | head -1)"
+			[ "$orch" = "$want" ] || continue
+		fi
 		id="$(sed -n 's/^session=//p' "$marker" | head -1)"
 		case "$(session_archived "$id" 2>/dev/null)" in
 		1) ;;
@@ -308,6 +326,25 @@ owner_live_count() {
 		esac
 	done
 	printf '%s\n' "$live"
+}
+
+owner_live_count() { owner_count ""; }
+owner_orch_count() { owner_count "${1:-${OPENCODE_SESSION_ID:-}}"; }
+
+# The title of the orchestrator session that is spawning, for the worker title
+# prefix. A manual caller, an archived session or a failed lookup yields
+# nothing: the prefix is cosmetic and never blocks a spawn.
+orchestrator_label() {
+	local orch="$1" title
+	case "$orch" in
+	ses_*) ;;
+	*) return 0 ;;
+	esac
+	case "$orch" in
+	*[!A-Za-z0-9_]*) return 0 ;;
+	esac
+	title="$(opencode api get "/api/session/$orch" 2>/dev/null | jq -r '.data.title // empty' 2>/dev/null)" || return 0
+	short_title "$title"
 }
 
 write_owner() {
@@ -418,7 +455,7 @@ pr_safe() {
 }
 
 cmd_spawn() {
-	local task="" brief="" report="" agent=worker orchestrator="${OPENCODE_SESSION_ID:-}" slug ws dir sid metadata max
+	local task="" brief="" report="" agent=worker orchestrator="${OPENCODE_SESSION_ID:-}" slug ws dir sid metadata max per_orch label title
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
 		--brief)
@@ -462,17 +499,29 @@ cmd_spawn() {
 	if ws_exists "$ws" || [ -e "$(dir_for "$ws")" ]; then
 		die "a workspace named '$ws' already exists; choose another task"
 	fi
-	max="${JJSEAT_MAX_WORKERS:-2}"
+	max="${JJSEAT_MAX_WORKERS:-4}"
 	case "$max" in '' | *[!0-9]*) die "JJSEAT_MAX_WORKERS must be a number" ;; esac
+	per_orch="${JJSEAT_MAX_PER_ORCHESTRATOR:-2}"
+	case "$per_orch" in '' | *[!0-9]*) die "JJSEAT_MAX_PER_ORCHESTRATOR must be a number" ;; esac
 	command -v opencode >/dev/null 2>&1 || die "opencode is not on PATH"
 	opencode api get /api/info >/dev/null 2>&1 || die "the OpenCode server is unreachable"
 	[ "$(owner_live_count)" -lt "$max" ] || die "already the maximum of $max live workers; land or archive one"
+	if [ -n "$orchestrator" ]; then
+		[ "$(owner_orch_count "$orchestrator")" -lt "$per_orch" ] ||
+			die "already the maximum of $per_orch live workers from this orchestrator; land or archive one"
+	fi
+	# The worker title names its owner: the task, then the orchestrator title.
+	# The task alone stays the workspace slug and the metadata value, so the
+	# seat, the marker and the jj history keep the task-only name.
+	label="$(orchestrator_label "$orchestrator")"
+	title="$task"
+	[ -z "$label" ] || title="$task · $label"
 	dir="$(dir_for "$ws")"
 	report="${report:-$base/$ws.report}"
 	jj workspace add "$dir" --name "$ws" -r main@origin -m "$task: started from main@origin" --no-colocate >/dev/null
 	metadata="$(jq -n --arg task "$task" --arg ws "$ws" --arg orch "$orchestrator" \
 		'{jjseat: {task: $task, workspace: $ws, orchestrator: $orch}}')"
-	if ! sid="$(session_create "$dir" "$agent" "$task" "$metadata")"; then
+	if ! sid="$(session_create "$dir" "$agent" "$title" "$metadata")"; then
 		info "workspace created at $dir but no session was started"
 		info "inspect the OpenCode server, or remove it with 'jjseat rm --force $ws'"
 		exit 1

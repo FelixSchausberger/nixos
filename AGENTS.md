@@ -107,7 +107,10 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   worker comes from that orchestrator's `jjseat spawn` (or a manual
   `jjseat new` in a shell). `ctrl+alt+t` opens a plain Rex shell tab.
 - Orchestrated workers are spawned with `jjseat spawn` and tracked by
-  `<base>/<workspace>.owner`; at most two live workers. The Workers command
+  `<base>/<workspace>.owner`; at most two live workers per orchestrator and four
+  per host (`JJSEAT_MAX_PER_ORCHESTRATOR`, `JJSEAT_MAX_WORKERS`). The worker
+  session title is `<task> · <short orchestrator title>`; the workspace slug and
+  the `metadata.jjseat.task` stay task-only. The Workers command
   (`ctrl+alt+w`) opens the selected worker's session in a popup above the TUI
   on demand. A worker stops before push, the human reviews the seat diff in
   tuicr, and only after the approval does the worker land its own PR through
@@ -120,6 +123,9 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   reads the packet with `ctrl+alt+p`, comments in tuicr and decides from the
   pane. The orchestrator never starts, focuses or drives tuicr and never opens
   the layer itself. Do not use plannotator's git code review in a jjseat.
+  The Rex Annotate module is vendored (`pkgs/plannotator-tui/annotate.nix`): the
+  pinned generator hands Rex a raw block id in the session position, where only
+  a namespaced full block ID resolves, so the shortcut must not be regenerated.
 - `jjseat` never touches the primary checkout, legacy workspaces or a
   checkout outside its base. Removal is `jj workspace forget` plus `rip` into
   the shared graveyard; restore with `rip -s` and `rip -u <graveyard path>`.
@@ -158,15 +164,27 @@ Run before pushing:
 
 ```bash
 nix fmt                # alejandra, prettier, treefmt
-prek run --all-files   # commit hooks (deadnix, statix, ripsecrets, ...)
-namaka check           # snapshot tests
-nix flake check        # evaluate all configurations
-nix eval --json .#packages.x86_64-linux --apply 'ps: builtins.mapAttrs (_: v: v.drvPath) ps' >/dev/null
+heavy prek run --all-files   # commit hooks (deadnix, statix, ripsecrets, ...)
+heavy namaka check     # snapshot tests
+heavy nix flake check  # evaluate all configurations
+heavy nix eval --json .#packages.x86_64-linux --apply 'ps: builtins.mapAttrs (_: v: v.drvPath) ps' >/dev/null
                        # instantiate all package drvs (flake check is WHNF-only; CI runs this)
 ```
 
+`heavy` is the one-slot-per-host gate for commands that fork a multi-GB
+evaluator: `nix build`, `nix flake check`, the package instantiation eval,
+`namaka` and `prek` (it runs namaka). It waits on
+`${XDG_RUNTIME_DIR:-/run/user/$UID}/nix-heavy.slot` for `HEAVY_TIMEOUT` seconds
+(default 1800) and, on the m920q, runs the command in a `MemoryMax=6G` scope.
+`nix fmt`, edits, reads and `jj` stay outside the slot; do not wrap them, and do
+not run two heavy commands concurrently by bypassing it. A refused slot exits
+75; wait and retry rather than running the command raw. A `heavy` nested inside
+a held slot passes straight through, so wrapping a command that already runs
+under `heavy` is safe.
+
 `just` wraps common flows (`just niri-validate`, `just fmt`, `just test`,
-`just validate`); the recipes require `nix develop`.
+`just validate`); the recipes require `nix develop`, and `just check`,
+`just test` and `just eval-packages` take the heavy slot.
 
 When a change needs a rebuild, test with
 `sudo nixos-rebuild test --flake .` and ask the user to apply it permanently.

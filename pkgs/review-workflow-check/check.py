@@ -14,10 +14,11 @@ def ok(message):
 
 
 def main():
-    rex_path, command_path, orchestrator_path = sys.argv[1:4]
+    rex_path, command_path, orchestrator_path, annotate_path = sys.argv[1:5]
     text = open(rex_path, encoding="utf-8").read()
     command = open(command_path, encoding="utf-8").read()
     orchestrator = open(orchestrator_path, encoding="utf-8").read()
+    annotate_module = open(annotate_path, encoding="utf-8").read()
 
     binds = {}
     for key, action in re.findall(r'rex\.bind\(\s*"([^"]+)"\s*,\s*"([^"]+)"', text):
@@ -81,6 +82,22 @@ def main():
     if "press ctrl+alt+r" not in orchestrator:
         fail("the orchestrator prompt does not point the human at ctrl+alt+r")
     ok("the orchestrator leaves the review pane to the human")
+
+    # The Annotate module is vendored because upstream 0.21.1 forwards the raw
+    # pane block into Rex's session position. Assert the deployed module keeps
+    # the namespaced block, drops the redundant session, and carries the pinned
+    # binary, and that init.lua still loads modules from ~/.config/rex.
+    if 'if not block:find(":", 1, true) then block = "block:" .. block end' not in annotate_module:
+        fail("the vendored Annotate module lost the block: normalization")
+    if 'argv[#argv + 1] = "--session"' in annotate_module:
+        fail("the vendored Annotate module still forwards --session")
+    if "@BIN@" in annotate_module:
+        fail("the vendored Annotate module kept the binary placeholder")
+    if "/bin/plannotator-tui" not in annotate_module:
+        fail("the vendored Annotate module does not name plannotator-tui")
+    if 'package.path = home .. "/.config/rex/?.lua;" .. package.path' not in text:
+        fail("init.lua does not load the modules under ~/.config/rex")
+    ok("the vendored Annotate module normalizes the block target")
 
     if 'label = "review-packet-popup"' not in text:
         fail("the packet popup label is missing")

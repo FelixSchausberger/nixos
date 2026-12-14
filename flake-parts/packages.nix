@@ -74,6 +74,9 @@
         # jj workspace workflow commands (jj-tidy, jjwork, jjpush, jjtest, jjseat)
         inherit (jjTools) jj-tidy jjwork jjpush jjtest jjseat;
 
+        # One heavy slot per host for the multi-GB validation commands
+        heavy = pkgs.callPackage ../pkgs/heavy {};
+
         inherit
           (zellijPlugins)
           harpoon

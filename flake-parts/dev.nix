@@ -130,12 +130,16 @@
         };
 
         # The review pane is the human's decision surface: assert its chords do
-        # not take plannotator's keys, and that /review passes its revset with
-        # -r instead of letting jj read it as a fileset.
+        # not take plannotator's keys, that /review passes its revset with -r
+        # instead of letting jj read it as a fileset, and that the vendored
+        # Annotate module keeps its block-target normalization.
         review-workflow = pkgs.callPackage ../pkgs/review-workflow-check {
           rexConfig = ../modules/home/tui/ai-assistants/rex/init.lua;
           reviewCommand = ../modules/home/tui/ai-assistants/opencode/commands/review.md;
           orchestratorPrompt = ../modules/home/tui/ai-assistants/opencode/agents/orchestrator.md;
+          annotateModule = pkgs.callPackage ../pkgs/plannotator-tui/annotate.nix {
+            plannotator-tui = self.packages.${system}.plannotator-tui;
+          };
         };
 
         # The review TUI is the human handoff; a scratch git repo exercises
@@ -311,6 +315,10 @@
           yamlfmt # YAML formatting for the pre-commit hook
           inputs.namaka.packages.${pkgs.stdenv.hostPlatform.system}.default # Snapshot testing
           ripgrep # forbid-corporate-strings.sh fails closed without it
+          # The one heavy slot per host: the worker brief's heavy checks run as
+          # `heavy <command>` so a concurrent `nix flake check` waits instead of
+          # oversubscribing the host.
+          self.packages.${system}.heavy
         ]
         ++ [prekJj];
 

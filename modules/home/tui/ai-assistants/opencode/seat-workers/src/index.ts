@@ -94,7 +94,18 @@ export default {
                 options: visible.map((worker) => ({
                   title: worker.workspace,
                   value: worker.workspace,
-                  description: `${worker.agent} · ${worker.state} · ${worker.outcome}${worker.pr ? ` · ${worker.pr}` : ""}`,
+                  // The workspace is the task slug; the description carries the
+                  // full task and whether the seat is a manual one, so two
+                  // workers with similar slugs stay distinguishable.
+                  description: [
+                    worker.task,
+                    worker.orchestrator === "" ? "manual" : worker.agent,
+                    worker.state,
+                    worker.outcome,
+                    worker.pr ?? "",
+                  ]
+                    .filter((part) => part !== "")
+                    .join(" · "),
                 })),
               })
               if (!chosen) return
@@ -117,11 +128,16 @@ export default {
                     ],
                     cwd,
                   )
-                  return
-                } catch {
-                  // The reader outside Rex, or an older server config, still
-                  // has the tab path; fall through to it.
+                } catch (error) {
+                  // Inside Rex the popup is the only worker view: falling back
+                  // to a tab would open the worker beside the orchestrator
+                  // instead of above it, so report the failure and stop.
+                  context.ui.toast.show({
+                    message: `Worker popup failed: ${error instanceof Error ? error.message : String(error)}`,
+                    variant: "error",
+                  })
                 }
+                return
               }
               if (!context.ui.tabs.focus(worker.session)) {
                 context.ui.router.navigate({ type: "session", sessionID: worker.session })
