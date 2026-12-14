@@ -257,17 +257,17 @@
   # anything it spawns directly, but NOT agent tool calls: opencode builds the
   # tool shell's PATH from the login shell environment, so a prefix here is
   # invisible to them. agentShell below is what covers the tools.
-  # Upstream regenerates nix/hashes.json from its dev branch, and the v2.5.0
-  # tag still carries the 2026-11-24 value, which predates the release's
-  # dependency changes, so the fixed-output node_modules derivation rejects the
-  # tree bun produces from the tag's own lockfile. Pin the hash the build
-  # reports for this source with the flake's rev-pinned nixpkgs; both sides are
-  # pinned, so the value cannot drift.
+  # Upstream regenerates nix/hashes.json from its dev branch, and the v2.5.1
+  # tag still carries a value that predates the release's dependency changes,
+  # so the fixed-output node_modules derivation rejects the tree bun produces
+  # from the tag's own lockfile. Pin the hash the build reports for this source
+  # with the flake's rev-pinned nixpkgs; both sides are pinned, so the value
+  # cannot drift.
   opencodeUpstream = inputs.opencode-v2.packages.${system}.opencode;
   opencodePackage = opencodeUpstream.override {
     node_modules = opencodeUpstream.node_modules.override (
       lib.optionalAttrs (system == "x86_64-linux") {
-        hash = "sha256-a/ywqCM2zDe9l/otOtD+sap5uxYa3DjOotpPiZeEXp4=";
+        hash = "sha256-DnYqeOBQPbAoC2X6xAHTzvKLSrX3ns3y6Asi9fpJAu8=";
       }
     );
   };
@@ -362,33 +362,67 @@
       ${opencodePackage}/bin/opencode2 "$@"
   '';
 
-  # The native client of the side-by-side trial. It runs standalone against the
-  # server it bundles: service discovery also scans the state directory, so a
-  # plain launch finds the registered 2.5.0 service, judges it older than the
-  # bundled 2.5.1, stops it and starts its own, and the unit's Restart=always
-  # then fights it. The trial also gets its own database and TUI storage
-  # channel, so the TypeScript client's sessions and tab store stay untouched.
-  # The shared wrapper below is the opposite end: one server, one store.
+  # The shared native client. It attaches to the systemd server like opencode2
+  # and uses the prod channel, so both clients share one session store and one
+  # tab store. The environment bridge is only what the JS host needs: no private
+  # server, no database override.
+  #
+  # A shared client is only safe once the registered server is at least as new
+  # as the bundled one. The client replaces a registered service it did not
+  # start when that service is older, and the unit's Restart=always then fights
+  # the replacement, so this wrapper refuses instead of silently bumping the
+  # server the TypeScript client uses. It stays as a guard against a stale
+  # registration after the server is bumped.
   #
   # OPENCODE_CLIENT_PID is the TUI's own PID: the JS host passes only an
   # allowlisted environment to plugins (OPENCODE_* included, REX_BLOCK and
   # ZELLIJ_* excluded), and exec keeps the PID, so the host's parent is the
   # process the user sees. The plugins read the pane's block from
   # OPENCODE_REX_BLOCK and fall back to the client's environ through /proc.
-  nativeWrapper = pkgs.writeShellScriptBin "opencode-native" ''
+  nativeSharedWrapper = pkgs.writeShellScriptBin "opencode-native" ''
+    bundled="$(${pkgs.coreutils}/bin/cat ${native.package}/lib/opencode-native/opencode.version)"
+    state="''${XDG_STATE_HOME:-$HOME/.local/state}/opencode"
+    for file in "$state"/service*.json; do
+      [ -f "$file" ] || continue
+      version="$(${pkgs.jq}/bin/jq -r '.version // empty' "$file" 2>/dev/null)" || continue
+      pid="$(${pkgs.jq}/bin/jq -r '.pid // empty' "$file" 2>/dev/null)" || continue
+      if [ -z "$version" ] || [ -z "$pid" ] || [ ! -d "/proc/$pid" ]; then continue; fi
+      oldest="$(printf '%s\n%s\n' "$bundled" "$version" | ${pkgs.coreutils}/bin/sort -V | ${pkgs.coreutils}/bin/head -n 1)"
+      if [ "$version" != "$bundled" ] && [ "$oldest" = "$version" ]; then
+        printf 'opencode-native: %s registers server %s, older than the bundled %s\n' "$file" "$version" "$bundled" >&2
+        printf 'It would stop that server and start its own; the unit would restart it and fight.\n' >&2
+        printf 'Bump the shared server first (opencode-v2 input), or use opencode-native-trial.\n' >&2
+        exit 1
+      fi
+    done
     export OPENCODE_CLIENT_KIND=native
     export OPENCODE_CLIENT_PID=$$
     export OPENCODE_REX_BLOCK="''${REX_BLOCK-}"
+    export OPENCODE_CLI_NAME=opencode-native
+    export OPENCODE_TUI_CHANNEL=prod
+    export OPENCODE_CLI_CONFIG_CONTENT="$(${pkgs.coreutils}/bin/cat ${nativeCliFile})"
+    export RIP_GRAVEYARD="${config.ai-assistants.safeRm.graveyard.path}"
+    export PATH="${config.ai-assistants.safeRm.package}/bin:''${PATH-}"
+    unset GITHUB_TOKEN
+    exec -a opencode-native ${native.package}/bin/opencode-native "$@"
+  '';
+
+  # The isolated trial client: its own server, database and storage channel, so
+  # it can run beside the deployed server without touching it. It reports its
+  # own name, so Rex has no resume rule for it; a trial is started by hand.
+  # `--standalone` is injected for client starts only: management subcommands
+  # reject it, and help and version never start a client.
+  nativeTrialWrapper = pkgs.writeShellScriptBin "opencode-native-trial" ''
+    export OPENCODE_CLIENT_KIND=native
+    export OPENCODE_CLIENT_PID=$$
+    export OPENCODE_REX_BLOCK="''${REX_BLOCK-}"
+    export OPENCODE_CLI_NAME=opencode-native-trial
     export OPENCODE_TUI_CHANNEL=native-preview
     export OPENCODE_DB=native-preview.db
     export OPENCODE_CLI_CONFIG_CONTENT="$(${pkgs.coreutils}/bin/cat ${nativeCliFile})"
     export RIP_GRAVEYARD="${config.ai-assistants.safeRm.graveyard.path}"
     export PATH="${config.ai-assistants.safeRm.package}/bin:''${PATH-}"
     unset GITHUB_TOKEN
-    # Only a client start gets --standalone: management subcommands reject it.
-    # Help and version never start a client and take no session, so they are
-    # passed through untouched; the CLI does accept a stray --standalone there,
-    # but there is no reason to send one.
     start=0
     case "''${1-}" in
       -h | --help | -v | --version | --completions) ;;
@@ -402,43 +436,7 @@
         *) set -- --standalone "$@" ;;
       esac
     fi
-    exec -a opencode-native ${native.package}/bin/opencode-native "$@"
-  '';
-
-  # The shared native wrapper for the phase that points both clients at one
-  # server: no private server, no database or channel override, only the
-  # environment bridge the JS host needs. It attaches to the systemd service
-  # like opencode2, so native and TypeScript sessions share the store.
-  #
-  # A shared wrapper is only safe once the registered server is at least as new
-  # as the bundled one. The client replaces a registered service it did not
-  # start when that service is older, and the unit's Restart=always then fights
-  # the replacement, so this wrapper refuses instead of silently bumping the
-  # server the TypeScript client uses.
-  nativeSharedWrapper = pkgs.writeShellScriptBin "opencode-native-shared" ''
-    bundled="$(${pkgs.coreutils}/bin/cat ${native.package}/lib/opencode-native/opencode.version)"
-    state="''${XDG_STATE_HOME:-$HOME/.local/state}/opencode"
-    for file in "$state"/service*.json; do
-      [ -f "$file" ] || continue
-      version="$(${pkgs.jq}/bin/jq -r '.version // empty' "$file" 2>/dev/null)" || continue
-      pid="$(${pkgs.jq}/bin/jq -r '.pid // empty' "$file" 2>/dev/null)" || continue
-      if [ -z "$version" ] || [ -z "$pid" ] || [ ! -d "/proc/$pid" ]; then continue; fi
-      oldest="$(printf '%s\n%s\n' "$bundled" "$version" | ${pkgs.coreutils}/bin/sort -V | ${pkgs.coreutils}/bin/head -n 1)"
-      if [ "$version" != "$bundled" ] && [ "$oldest" = "$version" ]; then
-        printf 'opencode-native-shared: %s registers server %s, older than the bundled %s\n' "$file" "$version" "$bundled" >&2
-        printf 'It would stop that server and start its own; the unit would restart it and fight.\n' >&2
-        printf 'Bump the shared server first (opencode-v2 input), or use opencode-native (trial).\n' >&2
-        exit 1
-      fi
-    done
-    export OPENCODE_CLIENT_KIND=native
-    export OPENCODE_CLIENT_PID=$$
-    export OPENCODE_REX_BLOCK="''${REX_BLOCK-}"
-    export OPENCODE_CLI_CONFIG_CONTENT="$(${pkgs.coreutils}/bin/cat ${nativeCliFile})"
-    export RIP_GRAVEYARD="${config.ai-assistants.safeRm.graveyard.path}"
-    export PATH="${config.ai-assistants.safeRm.package}/bin:''${PATH-}"
-    unset GITHUB_TOKEN
-    exec -a opencode-native ${native.package}/bin/opencode-native "$@"
+    exec -a opencode-native-trial ${native.package}/bin/opencode-native "$@"
   '';
 
   # Both entry points resolve to the same launcher. Upstream builds `opencode`
@@ -465,12 +463,12 @@ in {
     };
 
     native = {
-      enable = lib.mkEnableOption "the native OpenCode client beside the TypeScript one, as a trial wrapper and a guarded shared wrapper";
+      enable = lib.mkEnableOption "the native OpenCode client beside the TypeScript one, as the shared client and an isolated trial";
 
       package = lib.mkOption {
         type = lib.types.package;
         default = inputs.self.packages.${system}.opencode-native;
-        description = "Native OpenCode client package whose bundled server the trial wrapper starts";
+        description = "Native OpenCode client package whose bundled server the wrappers use";
       };
     };
 
@@ -491,7 +489,7 @@ in {
 
     home.packages =
       [opencode]
-      ++ lib.optionals native.enable [nativeWrapper nativeSharedWrapper];
+      ++ lib.optionals native.enable [nativeSharedWrapper nativeTrialWrapper];
 
     # The shared server every client attaches to. `serve --service` registers
     # itself as the user's background service, so the TUI, `oc` and the nixvim

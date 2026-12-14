@@ -209,7 +209,7 @@
       url = "github:NixOS/nixpkgs/e21fec321d73511849707a7585e4ea155ee4bf40";
     };
     opencode-v2 = {
-      url = "github:anomalyco/opencode/v2.5.0";
+      url = "github:anomalyco/opencode/v2.5.1";
       inputs.nixpkgs.follows = "nixpkgs-opencode2";
     };
 
