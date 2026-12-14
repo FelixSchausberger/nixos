@@ -13,6 +13,18 @@ def ok(message):
     print("ok: " + message)
 
 
+def lua_function(text, name):
+    """The source of a top-level `local function name(...) ... end` block."""
+    marker = "local function %s(" % name
+    start = text.find(marker)
+    if start < 0:
+        return None
+    stop = text.find("\nend\n", start)
+    if stop < 0:
+        return None
+    return text[start : stop + len("\nend\n")]
+
+
 def main():
     rex_path, command_path, orchestrator_path, annotate_path = sys.argv[1:5]
     text = open(rex_path, encoding="utf-8").read()
@@ -52,21 +64,92 @@ def main():
             fail("plannotator %s key %r collides with %s" % (action, key, ", ".join(binds[key])))
     ok("no plannotator key collides with a review action")
 
+    # ctrl+alt+r resolves the focused pane from its OSC 7577 record, never from
+    # a remembered last review: an orchestrator tab opens its own worker (one
+    # directly, several through the picker, none with the explanatory toast),
+    # and a seat pane (the review itself, a worker popup) uses its own seat.
+    if "review_dir_state" in text:
+        fail("the Rex config still keeps last-review module state")
+    ok("no last-review module state")
+
+    focused = lua_function(text, "focused_session")
+    if focused is None or "program_resume_records" not in focused:
+        fail("focused_session does not read the block's OSC 7577 record")
+    if "(ses_[%w_]+)" not in focused:
+        fail("focused_session does not match an OpenCode session id")
+    active = lua_function(text, "active_root")
+    if active is None or "focused_session(" not in active:
+        fail("active_root does not reuse focused_session")
+    if '"session-dir"' not in active:
+        fail("active_root does not resolve the session directory")
+    ok("focused_session reads the OSC 7577 record and active_root reuses it")
+
+    workers_fn = lua_function(text, "orchestrator_workers")
+    if workers_fn is None:
+        fail("orchestrator_workers is missing")
+    for token in ('"workers"', '"--json"', '"--orchestrator"'):
+        if token not in workers_fn:
+            fail("orchestrator_workers does not call jjseat workers with %s" % token)
+    if "rex.json.decode" not in workers_fn:
+        fail("orchestrator_workers does not decode the JSON listing")
+    ok("orchestrator_workers filters jjseat workers by session id")
+
+    picker = lua_function(text, "pick_orchestrator_worker")
+    if picker is None or "rex.ui.pick" not in picker:
+        fail("pick_orchestrator_worker does not open rex.ui.pick")
+    for field in ("worker.task", "worker.state", "worker.outcome", "worker.pr"):
+        if field not in picker:
+            fail("pick_orchestrator_worker does not show the %s field" % field)
+    ok("the orchestrator picker shows task, state, outcome and PR")
+
+    toggle_fn = lua_function(text, "toggle_worker_review")
+    if toggle_fn is None:
+        fail("toggle_worker_review is missing")
+    if 'find_floating("worker-review")' not in toggle_fn:
+        fail("toggle_worker_review does not find the open worker-review layer")
+    if "block_cwd(block)" not in toggle_fn:
+        fail("toggle_worker_review does not read the open layer's block cwd")
+    same = toggle_fn.find("open_dir == seat_dir")
+    close = toggle_fn.find("close_floating(layer)")
+    replace = toggle_fn.find("open_worker_review(ctx, seat_dir)")
+    if same < 0 or close < 0 or replace < 0:
+        fail("toggle_worker_review does not close the same seat and replace another")
+    if not (same < close < replace):
+        fail("toggle_worker_review closes an open review before comparing its seat")
+    ok("the worker review toggles only for its own seat and replaces another")
+
     start = text.find('name = "review_task"')
     if start < 0:
         fail("review_task is missing")
     end = text.find("rex.action{", start)
     block = text[start:] if end < 0 else text[start:end]
-    toggle = block.find('find_floating("worker-review")')
-    manual = block.find('find_floating("review-diff")')
-    opening = block.find("new_layer")
-    if toggle < 0:
-        fail("review_task does not close an open worker review")
-    if manual >= 0 and manual < toggle:
-        fail("review_task checks the manual layer before the worker review")
-    if opening >= 0 and opening < toggle:
-        fail("review_task opens a layer before it toggles the worker review")
-    ok("review_task closes the worker review before opening")
+    for needle, message in (
+        ("active_root(ctx)", "review_task does not resolve the focused block"),
+        ("seat_at(root)", "review_task does not use a focused seat pane's own seat"),
+        ("focused_session(ctx)", "review_task does not read the focused block's session"),
+        ("orchestrator_workers(sid)", "review_task does not list the orchestrator's workers"),
+        ("#workers == 0", "review_task does not handle zero workers"),
+        ("#workers > 1", "review_task does not handle several workers"),
+        ("workers[1]", "review_task does not open a single worker directly"),
+        ("pick_orchestrator_worker(workers)", "review_task does not pick among several workers"),
+        ("toggle_worker_review(ctx, seat_dir)", "review_task does not toggle the resolved seat"),
+    ):
+        if needle not in block:
+            fail(message)
+    if '"No workers to review for this orchestrator"' not in block:
+        fail("review_task lacks the no-workers toast")
+    if "review_dir_state" in block:
+        fail("review_task still uses last-review state")
+    toggle_pos = block.find("toggle_worker_review(ctx, seat_dir)")
+    manual_pos = block.find('find_floating("review-diff")')
+    opening_pos = block.find("new_layer")
+    if toggle_pos < 0 or manual_pos < 0 or opening_pos < 0:
+        fail("review_task is missing the seat toggle, the manual layer or its open call")
+    if not toggle_pos < manual_pos < opening_pos:
+        fail("review_task resolves and toggles the seat before the manual review layer")
+    if "pick_worker()" not in block:
+        fail("review_task lost the primary worker-picker fallback")
+    ok("review_task resolves the orchestrator tab's worker before any manual layer")
 
     if "rex do" in orchestrator:
         fail("the orchestrator prompt still mentions rex do")

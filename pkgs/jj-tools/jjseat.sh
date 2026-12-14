@@ -538,7 +538,7 @@ cmd_spawn() {
 }
 
 cmd_workers() {
-	local json=0 short=0 marker ws dir sid agent state outcome pr report task orch archived idle prline prstate prurl
+	local json=0 short=0 orchid="" marker ws dir sid agent state outcome pr report task orch archived idle prline prstate prurl
 	local -a records=() lines=()
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
@@ -550,10 +550,25 @@ cmd_workers() {
 			short=1
 			shift
 			;;
+		--orchestrator)
+			shift
+			[ "$#" -gt 0 ] || die "--orchestrator needs a session id"
+			orchid="$1"
+			shift
+			;;
 		-*) die "unknown flag $1" ;;
 		*) die "unexpected argument $1" ;;
 		esac
 	done
+	if [ -n "$orchid" ]; then
+		case "$orchid" in
+		ses_*) ;;
+		*) die "invalid orchestrator session id '$orchid'" ;;
+		esac
+		case "$orchid" in
+		*[!A-Za-z0-9_]*) die "invalid orchestrator session id '$orchid'" ;;
+		esac
+	fi
 	[ "$json" = 0 ] || [ "$short" = 0 ] || die "--json and --short are exclusive"
 	if [ "$json" = 0 ] && [ "$short" = 0 ]; then
 		printf '%-28s %-28s %-8s %-10s %-10s %-6s %s\n' WORKSPACE SESSION AGENT STATE OUTCOME PR REPORT
@@ -564,6 +579,10 @@ cmd_workers() {
 		sid="$(sed -n 's/^session=//p' "$marker" | head -1)"
 		task="$(sed -n 's/^task=//p' "$marker" | head -1)"
 		orch="$(sed -n 's/^orchestrator=//p' "$marker" | head -1)"
+		# The filter narrows the listing to one orchestrator's workers before
+		# any jj or gh lookup runs; a manual seat (no orchestrator) never
+		# matches.
+		if [ -n "$orchid" ] && [ "$orch" != "$orchid" ]; then continue; fi
 		report="$(sed -n 's/^report=//p' "$marker" | head -1)"
 		dir="$(ws_root_for "$ws")"
 		state="stale"
@@ -1416,7 +1435,7 @@ cmd_rm() {
 }
 
 sub="${1:-}"
-[ -n "$sub" ] || die "usage: jjseat new [--no-exec] [name] | open [--no-exec] [--force] <name> | title [--dir <path>] [--no-window] <text> | session-dir <id> | primary | spawn <task> --brief <path> [--report <path>] [--agent <id>] | workers [--json | --short] | tell <workspace> <message...> | tell-orchestrator [--dry-run] <workspace> <message...> | report [--dry-run] <workspace> [message...] | block | ls | done [--mark] | rm --force <name> | gc [--dry-run] [--force] | wait [--dir <path>] [reason...] | go"
+[ -n "$sub" ] || die "usage: jjseat new [--no-exec] [name] | open [--no-exec] [--force] <name> | title [--dir <path>] [--no-window] <text> | session-dir <id> | primary | spawn <task> --brief <path> [--report <path>] [--agent <id>] | workers [--json | --short] [--orchestrator <session-id>] | tell <workspace> <message...> | tell-orchestrator [--dry-run] <workspace> <message...> | report [--dry-run] <workspace> [message...] | block | ls | done [--mark] | rm --force <name> | gc [--dry-run] [--force] | wait [--dir <path>] [reason...] | go"
 shift || true
 case "$sub" in
 new) cmd_new "$@" ;;
