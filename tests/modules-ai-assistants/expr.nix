@@ -2,11 +2,14 @@
 {flake, ...}: let
   # Get the hp-probook-wsl home config (which has ai-assistants enabled) from the flake
   homeConfig = flake.nixosConfigurations.hp-probook-wsl.config.home-manager.users.schausberger;
+  lib = flake.nixosConfigurations.hp-probook-wsl.pkgs.lib;
 
   # Get shared definitions
   mcpServers = homeConfig.programs.mcp.servers;
   behaviors = homeConfig.ai-assistants.behaviors.definitions;
   store = homeConfig.ai-assistants.opencode.store;
+  workmuxConfig = homeConfig.xdg.configFile."workmux/config.yaml".text;
+  hasWorkmux = builtins.any (pkg: lib.hasPrefix "workmux-" (pkg.name or "")) homeConfig.home.packages;
 in {
   # Test: MCP server definitions exist
   has_mcp_servers = builtins.length (builtins.attrNames mcpServers) > 0;
@@ -50,4 +53,20 @@ in {
   store_dry_run = store.dryRun;
   store_archive_dir_is_default =
     builtins.match ".*/opencode/archive/pruned" store.archiveDir != null;
+
+  # Test: workmux module deploys the package, seat config and patched status
+  # plugin outside OpenCode's auto-discovered plugins directory.
+  workmux_installed = hasWorkmux;
+  workmux_config_present = homeConfig.xdg.configFile ? "workmux/config.yaml";
+  workmux_plugin_present = homeConfig.xdg.configFile ? "opencode/workmux-status";
+  workmux_worktree_dir = lib.hasInfix "worktree_dir: ~/.local/share/wmseat/{project}" workmuxConfig;
+  workmux_named_agent =
+    lib.hasInfix "command: opencode-native" workmuxConfig
+    && lib.hasInfix "type: opencode" workmuxConfig
+    && lib.hasInfix "OPENCODE_CONFIG_CONTENT: '{\"default_agent\":\"worker\"}'" workmuxConfig;
+  workmux_panes_wired =
+    lib.hasInfix "command: <agent>" workmuxConfig
+    && lib.hasInfix "split: horizontal" workmuxConfig;
+  workmux_pre_merge_refuses = lib.hasInfix "local merge disabled: land via jjpush" workmuxConfig;
+  workmux_pre_remove_policy = lib.hasInfix "/bin/wmseat-policy pre-remove" workmuxConfig;
 }

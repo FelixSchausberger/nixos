@@ -178,6 +178,13 @@
       flake = false;
     };
 
+    # Parallel agent worktree manager, pinned to the tag evaluated for the
+    # additive seat trial beside jjseat.
+    workmux = {
+      url = "github:raine/workmux/v0.1.287";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # File manager (used by both TUI and GUI). The package comes from
     # nixpkgs because the Home Manager yazi module overrides it with
     # extraPackages, a shape the upstream flake package does not accept.

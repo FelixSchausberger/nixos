@@ -38,4 +38,12 @@
   store_enabled = false;
   store_keep_days = 180;
   store_max_gib = 1;
+  workmux_config_present = true;
+  workmux_installed = true;
+  workmux_named_agent = true;
+  workmux_panes_wired = true;
+  workmux_plugin_present = true;
+  workmux_pre_merge_refuses = true;
+  workmux_pre_remove_policy = true;
+  workmux_worktree_dir = true;
 }
