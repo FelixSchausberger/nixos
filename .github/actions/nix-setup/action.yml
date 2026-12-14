@@ -13,11 +13,15 @@ inputs:
     description: "Minimum free GB on / the job may start building with; empty skips the assertion. Closure-warming jobs opt in because a host instantiation needs ~30-45 GB and the runner fleet hands out 72 GB and 145 GB volumes."
     required: false
     default: ""
+# This action never runs apt. The hosted image already ships ca-certificates,
+# curl and openssl, and an index refresh also pulls every third-party source
+# the image carries (Azure CLI and PowerShell add packages.microsoft.com) onto
+# the job's critical path; a single 403 from that mirror failed a job before
+# Nix was installed (run 49162327651, 2026-12-13). Nix's own trust anchor is
+# the ssl-cert-file entry in extra_nix_config below.
 runs:
   using: "composite"
   steps:
-    - name: Setup SSL certificates
-      uses: ./.github/actions/setup-ssl
     # The hosted runner's root volume has roughly 20 GB of free space after
     # its preinstalled toolchains ship, and the store grows once the
     # substituters stream the heavy closures. The fleet hosts (m920q,
