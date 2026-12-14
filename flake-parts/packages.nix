@@ -101,6 +101,9 @@
         # OpenCode -> OSC 7577 resume reporter for Rex server restarts
         opencode-osc7577 = pkgs.callPackage ../pkgs/opencode-osc7577 {};
 
+        # Native OpenCode client (Rust TUI) trialled beside the TypeScript one
+        opencode-native = pkgs.callPackage ../pkgs/opencode-native {};
+
         # Applications
         quantumlauncher = pkgs.callPackage ../pkgs/quantumlauncher {};
 

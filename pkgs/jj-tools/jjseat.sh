@@ -19,6 +19,12 @@ die() {
 }
 info() { printf 'jjseat: %s\n' "$*"; }
 
+# The TUI that runs a seat. JJSEAT_OPENCODE selects it, OPENCODE_BIN is the
+# fallback name, and opencode2 stays the default. Session creation stays on
+# `opencode api` against the shared server, so a client that runs its own
+# server - the native trial wrapper does - cannot create the worker's session.
+opencode_tui() { printf '%s' "${JJSEAT_OPENCODE:-${OPENCODE_BIN:-opencode2}}"; }
+
 valid_ws() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$'; }
 
 slugify() {
@@ -657,7 +663,7 @@ cmd_new() {
 		exit 1
 	fi
 	cd "$dir"
-	exec opencode2 --session "$sid" "${extra[@]}"
+	exec "$(opencode_tui)" --session "$sid" "${extra[@]}"
 }
 
 cmd_open() {
@@ -710,12 +716,13 @@ cmd_open() {
 		printf '%s\n' "$dir"
 		return
 	fi
-	# Success means opencode2 exited 0. A non-zero exit (failed start, crash,
+	# Success means the TUI exited 0. A non-zero exit (failed start, crash,
 	# interrupt) keeps .done so gc still sees the seat as done; while the TUI
 	# runs, the live process and the session claim, not this marker, hold it.
-	command -v opencode2 >/dev/null 2>&1 || die "opencode2 is not on PATH; refusing to start"
+	client="$(opencode_tui)"
+	command -v "$client" >/dev/null 2>&1 || die "$client is not on PATH; refusing to start"
 	cd "$dir" || die "cannot enter '$dir'; refusing to start"
-	opencode2 "${extra[@]}" || {
+	"$client" "${extra[@]}" || {
 		rc=$?
 		exit "$rc"
 	}

@@ -15,6 +15,8 @@
   # The canonical config root.
   configDir = "opencode";
 
+  native = config.ai-assistants.opencode.native;
+
   # v6 has no enabled-providers allowlist: a provider with a detected login is
   # on unless `providers.off` names it. This is @slkiser/opencode-quota
   # 6.2.2's catalog minus the Go subscription, so Zen and every other detected
@@ -222,6 +224,22 @@
     animations = true;
   };
 
+  # The native client still reads the global cli.json, so the whole difference
+  # is this overlay: it deep-merges over the file through
+  # OPENCODE_CLI_CONFIG_CONTENT and arrays replace. The Zellij pane indicator
+  # and the OSC 7577 plugin are dropped because the native TUI paints its own
+  # title, reports its own resume command, and its JS host filters ZELLIJ_* and
+  # OSC7577_TOKEN out of the plugin environment.
+  nativeCli = {
+    plugins = [
+      seatTitleDir
+      rexSeatDir
+      seatWorkersDir
+      seatOrchestratorDir
+    ];
+  };
+  nativeCliFile = pkgs.writeText "opencode-native-cli.json" (builtins.toJSON nativeCli);
+
   # The upstream flake ships one launcher that resolves its `.opencode-wrapped`
   # payload from its own store directory, so it must be exec'd by absolute path.
   # Both process families - the TUI and the shared systemd server - run through
@@ -344,6 +362,85 @@
       ${opencodePackage}/bin/opencode2 "$@"
   '';
 
+  # The native client of the side-by-side trial. It runs standalone against the
+  # server it bundles: service discovery also scans the state directory, so a
+  # plain launch finds the registered 2.5.0 service, judges it older than the
+  # bundled 2.5.1, stops it and starts its own, and the unit's Restart=always
+  # then fights it. The trial also gets its own database and TUI storage
+  # channel, so the TypeScript client's sessions and tab store stay untouched.
+  # The shared wrapper below is the opposite end: one server, one store.
+  #
+  # OPENCODE_CLIENT_PID is the TUI's own PID: the JS host passes only an
+  # allowlisted environment to plugins (OPENCODE_* included, REX_BLOCK and
+  # ZELLIJ_* excluded), and exec keeps the PID, so the host's parent is the
+  # process the user sees. The plugins read the pane's block from
+  # OPENCODE_REX_BLOCK and fall back to the client's environ through /proc.
+  nativeWrapper = pkgs.writeShellScriptBin "opencode-native" ''
+    export OPENCODE_CLIENT_KIND=native
+    export OPENCODE_CLIENT_PID=$$
+    export OPENCODE_REX_BLOCK="''${REX_BLOCK-}"
+    export OPENCODE_TUI_CHANNEL=native-preview
+    export OPENCODE_DB=native-preview.db
+    export OPENCODE_CLI_CONFIG_CONTENT="$(${pkgs.coreutils}/bin/cat ${nativeCliFile})"
+    export RIP_GRAVEYARD="${config.ai-assistants.safeRm.graveyard.path}"
+    export PATH="${config.ai-assistants.safeRm.package}/bin:''${PATH-}"
+    unset GITHUB_TOKEN
+    # Only a client start gets --standalone: management subcommands reject it.
+    # Help and version never start a client and take no session, so they are
+    # passed through untouched; the CLI does accept a stray --standalone there,
+    # but there is no reason to send one.
+    start=0
+    case "''${1-}" in
+      -h | --help | -v | --version | --completions) ;;
+      "" | -*) start=1 ;;
+      run | mini) start=1 ;;
+      *) if [ -d "''${1-}" ]; then start=1; fi ;;
+    esac
+    if [ "$start" = 1 ]; then
+      case " $* " in
+        *" --standalone "* | *" --server "* | *" --server="*) ;;
+        *) set -- --standalone "$@" ;;
+      esac
+    fi
+    exec -a opencode-native ${native.package}/bin/opencode-native "$@"
+  '';
+
+  # The shared native wrapper for the phase that points both clients at one
+  # server: no private server, no database or channel override, only the
+  # environment bridge the JS host needs. It attaches to the systemd service
+  # like opencode2, so native and TypeScript sessions share the store.
+  #
+  # A shared wrapper is only safe once the registered server is at least as new
+  # as the bundled one. The client replaces a registered service it did not
+  # start when that service is older, and the unit's Restart=always then fights
+  # the replacement, so this wrapper refuses instead of silently bumping the
+  # server the TypeScript client uses.
+  nativeSharedWrapper = pkgs.writeShellScriptBin "opencode-native-shared" ''
+    bundled="$(${pkgs.coreutils}/bin/cat ${native.package}/lib/opencode-native/opencode.version)"
+    state="''${XDG_STATE_HOME:-$HOME/.local/state}/opencode"
+    for file in "$state"/service*.json; do
+      [ -f "$file" ] || continue
+      version="$(${pkgs.jq}/bin/jq -r '.version // empty' "$file" 2>/dev/null)" || continue
+      pid="$(${pkgs.jq}/bin/jq -r '.pid // empty' "$file" 2>/dev/null)" || continue
+      if [ -z "$version" ] || [ -z "$pid" ] || [ ! -d "/proc/$pid" ]; then continue; fi
+      oldest="$(printf '%s\n%s\n' "$bundled" "$version" | ${pkgs.coreutils}/bin/sort -V | ${pkgs.coreutils}/bin/head -n 1)"
+      if [ "$version" != "$bundled" ] && [ "$oldest" = "$version" ]; then
+        printf 'opencode-native-shared: %s registers server %s, older than the bundled %s\n' "$file" "$version" "$bundled" >&2
+        printf 'It would stop that server and start its own; the unit would restart it and fight.\n' >&2
+        printf 'Bump the shared server first (opencode-v2 input), or use opencode-native (trial).\n' >&2
+        exit 1
+      fi
+    done
+    export OPENCODE_CLIENT_KIND=native
+    export OPENCODE_CLIENT_PID=$$
+    export OPENCODE_REX_BLOCK="''${REX_BLOCK-}"
+    export OPENCODE_CLI_CONFIG_CONTENT="$(${pkgs.coreutils}/bin/cat ${nativeCliFile})"
+    export RIP_GRAVEYARD="${config.ai-assistants.safeRm.graveyard.path}"
+    export PATH="${config.ai-assistants.safeRm.package}/bin:''${PATH-}"
+    unset GITHUB_TOKEN
+    exec -a opencode-native ${native.package}/bin/opencode-native "$@"
+  '';
+
   # Both entry points resolve to the same launcher. Upstream builds `opencode`
   # and symlinks `opencode2` at it; the distinction is kept only because `oc`
   # and muscle memory use `opencode2` while the nixvim integration and other
@@ -367,6 +464,16 @@ in {
       description = "Launcher package exposing opencode and opencode2 with the fleet config root, graveyard path and rm shim applied";
     };
 
+    native = {
+      enable = lib.mkEnableOption "the native OpenCode client beside the TypeScript one, as a trial wrapper and a guarded shared wrapper";
+
+      package = lib.mkOption {
+        type = lib.types.package;
+        default = inputs.self.packages.${system}.opencode-native;
+        description = "Native OpenCode client package whose bundled server the trial wrapper starts";
+      };
+    };
+
     sharedServer.devShell = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
@@ -382,7 +489,9 @@ in {
   config = {
     ai-assistants.opencode.package = opencode;
 
-    home.packages = [opencode];
+    home.packages =
+      [opencode]
+      ++ lib.optionals native.enable [nativeWrapper nativeSharedWrapper];
 
     # The shared server every client attaches to. `serve --service` registers
     # itself as the user's background service, so the TUI, `oc` and the nixvim
@@ -423,6 +532,7 @@ in {
     xdg.configFile = {
       "${configDir}/opencode.jsonc".text = builtins.toJSON opencodeConfig;
       "${configDir}/cli.json".text = builtins.toJSON cliConfig;
+      "${configDir}/native-cli.json" = lib.mkIf native.enable {source = nativeCliFile;};
       "${configDir}/AGENTS.md".text = shared.combinedRules;
       "${configDir}/agents/code-simplifier.md".text = shared.codeSimplifierAgent;
       # The orchestrator is the read-only primary; the worker is the only
