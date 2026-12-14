@@ -19,9 +19,9 @@
 
   # v6 has no enabled-providers allowlist: a provider with a detected login is
   # on unless `providers.off` names it. This is @slkiser/opencode-quota
-  # 6.2.2's catalog minus the Go subscription, so Zen and every other detected
-  # login stay off; a provider added upstream defaults on until it is listed
-  # here.
+  # 6.3.1's catalog (the version installed by the `@6` spec) minus the Go
+  # subscription, so Zen and every other detected login stay off; a provider
+  # added upstream defaults on until it is listed here.
   quotaOffProviders = [
     "anthropic"
     "copilot"
@@ -370,6 +370,12 @@
   # and uses the prod channel, so both clients share one session store and one
   # tab store. The environment bridge is only what the JS host needs: no private
   # server, no database override.
+  #
+  # A running native client must be restarted after a deploy that changes
+  # plugin sources: its JS host resolves the plugin directory and the TUI entry
+  # separately, so a live reload during the home-manager symlink swap can fail
+  # the plugin as "outside the plugin's directory" and leave it failed until
+  # the next restart.
   #
   # A shared client is only safe once the registered server is at least as new
   # as the bundled one. The client replaces a registered service it did not
