@@ -34,8 +34,8 @@
   jellyfinPort = 8096;
 
   # The kiosk renders the desktop's wallpaper. The live copy is the file the
-  # condition-aware selector publishes; the packaged crisp default remains the
-  # fallback while the pool is unmounted or before the first selection.
+  # awww rotation publishes; the packaged crisp default remains the fallback
+  # while the pool is unmounted or before the first rotation.
   wallpaperName = inputs.self.lib.wallpapers.default;
 
   backgroundFile =
@@ -140,8 +140,8 @@ in {
       example = "/per/mnt/data/media/pictures/wallpapers/current.jpg";
       description = ''
         Live wallpaper served at /static/wallpaper.jpg, normally the file
-        published by the condition-aware selector. When it is absent the
-        kiosk falls back to the packaged default wallpaper.
+        published by the awww rotation. When it is absent the kiosk falls
+        back to the packaged default wallpaper.
       '';
     };
 

@@ -48,8 +48,6 @@
         # Code review TUI; pinned ahead of nixpkgs for the change-id comment fix.
         tuicr = pkgs.callPackage ../pkgs/tuicr {};
 
-        wallpaper-conditions = pkgs.callPackage ../pkgs/wallpaper-conditions {};
-
         # Instant AI Git Commit message generator (from nixpkgs)
         inherit (pkgs) lumen;
 

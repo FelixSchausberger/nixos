@@ -116,7 +116,7 @@
     }
   '';
 
-  # Dynamic route for the selector-published image. The exact path handler is
+  # Dynamic route for the rotation-published image. The exact path handler is
   # declared before the static /bg* handler; Caddy's handle blocks are
   # mutually exclusive, so current.jpg is served from the live directory
   # instead of the store copy. no-store makes the browser refetch on reload

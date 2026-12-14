@@ -68,9 +68,9 @@ in {
       ];
       default = "catppuccin-mocha";
       description = ''
-        Base16 scheme used by Stylix and the shell theme targets. The matching
-        runtime wallpaper family is chosen separately with
-        `wallpaper-theme <name>`; switching this option needs a rebuild.
+        Base16 scheme used by Stylix and the shell theme targets. Wallpapers
+        are runtime data and rotate independently; switching this option
+        needs a rebuild.
       '';
     };
   };

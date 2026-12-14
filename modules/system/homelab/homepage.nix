@@ -1412,8 +1412,8 @@ in {
       example = "/per/mnt/data/media/pictures/wallpapers";
       description = ''
         Directory containing current.jpg, the live wallpaper published by the
-        condition-aware selector (wallpapers.dynamic.publish). When set, the
-        dashboard follows that file instead of the static backgroundWallpaper.
+        awww rotation (wallpapers.publish). When set, the dashboard follows
+        that file instead of the static backgroundWallpaper.
       '';
     };
   };
@@ -1583,7 +1583,7 @@ in {
         # The version/update footer is noise on a private dashboard.
         hideVersion = true;
         # Wallpaper served by the caddy proxy. With backgroundWallpaperDir set,
-        # the selector publishes current.jpg there on every change; otherwise
+        # the rotation publishes current.jpg there on every change; otherwise
         # the static file from modules/home/wallpapers is used. `opacity` is
         # the image's share, so 55 paints a 45% theme-colour scrim over it:
         # enough to calm a busy photo without hiding it. No backdrop blur or
