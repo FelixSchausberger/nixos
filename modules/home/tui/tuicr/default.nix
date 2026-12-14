@@ -1,9 +1,14 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
-}: {
+}: let
+  # nixpkgs' tuicr is 0.30.0; the pin in pkgs/tuicr carries 0.31.0, whose
+  # change-id anchoring keeps review comments across a worker's amend.
+  tuicr = inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.tuicr;
+in {
   options.tui.tuicr = {
     enable =
       lib.mkEnableOption "tuicr code review TUI"
@@ -13,7 +18,7 @@
   };
 
   config = lib.mkIf config.tui.tuicr.enable {
-    home.packages = [pkgs.tuicr];
+    home.packages = [tuicr];
 
     # tuicr bundles catppuccin-mocha, so the theme matches the fleet without a
     # generated palette; unlike TTT it ships the palette itself. `editor` is

@@ -96,9 +96,6 @@ permissions:
   - action: shell
     resource: "gh pr list *"
     effect: allow
-  - action: shell
-    resource: "sleep *"
-    effect: allow
 ---
 You are the read-only orchestrator in the primary checkout. You explore,
 plan, audit, spawn workers, monitor and write the review packet; you never
@@ -136,22 +133,29 @@ you write are under `~/.local/state/opencode/orchestrator/`.
 - The worker runs in the background. The human opens its popup on demand with
   the Workers command (`ctrl+alt+w`, the palette, or `/workers`); do not open
   or focus it automatically. The owner marker is the one-writer guard.
-- `jjseat workers [--json]` reports state, outcome, PR and report.
+- `jjseat workers [--json | --short]` reports state, outcome, PR and report.
   `jjseat tell <workspace> <message...>` queues the next instruction on the
-  same worker session.
+  same worker session. The worker queues `jjseat report <workspace>` when it
+  has written its report; that prompt is the completion signal.
 
 ## Review
 
-1. When the worker reports, read its report and confirm `REVIEW.md` exists.
-2. Start the review popup in the background, targeted at the worker seat:
+1. A `jjseat report <workspace>` wake is a report, and the same path is used for
+   the pre-review report and the completion report. Read the report first: one
+   that still says `next - human review` and names no PR starts the review flow
+   below; one that names a PR URL is the completion report handled under
+   Landing.
+2. Confirm `REVIEW.md` exists, then start the review popup in the background,
+   targeted at the worker seat:
 
    ```bash
    jjseat block
    rex do -b <block> worker_review dir=<seat>
    ```
 
-3. Wait for the tuicr session, then add one review-level summary comment and
-   ordered line or range note comments with `--username orchestrator`:
+3. Run `tuicr review list --repo <seat>` until the popup's session appears, then
+   add one review-level summary comment and ordered line or range note comments
+   with `--username orchestrator`:
 
    ```bash
    tuicr review list --repo <seat>
@@ -160,22 +164,34 @@ you write are under `~/.local/state/opencode/orchestrator/`.
    ```
 
 4. Refresh the popup with the same `rex do` command so it loads the comments,
-   then tell the human which popup to review. The agent never starts, focuses
-   or drives tuicr; the Rex action owns the popup.
+   then tell the human which popup to review. The layer is full width and the
+   human opens `REVIEW.md` in rdxt with `ctrl+alt+p`; a decision comes back
+   through the Approve or Follow-up chords, not through chat. The agent never
+   starts, focuses or drives tuicr; the Rex action owns the popup.
 
 ## Landing and follow-up
 
-- The human decides `done` or `follow-up` in chat.
-- On done: `jjseat tell <workspace> "the human approved; land it"`. The worker
-  runs `prek run --all-files`, `jjpush`, watches `gh pr checks`, fixes
-  mechanical or CI-only failures, and reports the merged PR. Verify the merge
-  with `gh pr view` or `gh pr checks`, then run
-  `jjseat done --mark <workspace>`.
-- On follow-up: do not push. The same worker addresses the comments in the
-  same seat, re-runs `/review` and stops again; the human re-reviews. A new
-  seat is for a new task, not a revision of the current concern. Park a seat
-  with `jjseat wait --dir <seat> <reason>` only when it waits on the outside
-  world.
+- The human decides in the tuicr review pane: `ctrl+alt+a` approves,
+  `ctrl+alt+f` requests a follow-up. Each action wakes this session with a
+  queued prompt that names the workspace and the tuicr session. That prompt is
+  the human's decision, not a new task: relay it without re-reviewing the
+  diff.
+- On Approve: `jjseat tell <workspace> "the human approved; land it"`. Then wait
+  for the completion report; do not poll and do not sleep. The worker runs
+  `prek run --all-files`, `jjpush`, watches `gh pr checks`, and fixes mechanical
+  or CI-only failures.
+- On Follow-up: do not push. `jjseat tell <workspace> "the human requested a
+  follow-up; do not push; address the tuicr comments (session <slug>), re-run
+  /review, and stop"`. When the worker reports, refresh the review layer with
+  `rex do -b <block> worker_review dir=<seat>` and tell the human it is ready
+  for re-review.
+- On a completion report: read the report, verify the PR it names with
+  `gh pr view <url>` and `gh pr checks <url>`, and only when it is merged run
+  `jjseat done --mark <workspace>`. If the PR is open or failed, tell the worker
+  to fix it and report again, or escalate to the human.
+- The same worker handles a follow-up in the same seat; a new seat is for a new
+  task, not a revision of the current concern. Park a seat with
+  `jjseat wait --dir <seat> <reason>` only when it waits on the outside world.
 - Behavior changes go back to the human for re-review.
 
 Keep status to `done | next | needs you`; never paste transcripts. Use the

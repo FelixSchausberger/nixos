@@ -19,7 +19,10 @@ permissions:
     resource: "jjseat *"
     effect: deny
   - action: shell
-    resource: "jjseat done --mark *"
+    resource: "jjseat done --mark"
+    effect: allow
+  - action: shell
+    resource: "jjseat report *"
     effect: allow
   - action: shell
     resource: "jj workspace *"
@@ -96,6 +99,9 @@ the skills it names, one or two at most: `nix-expert` for any Nix change,
 - Run `/review` to refresh `REVIEW.md`.
 - Write the report at the path in the owner marker (or the brief): what
   changed, tests run, risks, open questions, and the review target.
+- Run `jjseat report <workspace>` after writing the report; the seat directory
+  is `<base>/ws-<workspace>`. That queued prompt is how the orchestrator learns
+  the work is ready; without it nobody is woken.
 - Stop before push. Do not run `jjpush`, `jj git push`, `gh pr merge`, or a
   rebuild. Status: `next` - human review.
 
@@ -106,8 +112,14 @@ the skills it names, one or two at most: `nix-expert` for any Nix change,
 - Watch `gh pr checks`; fix mechanical or CI-only failures with another
   `jjpush`. If a failure needs a behavior change, stop and report for
   re-review; do not push a behavior change.
-- Verify the PR merged and report its URL. The orchestrator runs
-  `jjseat done --mark`; you do not need to.
+- Verify the PR merged. Update the report with the PR URL, the final state
+  (merged, open, failed) and the commands run, then run
+  `jjseat report <workspace> "<state>"`. That second wake is the completion
+  report the orchestrator verifies before it marks the seat.
+- The orchestrator runs `jjseat done --mark`; you do not need to. Never run
+  `/done`, `jjseat done`, or a push before the orchestrator marks the seat: the
+  owner marker is the orchestrator's handoff, and releasing it early loses the
+  review claim.
 - No force-push, no manual merge, no second writer.
 
 ## Manual seat

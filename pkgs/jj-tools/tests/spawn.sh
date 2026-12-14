@@ -60,6 +60,9 @@ primary="$("$jjseat" primary)"
 [ "$primary" = "$(realpath -m "$TMPDIR/repo")" ] || fail "primary did not resolve to the scratch repo"
 
 sqlite3 "$OPENCODE_DB" 'create table session_v2 (id text primary key, directory text not null, agent text, time_archived integer, time_updated integer, idle_outcome text);'
+# The orchestrator is the other end of a review-pane decision and a completion
+# report; both read it from the owner marker and refuse an archived session.
+sqlite3 "$OPENCODE_DB" "insert into session_v2 values ('ses_orchestrator', '$TMPDIR/repo', 'orchestrator', null, 0, null);"
 
 brief="$TMPDIR/brief.md"
 printf 'task\n' >"$brief"
@@ -92,6 +95,16 @@ printf '%s' "$workers" | jq -e 'length == 2' >/dev/null || fail "workers did not
 printf '%s' "$workers" | jq -e '.[] | select(.workspace == "task-a") | .agent == "worker" and .state == "empty" and .outcome == "active"' >/dev/null ||
 	fail "workers did not report the first seat"
 
+# --short is the terminal-safe listing the Rex picker reads: a declared count
+# and one space-separated record per worker, so a wrapped line is detectable.
+short="$("$jjseat" workers --short)"
+printf '%s\n' "$short" | head -1 | grep -qx '#workers 2' || fail "workers --short did not declare two seats"
+printf '%s\n' "$short" | grep -qx 'task-a empty active' || fail "workers --short is missing task-a"
+printf '%s\n' "$short" | grep -qx 'task-b empty active' || fail "workers --short is missing task-b"
+if "$jjseat" workers --short --json >/dev/null 2>&1; then
+	fail "workers accepted --short together with --json"
+fi
+
 if "$jjseat" open --no-exec task-a >/dev/null 2>&1; then
 	fail "open accepted a live owner"
 fi
@@ -101,6 +114,47 @@ sqlite3 "$OPENCODE_DB" "update session_v2 set time_archived = 1 where id = '$sid
 
 "$jjseat" tell task-b "land it" >/dev/null || fail "tell failed"
 grep -q "api post /api/session/$sid_b/prompt" "$OPENCODE_STUB_LOG" || fail "tell did not queue a prompt"
+
+# tell-orchestrator and report wake the orchestrator named in the owner marker
+# and leave the seat alone. A dry run prints the target without posting.
+: >"$OPENCODE_STUB_LOG"
+"$jjseat" tell-orchestrator --dry-run task-b "land it" >/dev/null || fail "tell-orchestrator --dry-run failed"
+if "$jjseat" report task-b >/dev/null 2>&1; then
+	fail "report accepted a missing report file"
+fi
+printf 'merged\n' >"$JJSEAT_BASE/task-b.report"
+"$jjseat" report --dry-run task-b "merged" >/dev/null || fail "report --dry-run failed"
+if grep -q 'ses_orchestrator' "$OPENCODE_STUB_LOG"; then
+	fail "a dry run posted to the orchestrator"
+fi
+"$jjseat" tell-orchestrator task-b "land it" >/dev/null || fail "tell-orchestrator failed"
+"$jjseat" report task-b "merged" >/dev/null || fail "report failed"
+[ "$(grep -c 'api post /api/session/ses_orchestrator/prompt' "$OPENCODE_STUB_LOG")" = 2 ] ||
+	fail "tell-orchestrator or report did not post to the orchestrator"
+[ -f "$owner_b" ] || fail "report removed the owner marker"
+[ ! -f "$JJSEAT_BASE/task-b.done" ] || fail "report marked the seat done"
+
+if "$jjseat" tell-orchestrator no-such-ws "hi" >/dev/null 2>&1; then
+	fail "tell-orchestrator accepted a missing owner marker"
+fi
+if "$jjseat" tell-orchestrator bad/name "hi" >/dev/null 2>&1; then
+	fail "tell-orchestrator accepted an invalid workspace name"
+fi
+printf 'session=%s\norchestrator=\nreport=%s\n' "$sid_a" "$TMPDIR/report-a.md" >"$owner_a"
+printf 'merged\n' >"$TMPDIR/report-a.md"
+if "$jjseat" report task-a >/dev/null 2>&1; then
+	fail "report accepted an owner marker without an orchestrator"
+fi
+rm -f "$owner_a"
+
+sqlite3 "$OPENCODE_DB" "update session_v2 set time_archived = 1 where id = 'ses_orchestrator';"
+if "$jjseat" tell-orchestrator task-b "land it" >/dev/null 2>&1; then
+	fail "tell-orchestrator posted to an archived orchestrator"
+fi
+if "$jjseat" report task-b >/dev/null 2>&1; then
+	fail "report posted to an archived orchestrator"
+fi
+sqlite3 "$OPENCODE_DB" "update session_v2 set time_archived = null where id = 'ses_orchestrator';"
 
 "$jjseat" wait --dir "$JJSEAT_BASE/ws-task-b" "follow-up" >/dev/null || fail "wait failed"
 [ -f "$JJSEAT_BASE/task-b.wait" ] || fail "wait did not write its marker"

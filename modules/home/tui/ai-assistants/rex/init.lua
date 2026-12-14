@@ -59,7 +59,7 @@ if plannotator_ok then
     resume = false,
     keys = {
       annotate_gate = "ctrl+alt+g",
-      annotate_find = "ctrl+alt+f",
+      annotate_find = "ctrl+alt+s",
     },
   }
 else
@@ -236,14 +236,205 @@ local function close_floating(layer_id)
   if err ~= nil then error(err, 0) end
 end
 
--- Open the REVIEW.md and tuicr layer for a worker seat. The orchestrator calls
--- it unfocused; the manual worker picker calls it focused. A second call
--- closes and reopens the layer so walkthrough comments load.
+-- The jjseat base. The actions ignore JJSEAT_BASE, a test override, and follow
+-- the documented default so a value left in a shell profile cannot point the
+-- action at a scratch directory the jjseat command never sees.
+local function seat_base()
+  local data = os.getenv("XDG_DATA_HOME")
+  if data == nil or data == "" then
+    data = (os.getenv("HOME") or "") .. "/.local/share"
+  end
+  return data .. "/jjseat"
+end
+
+-- jjseat runs without the test overrides, so a variable left in a shell
+-- profile cannot split the action from the command it runs.
+local seat_env = {
+  JJSEAT_BASE = false,
+  OPENCODE_DB = false,
+}
+
+-- The workspace a directory belongs to. Every review decision refuses a
+-- directory outside the jjseat base, so the primary checkout can never be
+-- approved or followed up by accident.
+local function seat_at(dir)
+  if dir == nil then return nil end
+  local prefix = seat_base() .. "/ws-"
+  if dir:sub(1, #prefix) ~= prefix then return nil end
+  local name = dir:sub(#prefix + 1):match("^([^/]+)")
+  if name == nil or name == "" then return nil end
+  return name, prefix .. name
+end
+
+-- The primary checkout, as the fleet deploys it. A trailing slash in a
+-- session's recorded directory must not turn it into an unknown workspace.
+local function is_primary(dir)
+  return dir ~= nil and dir:gsub("/+$", "") == repo
+end
+
+-- The first line of a command's terminal output, so a failure flash names the
+-- error instead of pasting a whole log.
+local function first_line(result, fallback)
+  if result == nil then return fallback end
+  local text = (result.output or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  return text:match("^[^\n]+") or fallback
+end
+
+-- The worker list for the picker. The listing is read through a terminal, so
+-- it uses jjseat's space-separated --short form (not a jq TSV: the terminal
+-- renders a tab as spaces) and its leading count exposes a wrapped or
+-- truncated line instead of silently hiding a worker.
+local function worker_lines()
+  local out = rex.exec.session(
+    { "jjseat", "workers", "--short" },
+    { cwd = repo, timeout = 10, env = seat_env })
+  if out == nil then
+    return nil, "jjseat is not reachable from this Rex session"
+  end
+  local text = (out.output or ""):gsub("\r", "")
+  local declared = tonumber(text:match("^%s*#workers%s+(%d+)"))
+  if declared == nil then
+    return nil, "Worker listing failed: " .. first_line(out, "no output")
+  end
+  local items = {}
+  for line in text:gmatch("[^\n]+") do
+    local ws, state, rest = line:match("^([^%s]+) ([^%s]+) (.+)$")
+    if ws ~= nil then
+      items[#items + 1] = {
+        id = ws,
+        title = ws,
+        subtitle = state .. " · " .. rest,
+      }
+    end
+  end
+  if #items ~= declared then
+    return nil, "Worker listing was cut off (" .. #items .. " of " .. declared .. "); use jjseat ls to pick"
+  end
+  return items
+end
+
+-- The workers a review can target, from the primary checkout. An empty listing
+-- is an error that names the base, never an empty picker.
+local function pick_worker()
+  local items, err = worker_lines()
+  if items == nil then return nil, err end
+  if #items == 0 then
+    return nil, "No workers under " .. seat_base() .. "; jjseat ls shows the seats"
+  end
+  return rex.ui.pick{ title = "Worker review", items = items }, nil
+end
+
+-- The seat the review pane shows. The last opened review wins, so a decision
+-- chord pressed outside the pane still refers to the review the human opened;
+-- otherwise the focused terminal's working directory decides.
+local review_dir_state = nil
+
+local function review_seat(ctx, pick)
+  local name, dir = seat_at(review_dir_state)
+  if name ~= nil then return name, dir end
+  local cwd = focused_root(ctx)
+  name, dir = seat_at(cwd)
+  if name ~= nil then return name, dir end
+  if not pick then
+    return nil, nil, "Focus the worker review pane first"
+  end
+  local ws, err = pick_worker()
+  if ws == nil then return nil, nil, err end
+  return ws, seat_base() .. "/ws-" .. ws
+end
+
+-- The directory the packet renders. A packet is read-only context, so it may
+-- follow the last opened review into the primary checkout; the decision
+-- actions keep the stricter seat check in review_seat.
+local function packet_dir(ctx)
+  if review_dir_state ~= nil and review_dir_state ~= "" then
+    return review_dir_state
+  end
+  local cwd = focused_root(ctx)
+  if cwd ~= nil and (seat_at(cwd) ~= nil or is_primary(cwd)) then return cwd end
+  local ws, err = pick_worker()
+  if ws == nil then return nil, err end
+  return seat_base() .. "/ws-" .. ws
+end
+
+-- One persisted tuicr session per seat: prefer the session the TUI has open,
+-- fall back to the newest local one, and treat two open sessions as an error
+-- rather than guess which review the human is reading.
+local review_list_script = [=[
+tuicr review list --repo "$1" | jq -r '
+  [.[] | select(.active == true)] as $active
+  | (if ($active | length) > 0 then $active
+     else [.[] | select(.kind == "local")] | sort_by(.updated_at) end) as $cand
+  | if ($active | length) > 1 then
+      "ambiguous\t" + ($active | map(.slug) | join(", "))
+    elif ($cand | length) == 0 then
+      "none"
+    else
+      $cand[-1]
+      | ["one", .slug, (.file_count // 0), (.reviewed_count // 0), (.comment_count // 0)]
+      | @tsv
+    end'
+]=]
+
+local function active_review(dir)
+  local out = rex.exec.session(
+    { "sh", "-c", review_list_script, "sh", dir },
+    { cwd = dir, timeout = 15 })
+  if out == nil then return nil, nil, "Cannot run tuicr in " .. dir end
+  local text = (out.output or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  local line = text:match("^[^\n]+") or ""
+  if line == "none" then return nil, nil, "No tuicr review for this seat" end
+  if line:sub(1, 9) == "ambiguous" then
+    return nil, nil, "More than one active tuicr session: " .. (line:match("\t(.*)") or "")
+  end
+  local slug, files, reviewed, comments = line:match("^one\t([^\t]+)\t(%d+)\t(%d+)\t(%d+)$")
+  if slug == nil then
+    return nil, nil, "tuicr review list failed: " .. first_line(out, "no output")
+  end
+  return slug, tonumber(files), tonumber(reviewed), tonumber(comments)
+end
+
+-- Comment totals for the follow-up decision: how many comments the session has
+-- and how many are this exact human note. A retried follow-up must not save the
+-- note twice, and the pair is one short space-separated row because the output
+-- passes through a terminal.
+local review_comments_script = [=[
+tuicr review comments --repo "$1" --session "$2" | jq -r --arg text "$3" '
+  [length, ([.[] | select(.author == "human" and .comment_type == "note" and .content == $text)] | length)]
+  | join(" ")'
+]=]
+
+local function review_comment_counts(dir, slug, reason)
+  local out = rex.exec.session(
+    { "sh", "-c", review_comments_script, "sh", dir, slug, reason },
+    { cwd = dir, timeout = 15 })
+  if out == nil then return nil end
+  local total, matching = (out.output or ""):match("^%s*(%d+)%s+(%d+)")
+  if total == nil then return nil end
+  return tonumber(total), tonumber(matching)
+end
+
+-- Queue a decision on the orchestrator named in the owner marker. `jjseat
+-- tell` targets the worker, so a fallback would deliver the decision to the
+-- wrong session; the action reports the failure and leaves the layer open.
+local function wake_orchestrator(ctx, dir, ws, text)
+  local out = rex.exec.session(
+    { "jjseat", "tell-orchestrator", ws, text },
+    { cwd = dir, timeout = 20, env = seat_env })
+  if out == nil or not out.ok then
+    flash(ctx, "Orchestrator wake failed: " .. first_line(out, "jjseat is not reachable"))
+    return false
+  end
+  return true
+end
+
+-- Open the tuicr layer for a worker seat. The orchestrator calls it unfocused;
+-- the manual worker picker calls it focused. A second call closes and reopens
+-- the layer so walkthrough comments load.
 local function open_worker_review(ctx, dir, focus)
-  local home = os.getenv("HOME") or ""
-  local base = home .. "/.local/share/jjseat"
-  if dir == nil or dir == "" or dir:sub(1, #base) ~= base then
-    error("worker_review needs a seat under " .. base, 0)
+  local name, seat = seat_at(dir)
+  if name == nil then
+    error("worker_review needs a seat under " .. seat_base(), 0)
   end
   local open = find_floating("worker-review")
   if open ~= nil then
@@ -251,7 +442,7 @@ local function open_worker_review(ctx, dir, focus)
   end
   local stat = rex.exec.session(
     { "jj", "diff", "--stat", "-r", "main@origin..@" },
-    { cwd = dir, timeout = 5 })
+    { cwd = seat, timeout = 5 })
   if stat == nil or not stat.ok then
     return flash(ctx, "Review check failed")
   end
@@ -260,32 +451,25 @@ local function open_worker_review(ctx, dir, focus)
   end
   local packet = rex.exec.session(
     { "test", "-f", "REVIEW.md" },
-    { cwd = dir, timeout = 5 })
+    { cwd = seat, timeout = 5 })
   if packet == nil or not packet.ok then
     return flash(ctx, "Run /review first")
   end
+  review_dir_state = seat
+  -- One block: the diff gets the whole layer, and the packet is one chord away
+  -- (ctrl+alt+p) instead of splitting the width in a second block.
   local layer, lerr = rex.session.new_layer{
     bounds = { 0.04, 0.04, 0.92, 0.92 },
     focus = focus,
-    layout = rex.layout.horizontal(0.42,
-      rex.layout.block{
-        flavor = shell,
-        label = "worker-review-packet",
-        options = {
-          cwd = dir,
-          command = { "ttt", "REVIEW.md" },
-          exit = { on_completion = false },
-        },
+    layout = rex.layout.block{
+      flavor = shell,
+      label = "worker-review",
+      options = {
+        cwd = seat,
+        command = { "tuicr", "-r", "main@origin..@", "-w", "--no-update-check" },
+        exit = { on_completion = false },
       },
-      rex.layout.block{
-        flavor = shell,
-        label = "worker-review",
-        options = {
-          cwd = dir,
-          command = { "tuicr", "-r", "main@origin..@", "-w", "--no-update-check" },
-          exit = { on_completion = false },
-        },
-      }),
+    },
   }
   if layer == nil then error(lerr, 0) end
   return layer
@@ -299,7 +483,7 @@ rex.action{
   name = "review_task",
   title = "Review task",
   run = function(ctx)
-    local open = find_floating("review-packet")
+    local open = find_floating("review-diff")
     if open ~= nil then
       close_floating(open)
       return
@@ -317,35 +501,14 @@ rex.action{
       return
     end
     if stat.output:match("^%s*$") or stat.output:match("^%s*0 files changed,") then
-      if root == repo then
+      if is_primary(root) then
         -- The orchestrator primary has no diff; list the workers and pick one.
-        local listing = rex.exec.session(
-          { "sh", "-c", "jjseat workers --json | jq -r '.[] | [.workspace, .session, .state, .outcome, (.pr // \"-\")] | @tsv'" },
-          { cwd = repo, timeout = 10 })
-        if listing == nil or not listing.ok then
-          flash(ctx, "Cannot list workers")
+        local ws, perr = pick_worker()
+        if ws == nil then
+          if perr ~= nil then flash(ctx, perr) end
           return
         end
-        local items = {}
-        for line in listing.output:gmatch("[^\n]+") do
-          local ws, _, state, outcome, pr = line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t(.*)$")
-          if ws ~= nil and ws ~= "" then
-            items[#items + 1] = {
-              id = ws,
-              title = ws,
-              subtitle = state .. " · " .. outcome,
-              detail = pr,
-            }
-          end
-        end
-        if #items == 0 then
-          flash(ctx, "No workers to review")
-          return
-        end
-        local ws = rex.ui.pick{ title = "Worker review", items = items }
-        if ws == nil then return end
-        local home = os.getenv("HOME") or ""
-        return open_worker_review(ctx, home .. "/.local/share/jjseat/ws-" .. ws, true)
+        return open_worker_review(ctx, seat_base() .. "/ws-" .. ws, true)
       end
       flash(ctx, "No changes to review")
       return
@@ -357,30 +520,21 @@ rex.action{
       flash(ctx, "Run /review first")
       return
     end
-    -- The packet and the diff stay open when their programs exit, and the
-    -- first block takes focus so the reviewer lands on the packet.
+    review_dir_state = root
+    -- One block for the same reason as the worker review: the diff keeps the
+    -- width and ctrl+alt+p opens the packet over it on demand.
     local layer, lerr = rex.session.new_layer{
       bounds = { 0.04, 0.04, 0.92, 0.92 },
       focus = true,
-      layout = rex.layout.horizontal(0.42,
-        rex.layout.block{
-          flavor = shell,
-          label = "review-packet",
-          options = {
-            cwd = root,
-            command = { "ttt", "REVIEW.md" },
-            exit = { on_completion = false },
-          },
+      layout = rex.layout.block{
+        flavor = shell,
+        label = "review-diff",
+        options = {
+          cwd = root,
+          command = { "tuicr", "-r", "main@origin..@", "-w", "--no-update-check" },
+          exit = { on_completion = false },
         },
-        rex.layout.block{
-          flavor = shell,
-          label = "review-diff",
-          options = {
-            cwd = root,
-            command = { "tuicr", "-r", "main@origin..@", "-w", "--no-update-check" },
-            exit = { on_completion = false },
-          },
-        }),
+      },
     }
     if layer == nil then error(lerr, 0) end
     return layer
@@ -398,6 +552,128 @@ rex.action{
   args = { dir = "string" },
   run = function(ctx, args)
     return open_worker_review(ctx, args.dir, false)
+  end,
+}
+
+-- The review packet on demand. The layer carries a unique label because the
+-- manual review's block used to be `review-packet`, and find_floating matches
+-- block labels: reusing it would close the whole manual review layer instead
+-- of the popup.
+rex.action{
+  name = "review_packet",
+  title = "Review packet",
+  run = function(ctx)
+    local open = find_floating("review-packet-popup")
+    if open ~= nil then
+      close_floating(open)
+      return
+    end
+    local dir, err = packet_dir(ctx)
+    if dir == nil then
+      if err ~= nil then flash(ctx, err) end
+      return
+    end
+    local packet = rex.exec.session(
+      { "test", "-f", "REVIEW.md" },
+      { cwd = dir, timeout = 5 })
+    if packet == nil or not packet.ok then return flash(ctx, "Run /review first") end
+    local layer, lerr = rex.session.new_layer{
+      bounds = { 0.10, 0.08, 0.80, 0.84 },
+      focus = true,
+      layout = rex.layout.block{
+        flavor = shell,
+        label = "review-packet-popup",
+        options = {
+          cwd = dir,
+          command = { "rdxt", "REVIEW.md" },
+          exit = { on_completion = false },
+        },
+      },
+    }
+    if layer == nil then error(lerr, 0) end
+    return layer
+  end,
+}
+
+-- The human's approve decision. It wakes the orchestrator named in the seat's
+-- owner marker and never tells the worker directly: the orchestrator relays
+-- "land it", so the landing path stays serialized and reviewed.
+rex.action{
+  name = "review_approve",
+  title = "Review: approve",
+  run = function(ctx)
+    local ws, dir, err = review_seat(ctx, false)
+    if ws == nil then return flash(ctx, err or "Focus the worker review pane first") end
+    local owner = rex.exec.session(
+      { "test", "-f", seat_base() .. "/" .. ws .. ".owner" },
+      { cwd = dir, timeout = 5 })
+    if owner == nil or not owner.ok then
+      return flash(ctx, "No owner marker for " .. ws .. "; decisions need an orchestrated seat")
+    end
+    local slug, files, reviewed, comments, rerr = active_review(dir)
+    if slug == nil then return flash(ctx, rerr) end
+    local choice = rex.ui.pick{
+      title = "Approve " .. ws .. "? " .. reviewed .. "/" .. files .. " files reviewed, " .. comments .. " comments",
+      items = {
+        {
+          id = "approve",
+          title = "Approve and land",
+          subtitle = "Wakes the orchestrator; it tells the worker to land the change",
+        },
+        { id = "cancel", title = "Cancel" },
+      },
+    }
+    if choice ~= "approve" then return end
+    local text = "The human pressed Approve in the tuicr review pane for " .. ws
+      .. " (session " .. slug .. "). This is the human's decision; do not re-review."
+      .. " Relay 'land it' to the worker."
+    if wake_orchestrator(ctx, dir, ws, text) then
+      flash(ctx, "Approval queued for " .. ws)
+    end
+  end,
+}
+
+-- The human's follow-up decision. The reason is persisted as a review-level
+-- note so the worker can read it in tuicr after the pane reloads, and the
+-- orchestrator is told explicitly not to push.
+rex.action{
+  name = "review_followup",
+  title = "Review: follow-up",
+  run = function(ctx)
+    local ws, dir, err = review_seat(ctx, false)
+    if ws == nil then return flash(ctx, err or "Focus the worker review pane first") end
+    local owner = rex.exec.session(
+      { "test", "-f", seat_base() .. "/" .. ws .. ".owner" },
+      { cwd = dir, timeout = 5 })
+    if owner == nil or not owner.ok then
+      return flash(ctx, "No owner marker for " .. ws .. "; decisions need an orchestrated seat")
+    end
+    local slug, _, _, _, rerr = active_review(dir)
+    if slug == nil then return flash(ctx, rerr) end
+    local reason = rex.ui.input{
+      title = "Follow-up for " .. ws,
+      placeholder = "Reason; leave empty to use the tuicr comments",
+      confirm = "Send follow-up",
+    }
+    if reason == nil then return end
+    reason = reason:gsub("^%s+", ""):gsub("%s+$", "")
+    local total, matching = review_comment_counts(dir, slug, reason)
+    if total == nil then return flash(ctx, "Cannot read the tuicr comments") end
+    if reason ~= "" and matching == 0 then
+      local add = rex.exec.session(
+        { "tuicr", "review", "add", "--repo", dir, "--session", slug,
+          "--type", "note", "--username", "human", reason },
+        { cwd = dir, timeout = 15 })
+      if add == nil or not add.ok then
+        return flash(ctx, "Cannot save the follow-up note: " .. first_line(add, "tuicr failed"))
+      end
+    end
+    if reason == "" and total == 0 then return flash(ctx, "No comments or reason to send") end
+    local text = "The human requested a follow-up for " .. ws .. " (session " .. slug .. "). Do not push."
+      .. " Read the comments and tell the worker to address them, re-run /review, and stop."
+    if wake_orchestrator(ctx, dir, ws, text) then
+      flash(ctx, "Follow-up queued for " .. ws)
+    end
   end,
 }
 
@@ -420,8 +696,7 @@ rex.action{
     if session == nil or not session:match("^ses_[%w_]+$") then
       error("worker_popup needs a session id", 0)
     end
-    local home = os.getenv("HOME") or ""
-    local dir = home .. "/.local/share/jjseat/ws-" .. workspace
+    local dir = seat_base() .. "/ws-" .. workspace
     local check = rex.exec.session({ "test", "-d", dir }, { timeout = 5 })
     if check == nil or not check.ok then
       error("worker_popup: no seat at " .. dir, 0)
@@ -508,6 +783,13 @@ rex.action{
 rex.bind("ctrl+alt+r", "review_task")
 rex.bind("ctrl+alt+j", "jj_overview")
 rex.bind("ctrl+alt+k", "show_keys")
+
+-- The review pane's decision surface: p opens the packet, a approves, and f
+-- requests a follow-up. Plannotator's Annotate find moves to ctrl+alt+s so the
+-- follow-up chord keeps the muscle memory and the two never collide.
+rex.bind("ctrl+alt+p", "review_packet")
+rex.bind("ctrl+alt+a", "review_approve")
+rex.bind("ctrl+alt+f", "review_followup")
 
 -- Conversations start in the TUI; this opens a plain Rex shell in the current
 -- session for commands or a manual TUI.

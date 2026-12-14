@@ -45,6 +45,9 @@
         # Terminal Markdown and diff annotator used by the Rex plan gate.
         plannotator-tui = pkgs.callPackage ../pkgs/plannotator-tui {};
 
+        # Code review TUI; pinned ahead of nixpkgs for the change-id comment fix.
+        tuicr = pkgs.callPackage ../pkgs/tuicr {};
+
         wallpaper-conditions = pkgs.callPackage ../pkgs/wallpaper-conditions {};
 
         # Instant AI Git Commit message generator (from nixpkgs)

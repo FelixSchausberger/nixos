@@ -33,7 +33,10 @@ The pane belongs to the user, so tell them how to open it rather than opening
 one yourself:
 
 - Run `tuicr` in the repository root, or use the Rex review layer
-  (`ctrl+alt+r`), which opens it for the current seat.
+  (`ctrl+alt+r`), which opens it for the current seat. In that layer
+  `ctrl+alt+p` opens `REVIEW.md` and `ctrl+alt+a` / `ctrl+alt+f` are the
+  approve and follow-up decisions. Plannotator's Annotate find is
+  `ctrl+alt+s`, so it does not take the follow-up chord.
 
 Bare `tuicr` opens its target selector, which is where the worktree, commit
 range, forge PR and saved-session scopes are chosen. Do not pass `-w` or
@@ -94,8 +97,9 @@ exits 0 but never renders.
 ## Cautions
 
 - Never run `tuicr update`. Nix owns the binary
-  (`modules/home/tui/tuicr/default.nix`, nixpkgs `tuicr`); the command targets a
-  package manager's install and would fight the Home Manager profile.
+  (`modules/home/tui/tuicr/default.nix` with the 0.31.0 pin in `pkgs/tuicr`);
+  the command targets a package manager's install and would fight the Home
+  Manager profile.
 - The theme is the bundled `catppuccin-mocha`, and `editor` is unset so tuicr
   inherits `$EDITOR` (`nvedit`). Do not reintroduce a literal `nvim` editor
   setting.

@@ -38,5 +38,7 @@ drive tuicr; the worker review Rex popup owns it.
 5. Optional: write `WALKTHROUGH.md` under the orchestrator state directory in
    the same order. The rdxt Markdown renderer shows it.
 6. Refresh the popup with `rex do -b <block> worker_review dir=<seat>` so it
-   loads the comments, then tell the person to focus it. Do not add comments
-   after the person has started reviewing unless they ask.
+   loads the comments, then tell the person to focus it. The person decides in
+   the pane: `ctrl+alt+a` approves, `ctrl+alt+f` requests a follow-up, and
+   `ctrl+alt+p` opens `REVIEW.md` in rdxt. Do not ask for a chat decision, and
+   do not add comments after the person has started reviewing unless they ask.
