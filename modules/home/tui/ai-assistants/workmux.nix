@@ -6,7 +6,31 @@
 }: let
   system = pkgs.stdenv.hostPlatform.system;
 
-  workmux = inputs.workmux.packages.${system}.default;
+  upstreamWorkmux = inputs.workmux.packages.${system}.default;
+
+  # v0.1.287's first-run wizard filters status-tracking hooks by `declined`
+  # but ignores `declined_skills` for bundled skills, so a first TTY
+  # `workmux add` would prompt and write unmanaged files. WORKMUX_TEST=1 is
+  # checked only by prompt_wizard, nerdfont::prompt_setup and antigravity
+  # detection; nerdfont: true in config.yaml covers the icon prompt, and
+  # setup.json declines every agent for the hooks prompt. Wrapping avoids
+  # patching the Rust package and its rebuild cost.
+  workmux = pkgs.writeShellScriptBin "workmux" ''
+    export WORKMUX_TEST=1
+    exec ${upstreamWorkmux}/bin/workmux "$@"
+  '';
+
+  workmuxAgents = [
+    "agy"
+    "claude"
+    "codex"
+    "copilot"
+    "gemini"
+    "grok"
+    "opencode"
+    "pi"
+    "omp"
+  ];
 
   # Removal gate in front of workmux's worktree delete. jjpush remains the
   # only landing path: a PR-backed seat may only be removed after its PR is
@@ -122,6 +146,8 @@ in {
       worktree_dir: ~/.local/share/wmseat/{project}
       window_prefix: "wm-"
       mode: window
+      nerdfont: true
+      auto_update_check: false
       agents:
         # Shared native client. opencode-native-trial is the fallback if the
         # runtime gate shows the shared server cannot apply the inline config.
@@ -148,4 +174,11 @@ in {
     # the shared server role never loads it.
     "opencode/workmux-status".source = workmuxStatusPlugin;
   };
+
+  xdg.stateFile."workmux/setup.json".text =
+    builtins.toJSON {
+      declined = workmuxAgents;
+      declined_skills = workmuxAgents;
+    }
+    + "\n";
 }
