@@ -140,12 +140,13 @@ bind("shift+r", "client.config.reload")
 -- a program needs it.
 bind("ctrl+b", "pane.send_key", { key = "ctrl+b" })
 
--- OpenCode reports its displayed session over OSC 7577. The fleet starts the
--- V2 TUI as `opencode2`, and Rex matches the reported command against the
--- running process, so the rule names that command. Resume it in the same
--- store: keep the topology flags, drop the ones that picked a session or
--- started a task. --auto is dropped so a resumed worker does not silently
--- approve permissions it was not started with.
+-- OpenCode reports its displayed session over OSC 7577. Rex matches the
+-- reported command against the running process, so each rule names the
+-- command it resumes. opencode2 is the TypeScript fallback client and keeps
+-- its rule so sessions started with it still resume. Resume in the same store:
+-- keep the topology flags, drop the ones that picked a session or started a
+-- task. --auto is dropped so a resumed worker does not silently approve
+-- permissions it was not started with.
 rex.set("resume.trust.opencode2", {
   command = { "opencode2", "--session", rex.match.id },
   -- Keep the store selection when a worker was started against a non-default
@@ -817,7 +818,7 @@ rex.action{
           command = {
             "env",
             'OPENCODE_CLI_CONFIG_CONTENT={"tabs":{"enabled":false}}',
-            "opencode2",
+            "opencode",
             "--session",
             session,
           },

@@ -139,16 +139,16 @@
   # The terminal client owns a global cli.json, which only the client role
   # reads. Client-side plugins are referenced by absolute path and deliberately
   # sit outside the auto-discovered plugins/ directory so the server role never
-  # loads them: the indicator paints the pane title and the seat claim renames
-  # the workspace its own TUI runs in. OpenCode 2.5 reports program status
-  # natively over OSC 7501, so no local bridge is installed; a second reporter
-  # would race the built-in one for the pane's single program-status record.
-  indicatorDir = "${config.xdg.configHome}/${configDir}/indicator-v2";
+  # loads them. The list is the native plugin set: the native TUI paints its own
+  # pane title and reports its own resume command over OSC 7577, so the Zellij
+  # indicator and the OSC 7577 helper are not loaded. OpenCode 2.5 reports
+  # program status natively over OSC 7501, so no local bridge is installed; a
+  # second reporter would race the built-in one for the pane's single
+  # program-status record.
   seatTitleDir = "${config.xdg.configHome}/${configDir}/seat-title";
   rexSeatDir = "${config.xdg.configHome}/${configDir}/rex-seat";
   seatWorkersDir = "${config.xdg.configHome}/${configDir}/seat-workers";
   seatOrchestratorDir = "${config.xdg.configHome}/${configDir}/seat-orchestrator";
-  osc7577Dir = "${config.xdg.configHome}/${configDir}/osc7577";
   workmuxStatusDir = "${config.xdg.configHome}/${configDir}/workmux-status";
   osc7577Package = inputs.self.packages.${system}.opencode-osc7577;
   cliConfig = {
@@ -164,33 +164,25 @@
     # the whole window, matching 19 historical crashes that all began with the
     # plugin's introduction in 1b6dda9. The render leak itself is upstream
     # (opentui #1493); until it is fixed the plugin must not come back.
-    plugins =
-      [
-        indicatorDir
-        # Claims a jjseat once OpenCode names the root session. It runs
-        # `jjseat title`, which renames the workspace, its description and
-        # the Rex window in one guarded step; inert outside a Rex pane.
-        seatTitleDir
-        # Records the TUI's live claims for jjseat's one-writer guard. It
-        # writes an empty claim outside a Rex pane, so a plain TUI still holds
-        # the seat.
-        rexSeatDir
-        # Lists the workers this orchestrator owns, plus manual ones, and
-        # opens the selected one in a floating popup on demand. Workers run in
-        # the background; no event opens a view.
-        seatWorkersDir
-        # Opens a new orchestrator conversation as a tab at the primary on
-        # ctrl+alt+n. Workers come from that conversation, not this key.
-        seatOrchestratorDir
-        # Reports pane-local status to workmux; inert outside a workmux pane.
-        workmuxStatusDir
-      ]
-      # OpenCode reports its displayed session over OSC 7577 so Rex can reopen
-      # it after a server restart. Inert without OSC7577_TOKEN, which only a
-      # Rex pane sets.
-      ++ lib.optionals (config.tui.rex.enable || config.tui.rex.server.enable) [
-        osc7577Dir
-      ];
+    plugins = [
+      # Claims a jjseat once OpenCode names the root session. It runs
+      # `jjseat title`, which renames the workspace, its description and
+      # the Rex window in one guarded step; inert outside a Rex pane.
+      seatTitleDir
+      # Records the TUI's live claims for jjseat's one-writer guard. It
+      # writes an empty claim outside a Rex pane, so a plain TUI still holds
+      # the seat.
+      rexSeatDir
+      # Lists the workers this orchestrator owns, plus manual ones, and
+      # opens the selected one in a floating popup on demand. Workers run in
+      # the background; no event opens a view.
+      seatWorkersDir
+      # Opens a new orchestrator conversation as a tab at the primary on
+      # ctrl+alt+n. Workers come from that conversation, not this key.
+      seatOrchestratorDir
+      # Reports pane-local status to workmux; inert outside a workmux pane.
+      workmuxStatusDir
+    ];
     diffs.wrap = "word";
     # The tab store is shared across Rex panes so the vertical strip keeps
     # every conversation visible; each TUI claims only the sessions it has
@@ -227,12 +219,12 @@
     animations = true;
   };
 
-  # The native client still reads the global cli.json, so the whole difference
-  # is this overlay: it deep-merges over the file through
-  # OPENCODE_CLI_CONFIG_CONTENT and arrays replace. The Zellij pane indicator
-  # and the OSC 7577 plugin are dropped because the native TUI paints its own
-  # title, reports its own resume command, and its JS host filters ZELLIJ_* and
-  # OSC7577_TOKEN out of the plugin environment.
+  # The native wrapper passes this overlay through OPENCODE_CLI_CONFIG_CONTENT,
+  # which deep-merges over the global cli.json and replaces arrays. It pins the
+  # native plugin set for the native client: the native TUI paints its own
+  # title and reports its own resume command, and its JS host filters ZELLIJ_*
+  # and OSC7577_TOKEN out of the plugin environment, so the Zellij indicator
+  # and OSC 7577 helper are excluded.
   nativeCli = {
     plugins = [
       seatTitleDir
@@ -246,8 +238,8 @@
 
   # The upstream flake ships one launcher that resolves its `.opencode-wrapped`
   # payload from its own store directory, so it must be exec'd by absolute path.
-  # Both process families - the TUI and the shared systemd server - run through
-  # this script.
+  # This TypeScript launcher backs the `opencode2` fallback command; the shared
+  # native wrapper below backs `opencode` and the shared systemd server.
   #
   # GITHUB_TOKEN is unset defensively: opencode synthesizes a github-copilot
   # provider from that variable, which the Copilot API rejects for the fleet's
@@ -389,7 +381,7 @@
   # ZELLIJ_* excluded), and exec keeps the PID, so the host's parent is the
   # process the user sees. The plugins read the pane's block from
   # OPENCODE_REX_BLOCK and fall back to the client's environ through /proc.
-  nativeSharedWrapper = pkgs.writeShellScriptBin "opencode-native" ''
+  nativeWrapperScript = pkgs.writeShellScript "opencode-native-wrapper" ''
     bundled="$(${pkgs.coreutils}/bin/cat ${native.package}/lib/opencode-native/opencode.version)"
     state="''${XDG_STATE_HOME:-$HOME/.local/state}/opencode"
     for file in "$state"/service*.json; do
@@ -452,13 +444,20 @@
     exec -a opencode-native-trial ${native.package}/bin/opencode-native "$@"
   '';
 
-  # Both entry points resolve to the same launcher. Upstream builds `opencode`
-  # and symlinks `opencode2` at it; the distinction is kept only because `oc`
-  # and muscle memory use `opencode2` while the nixvim integration and other
-  # tools invoke `opencode`.
+  # `opencode` is the shared native client; `opencode-native` stays as an alias
+  # so the Rex resume rule and explicit invocations keep working. Both names
+  # share one script and one environment bridge, and the package owns only
+  # these two bin entries.
   opencode = pkgs.runCommand "opencode" {} ''
     mkdir -p $out/bin
-    ln -s ${launcher} $out/bin/opencode
+    ln -s ${nativeWrapperScript} $out/bin/opencode
+    ln -s ${nativeWrapperScript} $out/bin/opencode-native
+  '';
+
+  # The TypeScript launcher remains available as `opencode2`. It owns only that
+  # bin name, so the native wrapper is the sole owner of `bin/opencode`.
+  opencode2Package = pkgs.runCommand "opencode2" {} ''
+    mkdir -p $out/bin
     ln -s ${launcher} $out/bin/opencode2
   '';
 
@@ -466,17 +465,17 @@
   # profile and system PATH, which already carry nixd, jj, git, nix and the
   # formatters. The dev shell is only needed by agent tool shells, where
   # agentShell loads it per call.
-  sharedServerExec = "${opencode}/bin/opencode2 serve --service --hostname 127.0.0.1 --port ${toString shared.webPort}";
+  sharedServerExec = "${opencode}/bin/opencode serve --service --hostname 127.0.0.1 --port ${toString shared.webPort}";
 in {
   options.ai-assistants.opencode = {
     package = lib.mkOption {
       type = lib.types.package;
       readOnly = true;
-      description = "Launcher package exposing opencode and opencode2 with the fleet config root, graveyard path and rm shim applied";
+      description = "Shared native client package exposing opencode and opencode-native with the fleet config root, graveyard path and rm shim applied";
     };
 
     native = {
-      enable = lib.mkEnableOption "the native OpenCode client beside the TypeScript one, as the shared client and an isolated trial";
+      enable = lib.mkEnableOption "the isolated native trial client and the deployed native-cli.json overlay";
 
       package = lib.mkOption {
         type = lib.types.package;
@@ -501,8 +500,8 @@ in {
     ai-assistants.opencode.package = opencode;
 
     home.packages =
-      [opencode]
-      ++ lib.optionals native.enable [nativeSharedWrapper nativeTrialWrapper];
+      [opencode opencode2Package]
+      ++ lib.optionals native.enable [nativeTrialWrapper];
 
     # The shared server every client attaches to. `serve --service` registers
     # itself as the user's background service, so the TUI, `oc` and the nixvim

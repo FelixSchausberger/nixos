@@ -35,6 +35,7 @@ bash_bin="$(command -v bash)"
 	printf '#!%s\n' "$bash_bin"
 	cat <<'STUB'
 set -euo pipefail
+if [ "$#" -eq 0 ]; then exit 0; fi
 printf '%s\n' "$*" >>"$OPENCODE_STUB_LOG"
 case "$*" in
 "api get /api/info") printf '{}\n' ;;
@@ -47,11 +48,7 @@ case "$*" in
 esac
 STUB
 } >"$TMPDIR/bin/opencode"
-{
-	printf '#!%s\n' "$bash_bin"
-	printf 'printf "opencode2 stub\\n"\n'
-} >"$TMPDIR/bin/opencode2"
-chmod +x "$TMPDIR/bin/opencode" "$TMPDIR/bin/opencode2"
+chmod +x "$TMPDIR/bin/opencode"
 export PATH="$TMPDIR/bin:$PATH"
 
 git init --bare -q "$TMPDIR/remote.git"
@@ -206,15 +203,15 @@ expect_present "open --no-exec keeps the done marker" "$JJSEAT_BASE/openx.done"
 add_ws failexec
 printf 'done\nempty\nfailexec: started from main@origin\n' >"$JJSEAT_BASE/failexec.done"
 if PATH="$TMPDIR/nopath" "$jjseat" open failexec >"$TMPDIR/failexec.out" 2>&1; then
-	fail "open succeeded without opencode2"
+	fail "open succeeded without opencode"
 fi
-grep -q 'opencode2 is not on PATH' "$TMPDIR/failexec.out" || fail "open did not name the missing opencode2"
-pass "open refuses to start without opencode2"
-expect_present "a missing opencode2 keeps the done marker" "$JJSEAT_BASE/failexec.done"
+grep -q 'opencode is not on PATH' "$TMPDIR/failexec.out" || fail "open did not name the missing opencode"
+pass "open refuses to start without opencode"
+expect_present "a missing opencode keeps the done marker" "$JJSEAT_BASE/failexec.done"
 
 add_ws openok
 printf 'done\nempty\nopenok: started from main@origin\n' >"$JJSEAT_BASE/openok.done"
-PATH="$TMPDIR/bin:$PATH" "$jjseat" open openok >/dev/null 2>&1 || fail "open failed with the opencode2 stub"
+PATH="$TMPDIR/bin:$PATH" "$jjseat" open openok >/dev/null 2>&1 || fail "open failed with the opencode stub"
 expect_absent "a started TUI clears the done marker" "$JJSEAT_BASE/openok.done"
 
 add_ws failbin
@@ -223,13 +220,13 @@ mkdir -p "$TMPDIR/failbin"
 {
 	printf '#!%s\n' "$bash_bin"
 	printf 'exit 1\n'
-} >"$TMPDIR/failbin/opencode2"
-chmod +x "$TMPDIR/failbin/opencode2"
+} >"$TMPDIR/failbin/opencode"
+chmod +x "$TMPDIR/failbin/opencode"
 if PATH="$TMPDIR/failbin:$PATH" "$jjseat" open failbin >"$TMPDIR/failbin.out" 2>&1; then
-	fail "open succeeded with a failing opencode2"
+	fail "open succeeded with a failing opencode"
 fi
-pass "open fails when opencode2 exits non-zero"
-expect_present "a failing opencode2 keeps the done marker" "$JJSEAT_BASE/failbin.done"
+pass "open fails when opencode exits non-zero"
+expect_present "a failing opencode keeps the done marker" "$JJSEAT_BASE/failbin.done"
 
 # ---------------------------------------------------- marker cleanup and ownership
 add_ws cleanx

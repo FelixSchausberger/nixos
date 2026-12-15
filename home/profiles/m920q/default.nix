@@ -58,11 +58,10 @@
   # every call instead of relying on the tab's direnv.
   ai-assistants.opencode.sharedServer.devShell = "/per/etc/nixos";
 
-  # Side-by-side native client. `opencode-native` is the shared client: it
-  # attaches to the systemd server and uses the prod channel, so it shares the
-  # session and tab stores with opencode2. `opencode-native-trial` keeps its own
-  # server, database and channel for isolated experiments. Both live here until
-  # the native client is confirmed; the TypeScript client is untouched.
+  # Native client extras: the isolated `opencode-native-trial` debug client and
+  # the deployed `native-cli.json` overlay. The shared native client backs
+  # `opencode` and `opencode-native` on every host; `opencode2` stays the
+  # TypeScript fallback.
   ai-assistants.opencode.native.enable = true;
 
   home = {
