@@ -1,7 +1,7 @@
 {
   "name": "seat-workers",
   "version": "0.1.0",
-  "description": "Lists the workers this orchestrator owns and opens the selected one in a floating popup on demand. Workers run in the background; no event opens a view automatically. Client-side only; server/rpc stubs keep V2's loader from throwing.",
+  "description": "Lists the workers this orchestrator owns, opens the selected one in a floating popup on demand, and shows the owned and running worker counts in the prompt footer. Workers run in the background; no event opens a view automatically. Client-side only; server/rpc stubs keep V2's loader from throwing.",
   "type": "module",
   "exports": {
     "./server": "./server.ts",
