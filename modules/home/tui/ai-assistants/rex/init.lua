@@ -9,6 +9,7 @@
 local prefix = "ctrl+b>"
 local repo = "/per/etc/nixos"
 local shell = "com.superlogical.terminal.shell"
+local terminal = "com.superlogical.terminal"
 
 -- The jjseat base, resolved on the session host. The Windows client runs its
 -- own bundled server with no HOME, so os.getenv there names
@@ -200,17 +201,37 @@ rex.set("resume.trust.opencode-native", {
 -- Agent seats. The actions run from the Rex server's configuration; on
 -- Windows the bundled server reads %AppData%\rex\init.lua, which the WSL host
 -- deploys. jjseat creates the workspace at main@origin and starts OpenCode.
+-- The live process description for a terminal block, or nil when the block is
+-- gone, not a terminal or Rex cannot read its processes. The process method
+-- belongs to the block's creator, so it works for any block in the session
+-- view, not only the focused block.
+local function block_process(block_id)
+  if block_id == nil then return nil end
+  local ok, info = pcall(rex.block.call, terminal, "process", { block_id = block_id })
+  if not ok or type(info) ~= "table" then return nil end
+  return info
+end
+
+-- The working directory recorded for a block's process description.
+local function process_cwd(info)
+  if type(info) ~= "table" then return nil end
+  local fg = info.foreground or info.child
+  if type(fg) ~= "table" then return nil end
+  local cwd = fg.cwd
+  if type(cwd) ~= "string" or cwd == "" then return nil end
+  return cwd
+end
+
 -- The working directory of the process running in a block. A block's
 -- foreground or only child is the program the terminal hosts; a dead block or
 -- one with no child yields nothing.
 local function block_cwd(block_id)
   if block_id == nil then return nil, "no block" end
-  local block, err = rex.block(block_id)
-  if block == nil then return nil, err end
-  local info, perr = block:process{}
-  if info == nil then return nil, perr end
-  local fg = info.foreground or info.child
-  return fg and fg.cwd or nil, "no working directory"
+  local info = block_process(block_id)
+  if info == nil then return nil, "no process" end
+  local cwd = process_cwd(info)
+  if cwd == nil then return nil, "no working directory" end
+  return cwd
 end
 
 local function focused_root(ctx)
@@ -269,22 +290,84 @@ local function flash(ctx, text)
   return nil
 end
 
--- The floating layer whose block carries label, if this session has one, and
--- the id of that block. Labels are user-editable, so a renamed layer is not
--- found and its toggle opens a fresh layer instead of closing the renamed one.
-local function find_floating(label)
+-- The floating terminal blocks of the current session as { layer_id, block_id,
+-- label } rows, in the order session.view reports them.
+local function floating_blocks()
   local view = rex.session.view{}
   if view == nil then return nil end
+  local blocks = {}
   for _, window in ipairs(view.windows or {}) do
     for _, layer in ipairs(window.layers or {}) do
       if layer.kind == "floating" then
         for _, block in ipairs(layer.blocks or {}) do
-          if block.label == label then return layer.layer_id, block.block_id end
+          blocks[#blocks + 1] = {
+            layer_id = layer.layer_id,
+            block_id = block.block_id,
+            label = block.label,
+          }
         end
       end
     end
   end
+  return blocks
+end
+
+-- Whether a process description names one of programs. The first argument a
+-- program shows for itself can differ from its executable name for a script or
+-- a login shell, so check the name, argv0, path and script basenames.
+local function process_is(proc, programs)
+  if type(proc) ~= "table" then return false end
+  for _, value in ipairs({ proc.name, proc.argv0, proc.path, proc.script }) do
+    if type(value) == "string" and value ~= "" then
+      local base = value:match("([^/\\]+)$") or value
+      base = base:gsub("^-", "")
+      for _, program in ipairs(programs) do
+        if base == program then return true end
+      end
+    end
+  end
+  return false
+end
+
+-- The floating layer whose block label is label, if this session has one, and
+-- the id of that block. Labels follow the program's terminal title and are
+-- user-editable, so this is the cheap path and compatibility fallback for an
+-- older layer; find_floating_process matches the live process when the label
+-- changed.
+local function find_floating(label)
+  local blocks = floating_blocks()
+  if blocks == nil then return nil end
+  for _, block in ipairs(blocks) do
+    if block.label == label then return block.layer_id, block.block_id end
+  end
   return nil
+end
+
+-- The floating layer whose block's live foreground process is one of programs
+-- and whose block cwd satisfies dir_ok when dir_ok is given. Returns the layer
+-- id, block id and block cwd.
+local function find_floating_process(programs, dir_ok)
+  local blocks = floating_blocks()
+  if blocks == nil then return nil end
+  for _, block in ipairs(blocks) do
+    local info = block_process(block.block_id)
+    if info ~= nil then
+      local proc = info.foreground or info.child
+      local cwd = process_cwd(info)
+      if process_is(proc, programs) and (dir_ok == nil or (cwd ~= nil and dir_ok(cwd))) then
+        return block.layer_id, block.block_id, cwd
+      end
+    end
+  end
+  return nil
+end
+
+-- A floating layer found by its label first and by process identity when the
+-- label changed, such as when a program overwrites the terminal title.
+local function find_floating_layer(label, programs, dir_ok)
+  local layer, block = find_floating(label)
+  if layer ~= nil then return layer, block, block_cwd(block) end
+  return find_floating_process(programs, dir_ok)
 end
 
 local function close_floating(layer_id)
@@ -521,12 +604,13 @@ end
 
 -- Show the worker review for one seat against a layer that may already be open:
 -- the same seat closes it, another seat is closed and replaced. The open
--- layer's block runs in its seat directory, so the view says which seat it
--- shows without remembering the last review.
+-- layer's block runs a tuicr in its seat directory, so its live process and
+-- cwd say which seat it shows without remembering the last review.
 local function toggle_worker_review(ctx, seat_dir)
-  local layer, block = find_floating("worker-review")
+  local layer, _, open_dir = find_floating_layer("worker-review", { "tuicr" }, function(dir)
+    return seat_at(dir) ~= nil
+  end)
   if layer ~= nil then
-    local open_dir = block_cwd(block)
     if open_dir ~= nil and open_dir == seat_dir then
       close_floating(layer)
       return
@@ -581,7 +665,9 @@ rex.action{
       return toggle_worker_review(ctx, seat_dir)
     end
 
-    local open = find_floating("review-diff")
+    local open = find_floating_layer("review-diff", { "tuicr" }, function(dir)
+      return seat_at(dir) == nil
+    end)
     if open ~= nil then
       close_floating(open)
       return
@@ -637,10 +723,9 @@ rex.action{
   end,
 }
 
--- The review packet on demand. The layer carries a unique label because the
--- manual review's block used to be `review-packet`, and find_floating matches
--- block labels: reusing it would close the whole manual review layer instead
--- of the popup.
+-- The review packet on demand. The layer carries a unique label as the cheap
+-- first pass and compatibility fallback; rdxt rewrites the terminal title, so
+-- the toggle falls back to the live process in the packet directory.
 rex.action{
   name = "review_packet",
   title = "Review packet",
@@ -653,6 +738,13 @@ rex.action{
     local dir, err = packet_dir(ctx)
     if dir == nil then
       if err ~= nil then flash(ctx, err) end
+      return
+    end
+    open = find_floating_process({ "rdxt" }, function(cwd)
+      return cwd == dir
+    end)
+    if open ~= nil then
+      close_floating(open)
       return
     end
     local packet = rex.exec.session(
@@ -761,10 +853,12 @@ rex.action{
 
 -- On-demand worker popup. The Workers command runs
 -- `rex do -b <block> worker_popup workspace=<name> session=<id>`; the layer
--- floats above the terminal and carries the worker's TUI. A second call for
--- the same workspace closes it. The worker session runs headless in the
--- background, so this only attaches a viewer; it never touches the owner
--- marker or claims the seat.
+-- floats above the terminal and carries the worker's TUI. Each CLI call starts
+-- with fresh config state, so the open layer is found in the session view by
+-- its label or live process in the seat directory rather than module state. A
+-- second call for the same workspace closes it. The worker session runs
+-- headless in the background, so this only attaches a viewer; it never touches
+-- the owner marker or claims the seat.
 rex.action{
   name = "worker_popup",
   title = "Worker popup",
@@ -784,7 +878,9 @@ rex.action{
       error("worker_popup: no seat at " .. dir, 0)
     end
     local label = "worker-" .. workspace
-    local open = find_floating(label)
+    local open = find_floating_layer(label, { "opencode", "opencode-native" }, function(cwd)
+      return cwd == dir
+    end)
     if open ~= nil then
       close_floating(open)
       return
@@ -822,7 +918,7 @@ rex.action{
   name = "jj_overview",
   title = "jj overview",
   run = function(ctx)
-    local open = find_floating("jjui")
+    local open = find_floating_layer("jjui", { "jjui" }, nil)
     if open ~= nil then
       close_floating(open)
       return
@@ -851,7 +947,10 @@ rex.action{
   name = "show_keys",
   title = "Keyboard shortcuts",
   run = function()
-    local open = find_floating("keymap")
+    local open = find_floating_layer("keymap", {
+      "less", "more", "most", "moar", "bat", "batcat", "pg",
+      "sh", "bash", "dash", "zsh", "fish",
+    }, nil)
     if open ~= nil then
       close_floating(open)
       return

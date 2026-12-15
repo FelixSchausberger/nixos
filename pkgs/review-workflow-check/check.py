@@ -65,6 +65,10 @@ def main():
             fail("plannotator %s key %r collides with %s" % (action, key, ", ".join(binds[key])))
     ok("no plannotator key collides with a review action")
 
+    if 'placement = "popup"' not in text:
+        fail("init.lua does not keep Annotate on popup placement")
+    ok("Annotate opens in a popup, backed by the usrbinenv wrapper")
+
     # ctrl+alt+r resolves the focused pane from its program-resume record, never
     # from a remembered last review: an orchestrator tab opens its own worker
     # (one directly, several through the picker, none with the explanatory
@@ -137,13 +141,52 @@ def main():
         fail("the orchestrator picker still depends on JSON-only fields")
     ok("the orchestrator picker uses workspace, state and outcome rows")
 
+    # Floating-layer toggles survive a program rewriting the block label (the
+    # terminal title): the label scan is cheap and keeps older layers closing,
+    # while the live foreground process and block cwd identify the layer when
+    # the label changed. CLI-invoked toggles (worker popup) start with fresh
+    # config state, so module state cannot be the mechanism.
+    floating_fn = lua_function(text, "floating_blocks")
+    if floating_fn is None or "rex.session.view{}" not in floating_fn:
+        fail("floating_blocks does not read rex.session.view")
+    if 'layer.kind == "floating"' not in floating_fn or "layer.blocks" not in floating_fn:
+        fail("floating_blocks does not walk floating layers' blocks")
+    process_fn = lua_function(text, "block_process")
+    if process_fn is None:
+        fail("block_process is missing")
+    if "rex.block.call" not in process_fn or '"process"' not in process_fn:
+        fail("block_process does not call the terminal process method")
+    if "{ block_id = block_id }" not in process_fn:
+        fail("block_process does not pass the block id")
+    is_fn = lua_function(text, "process_is")
+    if is_fn is None:
+        fail("process_is is missing")
+    for token in ("proc.name", "proc.argv0"):
+        if token not in is_fn:
+            fail("process_is does not inspect %s" % token)
+    find_process_fn = lua_function(text, "find_floating_process")
+    if find_process_fn is None:
+        fail("find_floating_process is missing")
+    for token in ("floating_blocks()", "block_process(", "process_cwd(", "process_is(proc, programs)", "dir_ok(cwd)"):
+        if token not in find_process_fn:
+            fail("find_floating_process is missing %s" % token)
+    find_label_fn = lua_function(text, "find_floating")
+    if find_label_fn is None or "block.label == label" not in find_label_fn:
+        fail("the label scan fallback is missing")
+    find_layer_fn = lua_function(text, "find_floating_layer")
+    if find_layer_fn is None:
+        fail("find_floating_layer is missing")
+    if "find_floating(label)" not in find_layer_fn or "find_floating_process(programs, dir_ok)" not in find_layer_fn:
+        fail("find_floating_layer does not keep the label scan and process fallback")
+    ok("floating layers keep the label scan and fall back to live process identity")
+
     toggle_fn = lua_function(text, "toggle_worker_review")
     if toggle_fn is None:
         fail("toggle_worker_review is missing")
-    if 'find_floating("worker-review")' not in toggle_fn:
-        fail("toggle_worker_review does not find the open worker-review layer")
-    if "block_cwd(block)" not in toggle_fn:
-        fail("toggle_worker_review does not read the open layer's block cwd")
+    if 'find_floating_layer("worker-review"' not in toggle_fn:
+        fail("toggle_worker_review does not find the open worker-review layer by label or process")
+    if '"tuicr"' not in toggle_fn or "seat_at(dir) ~= nil" not in toggle_fn:
+        fail("toggle_worker_review does not identify a tuicr layer in a seat")
     same = toggle_fn.find("open_dir == seat_dir")
     close = toggle_fn.find("close_floating(layer)")
     replace = toggle_fn.find("open_worker_review(ctx, seat_dir)")
@@ -177,12 +220,14 @@ def main():
     if "review_dir_state" in block:
         fail("review_task still uses last-review state")
     toggle_pos = block.find("toggle_worker_review(ctx, seat_dir)")
-    manual_pos = block.find('find_floating("review-diff")')
+    manual_pos = block.find('find_floating_layer("review-diff", { "tuicr" }')
     opening_pos = block.find("new_layer")
     if toggle_pos < 0 or manual_pos < 0 or opening_pos < 0:
         fail("review_task is missing the seat toggle, the manual layer or its open call")
     if not toggle_pos < manual_pos < opening_pos:
         fail("review_task resolves and toggles the seat before the manual review layer")
+    if "seat_at(dir) == nil" not in block:
+        fail("review_task does not identify the manual tuicr layer outside a seat")
     if "pick_worker()" not in block:
         fail("review_task lost the primary worker-picker fallback")
     ok("review_task resolves the orchestrator tab's worker before any manual layer")
@@ -246,6 +291,48 @@ def main():
     if re.search(r'label\s*=\s*"review-packet"', text):
         fail("a block still uses the manual review-packet label")
     ok("the packet popup label is unique")
+
+    # Each toggle surface identifies its layer by live process and directory,
+    # not only by the label the terminal title can overwrite.
+    packet_start = text.find('name = "review_packet"')
+    if packet_start < 0:
+        fail("review_packet is missing")
+    packet_end = text.find("rex.action{", packet_start)
+    packet_block = text[packet_start:] if packet_end < 0 else text[packet_start:packet_end]
+    if "find_floating_process(" not in packet_block or '"rdxt"' not in packet_block:
+        fail("review_packet does not find the open packet by its rdxt process")
+    if "cwd == dir" not in packet_block:
+        fail("review_packet does not match the rdxt process in the packet directory")
+    popup_start = text.find('name = "worker_popup"')
+    if popup_start < 0:
+        fail("worker_popup is missing")
+    popup_end = text.find("rex.action{", popup_start)
+    popup_block = text[popup_start:] if popup_end < 0 else text[popup_start:popup_end]
+    if "find_floating_layer(" not in popup_block:
+        fail("worker_popup does not find an open popup by process identity")
+    for program in ('"opencode"', '"opencode-native"'):
+        if program not in popup_block:
+            fail("worker_popup does not match %s" % program)
+    if "cwd == dir" not in popup_block:
+        fail("worker_popup does not match the opencode process in the seat directory")
+    jj_start = text.find('name = "jj_overview"')
+    if jj_start < 0:
+        fail("jj_overview is missing")
+    jj_end = text.find("rex.action{", jj_start)
+    jj_block = text[jj_start:] if jj_end < 0 else text[jj_start:jj_end]
+    if 'find_floating_layer("jjui", { "jjui" }' not in jj_block:
+        fail("jj_overview does not identify the open layer by its jjui process")
+    keys_start = text.find('name = "show_keys"')
+    if keys_start < 0:
+        fail("show_keys is missing")
+    keys_end = text.find("rex.action{", keys_start)
+    keys_block = text[keys_start:] if keys_end < 0 else text[keys_start:keys_end]
+    if 'find_floating_layer("keymap"' not in keys_block:
+        fail("show_keys does not identify the open layer by its pager/shell process")
+    for program in ('"less"', '"sh"'):
+        if program not in keys_block:
+            fail("show_keys does not match %s for the keymap layer" % program)
+    ok("every floating toggle identifies its layer by live process and cwd")
 
     env = re.search(r"local seat_env = \{(.*?)\n\}", text, re.S)
     if env is None:
