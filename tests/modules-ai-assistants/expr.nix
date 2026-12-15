@@ -3,6 +3,7 @@
   # Get the hp-probook-wsl home config (which has ai-assistants enabled) from the flake
   homeConfig = flake.nixosConfigurations.hp-probook-wsl.config.home-manager.users.schausberger;
   lib = flake.nixosConfigurations.hp-probook-wsl.pkgs.lib;
+  system = flake.nixosConfigurations.hp-probook-wsl.pkgs.stdenv.hostPlatform.system;
 
   # Get shared definitions
   mcpServers = homeConfig.programs.mcp.servers;
@@ -131,6 +132,18 @@ in {
     && lib.hasInfix "split: horizontal" workmuxConfig;
   workmux_pre_merge_refuses = lib.hasInfix "local merge disabled: land via jjpush" workmuxConfig;
   workmux_pre_remove_policy = lib.hasInfix "/bin/wmseat-policy pre-remove" workmuxConfig;
+  # Removal moves the quarantined worktree into the rip graveyard through the
+  # post_quarantine hook instead of workmux's recursive deletion.
+  workmux_post_quarantine_hook =
+    lib.hasInfix "post_quarantine:" workmuxConfig
+    && lib.hasInfix "/bin/wmseat-graveyard post-quarantine" workmuxConfig;
+  workmux_patched_package = let
+    upstreamWorkmuxBin =
+      builtins.unsafeDiscardStringContext
+      "${flake.inputs.workmux.packages.${system}.default}/bin/workmux";
+  in
+    lib.hasInfix "/bin/workmux \"$@\"" workmuxWrapperText
+    && !(lib.hasInfix upstreamWorkmuxBin workmuxWrapperText);
   workmux_nerdfont = lib.hasInfix "nerdfont: true" workmuxConfig;
   workmux_auto_update_check_disabled = lib.hasInfix "auto_update_check: false" workmuxConfig;
   workmux_setup_declined_all = workmuxAgentSetMatches (workmuxSetupState.declined or []);
