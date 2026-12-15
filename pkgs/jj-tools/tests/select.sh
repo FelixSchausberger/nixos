@@ -67,7 +67,7 @@ client="$(basename "$0")"
 STUB
 } >"$TMPDIR/bin/opencode-client-stub"
 chmod +x "$TMPDIR/bin/opencode-client-stub"
-for client in opencode2 opencode-fixture opencode-other; do
+for client in opencode-fixture opencode-other; do
 	ln -s opencode-client-stub "$TMPDIR/bin/$client"
 done
 export PATH="$TMPDIR/bin:$PATH"

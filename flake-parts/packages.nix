@@ -102,10 +102,7 @@
         # Terminal CalDAV task manager (TUI) for the homelab PIM stack
         cfait = pkgs.callPackage ../pkgs/cfait {};
 
-        # OpenCode -> OSC 7577 resume reporter for Rex server restarts
-        opencode-osc7577 = pkgs.callPackage ../pkgs/opencode-osc7577 {};
-
-        # Native OpenCode client (Rust TUI) trialled beside the TypeScript one
+        # Native OpenCode client (Rust TUI) with its bundled server
         opencode-native = pkgs.callPackage ../pkgs/opencode-native {};
 
         # Parallel agent worktree manager, exposed for smoke tests

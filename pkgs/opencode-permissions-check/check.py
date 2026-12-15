@@ -46,7 +46,7 @@ def main():
     orchestrator = frontmatter(orchestrator_path)["permissions"]
 
     expect_rule(worker, "subagent", "*", "deny", "worker")
-    expect_rule(worker, "shell", "opencode2 *", "deny", "worker")
+    expect_rule(worker, "shell", "opencode *", "deny", "worker")
     expect_rule(worker, "shell", "gh api *", "deny", "worker")
     expect_rule(worker, "shell", "jj workspace *", "deny", "worker")
     expect_rule(worker, "shell", "jj --ignore-working-copy workspace *", "deny", "worker")

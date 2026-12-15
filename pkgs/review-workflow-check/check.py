@@ -65,17 +65,18 @@ def main():
             fail("plannotator %s key %r collides with %s" % (action, key, ", ".join(binds[key])))
     ok("no plannotator key collides with a review action")
 
-    # ctrl+alt+r resolves the focused pane from its OSC 7577 record, never from
-    # a remembered last review: an orchestrator tab opens its own worker (one
-    # directly, several through the picker, none with the explanatory toast),
-    # and a seat pane (the review itself, a worker popup) uses its own seat.
+    # ctrl+alt+r resolves the focused pane from its program-resume record, never
+    # from a remembered last review: an orchestrator tab opens its own worker
+    # (one directly, several through the picker, none with the explanatory
+    # toast), and a seat pane (the review itself, a worker popup) uses its own
+    # seat.
     if "review_dir_state" in text:
         fail("the Rex config still keeps last-review module state")
     ok("no last-review module state")
 
     focused = lua_function(text, "focused_session")
     if focused is None or "program_resume_records" not in focused:
-        fail("focused_session does not read the block's OSC 7577 record")
+        fail("focused_session does not read the block's program-resume record")
     if "(ses_[%w_]+)" not in focused:
         fail("focused_session does not match an OpenCode session id")
     active = lua_function(text, "active_root")
@@ -83,7 +84,7 @@ def main():
         fail("active_root does not reuse focused_session")
     if '"session-dir"' not in active:
         fail("active_root does not resolve the session directory")
-    ok("focused_session reads the OSC 7577 record and active_root reuses it")
+    ok("focused_session reads the program-resume record and active_root reuses it")
 
     base_fn = lua_function(text, "seat_base")
     if base_fn is None:

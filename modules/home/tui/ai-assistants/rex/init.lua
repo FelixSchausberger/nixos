@@ -170,37 +170,20 @@ bind("shift+r", "client.config.reload")
 -- a program needs it.
 bind("ctrl+b", "pane.send_key", { key = "ctrl+b" })
 
--- OpenCode reports its displayed session over OSC 7577. Rex matches the
--- reported command against the running process, so each rule names the
--- command it resumes. opencode2 is the TypeScript fallback client and keeps
--- its rule so sessions started with it still resume. Resume in the same store:
--- keep the topology flags, drop the ones that picked a session or started a
--- task. --auto is dropped so a resumed worker does not silently approve
--- permissions it was not started with.
-rex.set("resume.trust.opencode2", {
-  command = { "opencode2", "--session", rex.match.id },
-  -- Keep the store selection when a worker was started against a non-default
-  -- database; the built-in rule does the same.
-  env = { OPENCODE_DB = "keep" },
-  flags = {
-    ["--standalone"] = "keep",
-    ["--server"] = { "keep", values = 1 },
-    ["--auto"] = "drop",
-    ["--session"] = { "drop", values = 1 },
-    ["-s"] = { "drop", values = 1 },
-    ["--continue"] = "drop",
-    ["-c"] = "drop",
-    ["--prompt"] = { "drop", values = 1 },
-  },
-})
-
--- The shared native client reports its own resume command over OSC 7577 (the
--- `osc7577` plugin is not loaded there): `opencode-native --session <id>`, and
--- --standalone only if it was started with one. Resuming by that name runs the
--- shared wrapper again, which attaches to the same server. The isolated trial
--- reports `opencode-native-trial`, has no rule here, and is started by hand.
+-- OpenCode reports its displayed session as a program-resume record, and Rex
+-- matches the reported command against the running process, so the rule names
+-- the command it resumes. The shared native client reports
+-- `opencode-native --session <id>`, and --standalone only if it was started
+-- with one. Resuming by that name runs the shared wrapper again, which
+-- attaches to the same server. The isolated trial reports
+-- `opencode-native-trial`, has no rule here, and is started by hand. Resume in
+-- the same store: keep the topology flags, drop the ones that picked a session
+-- or started a task. --auto is dropped so a resumed worker does not silently
+-- approve permissions it was not started with.
 rex.set("resume.trust.opencode-native", {
   command = { "opencode-native", "--session", rex.match.id },
+  -- Keep the store selection when a worker was started against a non-default
+  -- database; the built-in rule does the same.
   env = { OPENCODE_DB = "keep", OPENCODE_TUI_CHANNEL = "keep" },
   flags = {
     ["--standalone"] = "keep",
@@ -234,9 +217,9 @@ local function focused_root(ctx)
   return block_cwd(ctx.block_id)
 end
 
--- The OpenCode session displayed in a block, from the record the TUI reports
--- over OSC 7577 (the resume record carries the session id). A plain shell or a
--- review pane has no record and yields nil.
+-- The OpenCode session displayed in a block, from the program-resume record the
+-- TUI reports (the record carries the session id). A plain shell or a review
+-- pane has no record and yields nil.
 local function focused_session(ctx)
   if ctx == nil or ctx.block_id == nil then return nil end
   local root = focused_root(ctx)
@@ -252,9 +235,9 @@ rex block call -b "$1" program_resume_records | sed -n 's/.*"--session",[[:space
 end
 
 -- The foreground cwd is the TUI's launch workspace, which can differ from the
--- conversation's location. Read the displayed session from the block's OSC
--- 7577 record and resolve its location from the session store; fall back to
--- the foreground cwd when either is unavailable.
+-- conversation's location. Read the displayed session from the block's
+-- program-resume record and resolve its location from the session store; fall
+-- back to the foreground cwd when either is unavailable.
 local function active_root(ctx)
   local root, err = focused_root(ctx)
   if root == nil then return nil, err end
@@ -567,7 +550,7 @@ rex.action{
     -- Resolve the seat this press reviews. A focused seat pane (the review
     -- itself, a worker popup or a seat terminal) names its own seat. An
     -- orchestrator tab at the primary names its workers through the OpenCode
-    -- session in its block's OSC 7577 record: one worker opens directly,
+    -- session in its block's program-resume record: one worker opens directly,
     -- several prompt, none says so.
     local _, seat_dir = seat_at(root)
     if seat_dir == nil and is_primary(root) then

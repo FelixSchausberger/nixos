@@ -73,9 +73,6 @@ permissions:
     resource: "opencode *"
     effect: deny
   - action: shell
-    resource: "opencode2 *"
-    effect: deny
-  - action: shell
     resource: "sudo *"
     effect: deny
 ---

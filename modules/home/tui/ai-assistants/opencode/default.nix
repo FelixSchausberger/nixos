@@ -17,9 +17,8 @@
   # call uses the keyring: gh prefers GITHUB_TOKEN/GH_TOKEN over hosts.yml, so
   # exporting the PAT under either name shadowed the keyring in every shell
   # and made third-party-repo operations fail with "Resource not accessible
-  # by personal access token". The git credential helper, nix access-tokens
-  # and the opencode launcher read the secret file directly, not the
-  # environment.
+  # by personal access token". The git credential helper and nix access-tokens
+  # read the secret file directly, not the environment.
   # home.sessionVariables cannot read file contents - it stores the secret path.
   programs.fish.loginShellInit = ''
     if test -f ${config.sops.secrets."github/token".path}
