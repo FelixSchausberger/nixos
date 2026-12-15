@@ -143,6 +143,33 @@
           };
         };
 
+        # Rex 1.0.2-preview.2's session.new_layer with shell = none mangles the
+        # symlinked single-binary coreutils /usr/bin/env argv0 ("-env"); every
+        # deployed host must get the shebang wrapper that execs coreutils env
+        # with the original arguments.
+        rex-usrbinenv = let
+          hosts = [
+            "desktop"
+            "hp-probook-wsl"
+            "m920q"
+            "surface"
+          ];
+          envShim = inputs.self.nixosConfigurations.desktop.config.environment.usrbinenv;
+        in
+          assert builtins.all (
+            host: inputs.self.nixosConfigurations.${host}.config.environment.usrbinenv == envShim
+          )
+          hosts;
+            pkgs.runCommand "rex-usrbinenv-check" {
+              nativeBuildInputs = [pkgs.gnugrep];
+            } ''
+              grep -q '^#!' ${envShim}
+              grep -Eq '^exec .*/bin/env "\$@"$' ${envShim}
+              probe=$(${envShim} REX_ENV_PROBE=ok ${pkgs.bash}/bin/bash -c 'printf %s "$REX_ENV_PROBE"')
+              test "$probe" = ok
+              touch $out
+            '';
+
         # The review TUI is the human handoff; a scratch git repo exercises
         # session creation, list, orchestrator note and read-back headlessly.
         # Test the pinned binary the tui module installs, not nixpkgs' 0.30.0.

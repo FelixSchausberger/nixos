@@ -9,6 +9,16 @@
   ...
 }: let
   inherit (inputs.self.lib) defaults;
+
+  # Rex 1.0.2-preview.2's session.new_layer with shell = none mangles the
+  # argv0 of the symlinked single-binary coreutils /usr/bin/env (coreutils
+  # sees "-env" and fails with "unknown program '-env'"). A shebang script is
+  # immune: the kernel runs the interpreter on the script, and the script
+  # execs coreutils env by its normal path with the original "$@", so env
+  # never receives the mangled symlink argv0.
+  usrBinEnv = pkgs.writeShellScript "usr-bin-env" ''
+    exec ${pkgs.coreutils}/bin/env "$@"
+  '';
 in {
   imports = [
     ./persistence.nix
@@ -35,6 +45,8 @@ in {
   # Configure system-wide files.
   environment = {
     etc.nixos.source = "${inputs.self}";
+
+    usrbinenv = usrBinEnv;
 
     systemPackages = with pkgs; [
       fuse # Library that allows filesystems to be implemented in user space
