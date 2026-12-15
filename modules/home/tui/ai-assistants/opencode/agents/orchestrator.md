@@ -73,6 +73,26 @@ permissions:
     resource: "jjseat block *"
     effect: allow
   - action: shell
+    resource: "workmux add *"
+    effect: allow
+  - action: shell
+    resource: "workmux list *"
+    effect: allow
+  - action: shell
+    resource: "workmux status *"
+    effect: allow
+  - action: shell
+    resource: "workmux send *"
+    effect: allow
+  - action: shell
+    resource: "workmux wait *"
+    effect: allow
+  # Removal goes through the MERGED-only pre_remove hook; --keep-branch keeps
+  # jjpush the only landing path, so no merge, rebase, run or force remove.
+  - action: shell
+    resource: "workmux remove --keep-branch *"
+    effect: allow
+  - action: shell
     resource: "tuicr review list *"
     effect: allow
   - action: shell

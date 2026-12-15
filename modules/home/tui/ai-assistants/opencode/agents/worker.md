@@ -70,6 +70,9 @@ permissions:
     resource: "rex *"
     effect: deny
   - action: shell
+    resource: "workmux *"
+    effect: deny
+  - action: shell
     resource: "opencode *"
     effect: deny
   - action: shell

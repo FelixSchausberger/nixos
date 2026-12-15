@@ -47,6 +47,17 @@ def main():
 
     expect_rule(worker, "subagent", "*", "deny", "worker")
     expect_rule(worker, "shell", "opencode *", "deny", "worker")
+    # workmux drives seats, so only the orchestrator may run it; the
+    # client-side status plugin runs outside the agent permission model.
+    expect_rule(worker, "shell", "workmux *", "deny", "worker")
+    if any(
+        item.get("action") == "shell"
+        and item.get("effect") == "allow"
+        and "workmux" in (item.get("resource") or "")
+        for item in worker
+    ):
+        fail("worker allows a workmux command")
+    ok("worker cannot drive workmux seats")
     expect_rule(worker, "shell", "gh api *", "deny", "worker")
     expect_rule(worker, "shell", "jj workspace *", "deny", "worker")
     expect_rule(worker, "shell", "jj --ignore-working-copy workspace *", "deny", "worker")
@@ -104,6 +115,12 @@ def main():
         "jjseat wait *",
         "jjseat done --mark *",
         "jjseat block *",
+        "workmux add *",
+        "workmux list *",
+        "workmux status *",
+        "workmux send *",
+        "workmux wait *",
+        "workmux remove --keep-branch *",
         "tuicr review list *",
         "tuicr review comments *",
         "plannotator-tui rex open *--gate*",
@@ -112,6 +129,20 @@ def main():
         "gh pr list *",
     ):
         expect_rule(orchestrator, "shell", resource, "allow", "orchestrator")
+
+    # jjpush stays the only landing path: a broad workmux allow would also
+    # expose merge, rebase, run and force removal.
+    for resource in (
+        "workmux *",
+        "workmux merge *",
+        "workmux remove *",
+        "workmux remove --force *",
+        "workmux rebase *",
+        "workmux run *",
+    ):
+        if rule(orchestrator, "shell", resource, "allow"):
+            fail("orchestrator allows %r" % resource)
+    ok("orchestrator only allows the seat-driving workmux commands")
 
     # The orchestrator leaves the review pane to the human: it neither opens
     # the popup nor adds the walkthrough comments itself.

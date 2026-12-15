@@ -43,6 +43,9 @@
     if workmuxWorkerPackage == null
     then ""
     else builtins.unsafeDiscardStringContext "${workmuxWorkerPackage}/bin/opencode-native-worker";
+  opencodePackage = homeConfig.ai-assistants.opencode.package;
+  opencodeNativeBin =
+    builtins.unsafeDiscardStringContext "${opencodePackage}/bin/opencode-native";
 in {
   # Test: MCP server definitions exist
   has_mcp_servers = builtins.length (builtins.attrNames mcpServers) > 0;
@@ -100,10 +103,29 @@ in {
     && lib.hasInfix "command: ${workmuxWorkerBin}" workmuxConfig
     && lib.hasInfix "type: opencode" workmuxConfig
     && !(lib.hasInfix "env:" workmuxConfig);
-  workmux_worker_wrapper_exports =
-    lib.hasInfix "export OPENCODE_CONFIG_CONTENT='{\"default_agent\":\"worker\"}'" workmuxWorkerText;
-  workmux_worker_wrapper_execs =
-    lib.hasInfix "exec opencode-native \"$@\"" workmuxWorkerText;
+  # The wrapper bridges a missing REX_BLOCK from the live rex-seat claim for
+  # the session, and defaults REX_SERVER so status tracking and seat calls use
+  # one instance.
+  workmux_wrapper_rex_claim =
+    lib.hasInfix "OPENCODE_SESSION_ID" workmuxWrapperText
+    && lib.hasInfix "/opencode/rex-seat" workmuxWrapperText
+    && lib.hasInfix "block:?*" workmuxWrapperText
+    && lib.hasInfix "export REX_BLOCK=\"$found\"" workmuxWrapperText;
+  workmux_wrapper_rex_server =
+    lib.hasInfix "export REX_SERVER=" workmuxWrapperText
+    && lib.hasInfix "/rex/server.sock" workmuxWrapperText;
+  # workmux injects --prompt for an opencode agent. The wrapper creates the
+  # session as the worker on the shared server, queues the brief, and opens the
+  # TUI at that session instead of relying on the client's startup composer.
+  workmux_worker_wrapper_prompt =
+    lib.hasInfix "has_prompt=1" workmuxWorkerText
+    && lib.hasInfix "agent: \"worker\"" workmuxWorkerText
+    && lib.hasInfix "delivery: \"queue\"" workmuxWorkerText
+    && lib.hasInfix "api post /api/session" workmuxWorkerText;
+  workmux_worker_wrapper_session =
+    lib.hasInfix "exec \"$client\" --session \"$session\"" workmuxWorkerText
+    && lib.hasInfix opencodeNativeBin workmuxWorkerText
+    && !(lib.hasInfix "OPENCODE_CONFIG_CONTENT" workmuxWorkerText);
   workmux_panes_wired =
     lib.hasInfix "command: <agent>" workmuxConfig
     && lib.hasInfix "split: horizontal" workmuxConfig;
