@@ -25,7 +25,7 @@ in {
 
     server.enable = lib.mkEnableOption "Rex personal server as a systemd user service";
 
-    windowsClient.enable = lib.mkEnableOption "deploy the Rex config to the Windows client's bundled server";
+    windowsClient.enable = lib.mkEnableOption "deploy the Rex config and appearance settings to the Windows client";
   };
 
   config = lib.mkMerge [
@@ -87,6 +87,9 @@ in {
     # configuration file, so the m920q server's init.lua does not reach the
     # Windows keymap. Deploy the same file to %AppData%\rex\init.lua through
     # the /mnt/c mount, with the same writable-profile guard as WezTerm.
+    # The local settings file holds user-local UI state and marks itself as
+    # not hand-editable; patch only the managed appearance keys so keybinds,
+    # shells, font weight/features and other local settings survive.
     (lib.mkIf cfg.windowsClient.enable {
       home.file.".config/rex/windows-init.lua".source = ./init.lua;
       home.file.".config/rex/windows-plannotator-annotate.lua".source = annotateModule;
@@ -102,6 +105,18 @@ in {
           mkdir -p "$target/plannotator"
           cp "$HOME/.config/rex/windows-init.lua" "$target/init.lua"
           cp "$HOME/.config/rex/windows-plannotator-annotate.lua" "$target/plannotator/annotate.lua"
+
+          # config.ini is user-local Windows state; seed from the bundled
+          # template only when absent, then patch only the managed keys.
+          rexlocal="/mnt/c/Users/$winuser/AppData/Local/Superlogical/Rex"
+          if [ -d "$rexlocal" ]; then
+            if [ ! -f "$rexlocal/config.ini" ] && [ -f "$rexlocal/default_config.ini" ]; then
+              cp "$rexlocal/default_config.ini" "$rexlocal/config.ini"
+            fi
+            if [ -f "$rexlocal/config.ini" ]; then
+              ${pkgs.python3}/bin/python3 ${./update-windows-config.py} "$rexlocal/config.ini"
+            fi
+          fi
         done
       '';
     })
