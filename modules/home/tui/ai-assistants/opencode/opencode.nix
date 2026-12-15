@@ -191,19 +191,11 @@
       layout = "vertical";
       indicators = "numbers";
     };
-    # Select tabs by number on ctrl+alt+N, <leader>N or ctrl+N; <leader>v
-    # toggles the strip and is unused in the defaults.
+    # Tab selection stays on the native defaults (<leader>N or ctrl+N, with
+    # <leader>0 or ctrl+0 for tab 10); ctrl+alt+digit collides with AltGr on the
+    # German/EurKey layout. <leader>v toggles the strip and is unused in the
+    # defaults.
     keybinds."session.tabs.toggle" = "<leader>v";
-    keybinds."session.tab.select.1" = "ctrl+alt+1,<leader>1,ctrl+1";
-    keybinds."session.tab.select.2" = "ctrl+alt+2,<leader>2,ctrl+2";
-    keybinds."session.tab.select.3" = "ctrl+alt+3,<leader>3,ctrl+3";
-    keybinds."session.tab.select.4" = "ctrl+alt+4,<leader>4,ctrl+4";
-    keybinds."session.tab.select.5" = "ctrl+alt+5,<leader>5,ctrl+5";
-    keybinds."session.tab.select.6" = "ctrl+alt+6,<leader>6,ctrl+6";
-    keybinds."session.tab.select.7" = "ctrl+alt+7,<leader>7,ctrl+7";
-    keybinds."session.tab.select.8" = "ctrl+alt+8,<leader>8,ctrl+8";
-    keybinds."session.tab.select.9" = "ctrl+alt+9,<leader>9,ctrl+9";
-    keybinds."session.tab.select.10" = "ctrl+alt+0,<leader>0,ctrl+0";
     prompt.hints = true;
     # Keep the question mark typeable: Rex forwards it to the TUI, and the
     # OpenCode help stays on the command palette instead of a bare ? binding.
