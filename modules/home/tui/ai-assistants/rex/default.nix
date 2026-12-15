@@ -103,8 +103,10 @@ in {
           [ -f "$HOME/.config/rex/windows-plannotator-annotate.lua" ] || continue
           target="/mnt/c/Users/$winuser/AppData/Roaming/rex"
           mkdir -p "$target/plannotator"
+          chmod u+w "$target/init.lua" "$target/plannotator/annotate.lua" 2>/dev/null || true
           cp "$HOME/.config/rex/windows-init.lua" "$target/init.lua"
           cp "$HOME/.config/rex/windows-plannotator-annotate.lua" "$target/plannotator/annotate.lua"
+          chmod 0644 "$target/init.lua" "$target/plannotator/annotate.lua"
 
           # config.ini is user-local Windows state; seed from the bundled
           # template only when absent, then patch only the managed keys.
