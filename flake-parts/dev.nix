@@ -135,6 +135,7 @@
         # Annotate module keeps its block-target normalization.
         review-workflow = pkgs.callPackage ../pkgs/review-workflow-check {
           rexConfig = ../modules/home/tui/ai-assistants/rex/init.lua;
+          rexModule = ../modules/home/tui/ai-assistants/rex/default.nix;
           reviewCommand = ../modules/home/tui/ai-assistants/opencode/commands/review.md;
           orchestratorPrompt = ../modules/home/tui/ai-assistants/opencode/agents/orchestrator.md;
           annotateModule = pkgs.callPackage ../pkgs/plannotator-tui/annotate.nix {

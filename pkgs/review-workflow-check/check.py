@@ -26,11 +26,12 @@ def lua_function(text, name):
 
 
 def main():
-    rex_path, command_path, orchestrator_path, annotate_path = sys.argv[1:5]
+    rex_path, command_path, orchestrator_path, annotate_path, rex_module_path = sys.argv[1:6]
     text = open(rex_path, encoding="utf-8").read()
     command = open(command_path, encoding="utf-8").read()
     orchestrator = open(orchestrator_path, encoding="utf-8").read()
     annotate_module = open(annotate_path, encoding="utf-8").read()
+    rex_module = open(rex_module_path, encoding="utf-8").read()
 
     binds = {}
     for key, action in re.findall(r'rex\.bind\(\s*"([^"]+)"\s*,\s*"([^"]+)"', text):
@@ -84,23 +85,56 @@ def main():
         fail("active_root does not resolve the session directory")
     ok("focused_session reads the OSC 7577 record and active_root reuses it")
 
+    base_fn = lua_function(text, "seat_base")
+    if base_fn is None:
+        fail("seat_base is missing")
+    if "rex.exec.session" not in base_fn:
+        fail("seat_base does not resolve the jjseat base on the session host")
+    if "os.getenv" in base_fn:
+        fail("seat_base still reads the client environment")
+    if "JJSEAT_BASE" in base_fn:
+        fail("seat_base still reads JJSEAT_BASE")
+    if "${XDG_DATA_HOME:-$HOME/.local/share}/jjseat" not in base_fn:
+        fail("seat_base does not query the documented jjseat base default")
+    if "timeout = 5" not in base_fn:
+        fail("seat_base does not bound the session-host query")
+    ok("seat_base resolves the jjseat base on the session host")
+
+    if re.search(r"rex\.exec\s*\(", text):
+        fail("init.lua still calls bare rex.exec; review work must use rex.exec.session")
+    if re.search(r'rex\.exec\(\s*\{\s*"jjseat"', text):
+        fail("the review path still runs jjseat on the client")
+    if "rex.json.decode" in text:
+        fail("init.lua still decodes jjseat JSON")
+    ok("the review path runs session-host work through rex.exec.session")
+
+    worker_lines_fn = lua_function(text, "worker_lines")
+    if worker_lines_fn is None:
+        fail("worker_lines is missing")
+    if "rex.exec.session" not in worker_lines_fn:
+        fail("worker_lines does not run jjseat on the session host")
+    for token in ('"workers"', '"--short"', '"--orchestrator"'):
+        if token not in worker_lines_fn:
+            fail("worker_lines does not call jjseat workers with %s" % token)
+    ok("worker_lines parses the terminal-safe listing on the session host")
+
     workers_fn = lua_function(text, "orchestrator_workers")
     if workers_fn is None:
         fail("orchestrator_workers is missing")
-    for token in ('"workers"', '"--json"', '"--orchestrator"'):
-        if token not in workers_fn:
-            fail("orchestrator_workers does not call jjseat workers with %s" % token)
-    if "rex.json.decode" not in workers_fn:
-        fail("orchestrator_workers does not decode the JSON listing")
-    ok("orchestrator_workers filters jjseat workers by session id")
+    if "worker_lines(" not in workers_fn:
+        fail("orchestrator_workers does not reuse worker_lines")
+    if "--json" in workers_fn or "rex.exec(" in workers_fn:
+        fail("orchestrator_workers does not delegate to the shared parser")
+    ok("orchestrator_workers reuses the session-host worker listing")
 
     picker = lua_function(text, "pick_orchestrator_worker")
     if picker is None or "rex.ui.pick" not in picker:
         fail("pick_orchestrator_worker does not open rex.ui.pick")
-    for field in ("worker.task", "worker.state", "worker.outcome", "worker.pr"):
-        if field not in picker:
-            fail("pick_orchestrator_worker does not show the %s field" % field)
-    ok("the orchestrator picker shows task, state, outcome and PR")
+    if "items = workers" not in picker:
+        fail("pick_orchestrator_worker does not use the parsed worker rows")
+    if "worker.pr" in text or "worker.task" in text:
+        fail("the orchestrator picker still depends on JSON-only fields")
+    ok("the orchestrator picker uses workspace, state and outcome rows")
 
     toggle_fn = lua_function(text, "toggle_worker_review")
     if toggle_fn is None:
@@ -132,6 +166,7 @@ def main():
         ("#workers > 1", "review_task does not handle several workers"),
         ("workers[1]", "review_task does not open a single worker directly"),
         ("pick_orchestrator_worker(workers)", "review_task does not pick among several workers"),
+        ("worker.id", "review_task does not resolve the selected worker row"),
         ("toggle_worker_review(ctx, seat_dir)", "review_task does not toggle the resolved seat"),
     ):
         if needle not in block:
@@ -168,8 +203,9 @@ def main():
 
     # The Annotate module is vendored because upstream 0.21.1 forwards the raw
     # pane block into Rex's session position. Assert the deployed module keeps
-    # the namespaced block, drops the redundant session, and carries the pinned
-    # binary, and that init.lua still loads modules from ~/.config/rex.
+    # the namespaced block, drops the redundant session, runs on the session
+    # host with a local fallback, and carries the pinned binary; and that
+    # init.lua resolves the module directory without HOME.
     if 'if not block:find(":", 1, true) then block = "block:" .. block end' not in annotate_module:
         fail("the vendored Annotate module lost the block: normalization")
     if 'argv[#argv + 1] = "--session"' in annotate_module:
@@ -178,9 +214,31 @@ def main():
         fail("the vendored Annotate module kept the binary placeholder")
     if "/bin/plannotator-tui" not in annotate_module:
         fail("the vendored Annotate module does not name plannotator-tui")
-    if 'package.path = home .. "/.config/rex/?.lua;" .. package.path' not in text:
-        fail("init.lua does not load the modules under ~/.config/rex")
-    ok("the vendored Annotate module normalizes the block target")
+    if "rex.exec.session(argv" not in annotate_module:
+        fail("the vendored Annotate module does not launch on the session host")
+    if "rex.exec(argv" not in annotate_module:
+        fail("the vendored Annotate module lost the local client fallback")
+    if '"--block"' not in annotate_module or '"--placement"' not in annotate_module:
+        fail("the vendored Annotate module lost its block or placement arguments")
+    if 'debug.getinfo(1, "S")' not in text:
+        fail("init.lua does not resolve its own directory for the Windows client")
+    if 'home .. "/.config/rex/?.lua;"' not in text:
+        fail("init.lua does not load modules from ~/.config/rex")
+    if 'config_dir .. "/?.lua;"' not in text:
+        fail("init.lua does not put its own directory on package.path")
+    ok("the vendored Annotate module normalizes the block target and launches on the session host")
+
+    # The Windows client's bundled server reads its copied init.lua with no
+    # HOME; the activation must copy the vendored Annotate module beside it.
+    if "windows-plannotator-annotate.lua" not in rex_module:
+        fail("the Windows Rex deploy does not stage the Annotate module")
+    if not re.search(r'windows-plannotator-annotate\.lua"\.source\s*=\s*annotateModule', rex_module):
+        fail("the staged Windows Annotate module is not the vendored module")
+    if "$target/plannotator/annotate.lua" not in rex_module:
+        fail("the Windows activation does not copy plannotator/annotate.lua beside init.lua")
+    if "$target/init.lua" not in rex_module:
+        fail("the Windows activation lost the init.lua copy")
+    ok("the Windows activation deploys init.lua and the Annotate module together")
 
     if 'label = "review-packet-popup"' not in text:
         fail("the packet popup label is missing")
