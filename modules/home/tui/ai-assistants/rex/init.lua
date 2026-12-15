@@ -10,15 +10,27 @@ local prefix = "ctrl+b>"
 local repo = "/per/etc/nixos"
 local shell = "com.superlogical.terminal.shell"
 
--- The jjseat base. The actions ignore JJSEAT_BASE, a test override, and follow
--- the documented default so a value left in a shell profile cannot point the
--- action at a scratch directory the jjseat command never sees.
+-- The jjseat base, resolved on the session host. The Windows client runs its
+-- own bundled server with no HOME, so os.getenv there names
+-- /.local/share/jjseat; ask the session host once and cache the answer. The
+-- actions ignore JJSEAT_BASE, a test override, and follow the documented
+-- default so a value left in a shell profile cannot point the action at a
+-- scratch directory the jjseat command never sees.
+local seat_base_cache = nil
 local function seat_base()
-  local data = os.getenv("XDG_DATA_HOME")
-  if data == nil or data == "" then
-    data = (os.getenv("HOME") or "") .. "/.local/share"
+  if seat_base_cache ~= nil then return seat_base_cache end
+  local out = rex.exec.session(
+    { "sh", "-c", 'printf %s "${XDG_DATA_HOME:-$HOME/.local/share}/jjseat"' },
+    { timeout = 5 })
+  local base = nil
+  if out ~= nil and out.ok then
+    base = (out.output or ""):match("^%s*(.-)%s*$")
   end
-  return data .. "/jjseat"
+  if base == nil or base == "" or base:sub(1, 1) ~= "/" then
+    error("Cannot resolve the jjseat base on the session host", 0)
+  end
+  seat_base_cache = base
+  return base
 end
 
 -- jjseat runs without the test overrides, so a variable left in a shell
@@ -68,10 +80,28 @@ else
 end
 -- rex-obsidian:end
 
+-- The directory of this configuration file, when Rex loaded it from a file.
+-- The Windows bundled server sets no HOME and reads %AppData%\rex\init.lua;
+-- modules deployed beside that file resolve from here instead of the empty
+-- HOME. Windows paths use backslashes; Lua accepts forward slashes.
+local config_dir = nil
+if debug ~= nil and debug.getinfo ~= nil then
+  local source = (debug.getinfo(1, "S").source or ""):match("^@(.+)$")
+  if source ~= nil then
+    config_dir = source:match("^(.*)[/\\][^/\\]+$")
+    if config_dir ~= nil then config_dir = config_dir:gsub("\\", "/") end
+  end
+end
+
 -- Plannotator plan gate and annotation. The module is installed from the
 -- package's own `rex install --print` output; a missing module leaves the rest
--- of the keymap loading (the Windows client has no Linux binary).
+-- of the keymap loading (the Windows client has no Linux binary). The Windows
+-- bundled server sets no HOME, so its config file's own directory joins
+-- package.path where the activation deploys plannotator/annotate.lua.
 package.path = home .. "/.config/rex/?.lua;" .. package.path
+if config_dir ~= nil and config_dir ~= "" then
+  package.path = config_dir .. "/?.lua;" .. package.path
+end
 local plannotator_ok, plannotator = pcall(require, "plannotator.annotate")
 if plannotator_ok then
   plannotator.setup{
@@ -308,10 +338,16 @@ end
 -- The worker list for the picker. The listing is read through a terminal, so
 -- it uses jjseat's space-separated --short form (not a jq TSV: the terminal
 -- renders a tab as spaces) and its leading count exposes a wrapped or
--- truncated line instead of silently hiding a worker.
-local function worker_lines()
+-- truncated line instead of silently hiding a worker. An orchestrator session
+-- id narrows the listing to that orchestrator's workers.
+local function worker_lines(orch)
+  local argv = { "jjseat", "workers", "--short" }
+  if orch ~= nil then
+    argv[#argv + 1] = "--orchestrator"
+    argv[#argv + 1] = orch
+  end
   local out = rex.exec.session(
-    { "jjseat", "workers", "--short" },
+    argv,
     { cwd = repo, timeout = 10, env = seat_env })
   if out == nil then
     return nil, "jjseat is not reachable from this Rex session"
@@ -349,49 +385,17 @@ local function pick_worker()
   return rex.ui.pick{ title = "Worker review", items = items }, nil
 end
 
--- The workers one orchestrator session owns, from the owner markers. rex.exec
--- captures stdout directly (no terminal reflows it), so the JSON keeps the
--- task and PR fields the picker shows.
+-- The workers one orchestrator session owns, from the owner markers. The
+-- listing runs on the session host through the same terminal-safe parser as
+-- the generic picker.
 local function orchestrator_workers(orch)
-  local out, err = rex.exec(
-    { "jjseat", "workers", "--json", "--orchestrator", orch },
-    { cwd = repo, timeout = 10, env = seat_env })
-  if out == nil then
-    return nil, "jjseat is not reachable from this Rex session: " .. tostring(err)
-  end
-  if not out.ok then
-    local text = (out.stderr or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if text == "" then text = (out.stdout or ""):gsub("^%s+", ""):gsub("%s+$", "") end
-    return nil, "Worker listing failed: " .. (text:match("^[^\n]+") or "no output")
-  end
-  local body = out.stdout or ""
-  if body:match("^%s*$") then return {} end
-  local list, derr = rex.json.decode(body)
-  if list == nil then
-    return nil, "Worker listing failed: " .. tostring(derr)
-  end
-  return list
+  return worker_lines(orch)
 end
 
 -- The picker for one orchestrator's workers. The workspace is the row; the
--- subtitle names the task, state, outcome and PR so the human can pick without
--- opening each popup.
+-- subtitle names the state and outcome from the terminal-safe listing.
 local function pick_orchestrator_worker(workers)
-  local items = {}
-  for _, worker in ipairs(workers) do
-    local parts = {
-      worker.task or worker.workspace,
-      worker.state or "-",
-      worker.outcome or "-",
-    }
-    if worker.pr ~= nil and worker.pr ~= "" then parts[#parts + 1] = worker.pr end
-    items[#items + 1] = {
-      id = worker.workspace,
-      title = worker.workspace,
-      subtitle = table.concat(parts, " · "),
-    }
-  end
-  return rex.ui.pick{ title = "Worker review", items = items }
+  return rex.ui.pick{ title = "Worker review", items = workers }
 end
 
 -- The seat the focused pane belongs to: the review pane, a worker popup or a
@@ -583,11 +587,11 @@ rex.action{
           local chosen = pick_orchestrator_worker(workers)
           worker = nil
           for _, candidate in ipairs(workers) do
-            if candidate.workspace == chosen then worker = candidate end
+            if candidate.id == chosen then worker = candidate end
           end
           if worker == nil then return end
         end
-        seat_dir = seat_base() .. "/ws-" .. worker.workspace
+        seat_dir = seat_base() .. "/ws-" .. worker.id
       end
     end
     if seat_dir ~= nil then

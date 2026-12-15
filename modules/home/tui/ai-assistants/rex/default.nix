@@ -89,6 +89,7 @@ in {
     # the /mnt/c mount, with the same writable-profile guard as WezTerm.
     (lib.mkIf cfg.windowsClient.enable {
       home.file.".config/rex/windows-init.lua".source = ./init.lua;
+      home.file.".config/rex/windows-plannotator-annotate.lua".source = annotateModule;
 
       home.activation.zz-rex-windows-deploy = lib.hm.dag.entryAfter ["writeBoundary"] ''
         for winhome in /mnt/c/Users/*/AppData; do
@@ -96,9 +97,11 @@ in {
           winuser="$(basename "$(dirname "$winhome")")"
           [ -w "/mnt/c/Users/$winuser" ] || continue
           [ -f "$HOME/.config/rex/windows-init.lua" ] || continue
-          target="/mnt/c/Users/$winuser/AppData/Roaming/rex/init.lua"
-          mkdir -p "$(dirname "$target")"
-          cp "$HOME/.config/rex/windows-init.lua" "$target"
+          [ -f "$HOME/.config/rex/windows-plannotator-annotate.lua" ] || continue
+          target="/mnt/c/Users/$winuser/AppData/Roaming/rex"
+          mkdir -p "$target/plannotator"
+          cp "$HOME/.config/rex/windows-init.lua" "$target/init.lua"
+          cp "$HOME/.config/rex/windows-plannotator-annotate.lua" "$target/plannotator/annotate.lua"
         done
       '';
     })

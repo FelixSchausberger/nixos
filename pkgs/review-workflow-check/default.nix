@@ -7,6 +7,7 @@
 {
   pkgs,
   rexConfig,
+  rexModule,
   reviewCommand,
   orchestratorPrompt,
   annotateModule,
@@ -14,6 +15,6 @@
 pkgs.runCommand "review-workflow-check" {
   nativeBuildInputs = [pkgs.python3];
 } ''
-  python3 ${./check.py} ${rexConfig} ${reviewCommand} ${orchestratorPrompt} ${annotateModule}
+  python3 ${./check.py} ${rexConfig} ${reviewCommand} ${orchestratorPrompt} ${annotateModule} ${rexModule}
   mkdir -p "$out"
 ''

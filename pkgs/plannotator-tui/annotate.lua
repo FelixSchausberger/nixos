@@ -4,9 +4,10 @@
 -- Written by `plannotator-tui rex install`; run that again after upgrading plannotator-tui.
 --
 -- Local deviation from plannotator-tui 0.21.1 (pkgs/plannotator-tui/annotate.nix):
--- launch() namespaces the pane block and drops the redundant --session, because
--- Rex only resolves a session target from a namespaced full block ID. Re-vendor
--- from a newer `rex install --print` once upstream carries the fix.
+-- launch() namespaces the pane block, drops the redundant --session, and runs
+-- plannotator-tui on the session host so a Windows client starts the review
+-- where the binary lives. Re-vendor from a newer `rex install --print` once
+-- upstream carries the fix.
 --
 -- Load it from ~/.config/rex/init.lua, then run `rex config reload`:
 --
@@ -108,15 +109,24 @@ local function launch(bin, placement, review, ctx)
   end
   -- plannotator-tui opens the review pane and exits; the review runs in that pane. For a
   -- popup it prints the popup's floating layer ID, for a tab the tab's window ID, and nothing
-  -- else.
-  local r, err = rex.exec(argv, { timeout = 20 })
+  -- else. The binary lives on the session host, so run it there and fall back to a local
+  -- command when there is no session to run it in.
+  local r, err
+  if rex.exec.session ~= nil then
+    r, err = rex.exec.session(argv, { block = ctx.block_id, timeout = 20 })
+  end
+  if r == nil then
+    local local_err
+    r, local_err = rex.exec(argv, { timeout = 20 })
+    if r == nil then err = local_err or err end
+  end
   if r == nil then error("Annotate: cannot run " .. bin .. ": " .. tostring(err), 0) end
   if not r.ok then
-    local message = (r.stderr or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    local message = (r.output or r.stderr or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if message == "" then message = "Annotate: plannotator-tui exited with status " .. tostring(r.code) end
     error(message, 0)
   end
-  local out = r.stdout or ""
+  local out = (r.output or r.stdout or ""):gsub("^%s+", "")
   return out:match("^(layer:%S+)%s*$"), out:match("^(window:%S+)%s*$")
 end
 
