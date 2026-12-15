@@ -109,7 +109,7 @@ expect_silent() { # $1 = fixture, $2 = label
 }
 
 DOWN_OPENSSL=$'openssl: 3.5.1 → 3.5.0, -100.2 KiB\n'
-DOWN_MIXED=$'openssl: 3.5.1 → 3.5.0, -100.2 KiB\ncurl: 8.10.0 → 8.11.0, +50.0 KiB\nlibutempter: ∅ → 1.2.3, +45.3 KiB\nmosh: ∅ → 1.4.0, +1.2 MiB\nwrapper: ∅ → ε\noldpkg: 2.1 → ε, -10 KiB\n'
+DOWN_MIXED=$'openssl: 3.5.1 → 3.5.0, -100.2 KiB\ncurl: 8.10.0 → 8.11.0, +50.0 KiB\nlibutempter: ∅ → 1.2.3, +45.3 KiB\nnewpkg: ∅ → 1.4.0, +1.2 MiB\nwrapper: ∅ → ε\noldpkg: 2.1 → ε, -10 KiB\n'
 
 expect_report \
 	"$DOWN_MIXED" \
@@ -117,7 +117,7 @@ expect_report \
 	"real downgrade reported, additions/removals/upgrades filtered"
 
 expect_silent \
-	$'libutempter: ∅ → 1.2.3, +45.3 KiB\nmosh: ∅ → 1.4.0, +1.2 MiB\n' \
+	$'libutempter: ∅ → 1.2.3, +45.3 KiB\nnewpkg: ∅ → 1.4.0, +1.2 MiB\n' \
 	"additions-only deployment stays silent"
 
 expect_silent "" "empty diff stays silent"
