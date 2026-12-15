@@ -176,11 +176,10 @@ bind("ctrl+b", "pane.send_key", { key = "ctrl+b" })
 -- the command it resumes. The shared native client reports
 -- `opencode-native --session <id>`, and --standalone only if it was started
 -- with one. Resuming by that name runs the shared wrapper again, which
--- attaches to the same server. The isolated trial reports
--- `opencode-native-trial`, has no rule here, and is started by hand. Resume in
--- the same store: keep the topology flags, drop the ones that picked a session
--- or started a task. --auto is dropped so a resumed worker does not silently
--- approve permissions it was not started with.
+-- attaches to the same server. Resume in the same store: keep the topology
+-- flags, drop the ones that picked a session or started a task. --auto is
+-- dropped so a resumed worker does not silently approve permissions it was
+-- not started with.
 rex.set("resume.trust.opencode-native", {
   command = { "opencode-native", "--session", rex.match.id },
   -- Keep the store selection when a worker was started against a non-default
@@ -893,14 +892,12 @@ rex.action{
         label = label,
         options = {
           cwd = dir,
-          -- A TUI whose route is a session admits that session into the
-          -- durable, cross-client tab store while tabs are on, which would draw
-          -- the worker in the orchestrator's vertical strip. Disabling tabs for
-          -- this process only keeps the worker in the floating layer; the
-          -- orchestrator's own TUI keeps its tabs.
+          -- The popup is a tabless viewer for the worker's session; tabs.mode
+          -- off applies to this process only, so the orchestrator's own TUI
+          -- keeps its tabs.
           command = {
             "env",
-            'OPENCODE_CLI_CONFIG_CONTENT={"tabs":{"enabled":false}}',
+            'OPENCODE_CLI_CONFIG_CONTENT={"tabs":{"mode":"off"}}',
             "opencode",
             "--session",
             session,

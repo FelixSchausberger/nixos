@@ -214,8 +214,7 @@ the rest are deployed globally from `ai-assistants/skills/`. Credentials are
 database-backed, so `opencode auth login <provider>` is needed once.
 
 Launch OpenCode through the shared wrapper only: it is exposed as `opencode`,
-with `opencode-native` as an alias and `opencode-native-trial` as the isolated
-debug client. `nix shell` or an absolute store path skips it and loses the
-graveyard wiring; agent tool calls are covered separately by the `shell`
-wrapper the config sets, because opencode builds the tool PATH from the login
-shell rather than from its own environment.
+with `opencode-native` as an alias. `nix shell` or an absolute store path
+skips it and loses the graveyard wiring; agent tool calls are covered
+separately by the `shell` wrapper the config sets, because opencode builds the
+tool PATH from the login shell rather than from its own environment.

@@ -3,11 +3,11 @@
 // open. The claim carries REX_BLOCK when the TUI runs in a Rex pane and an
 // empty value outside one; jjseat only needs the live PID.
 //
-// The tab store is shared across TUI processes (tabs.scope=global keeps the
-// vertical strip complete), so the plugin claims only sessions this TUI has
-// shown (the current route, or a session it saw as the route that is still an
-// open tab); a pane must not claim another pane's tabs. Only the terminal
-// client loads it (cli.json), never the server role.
+// The tab store is shared across TUI processes in one working directory
+// (tabs.scope=cwd keeps the orchestrator strip complete), so the plugin claims
+// only sessions this TUI has shown (the current route, or a session it saw as
+// the route that is still an open tab); a pane must not claim another pane's
+// tabs. Only the terminal client loads it (cli.json), never the server role.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -37,17 +37,16 @@ type Context = {
 
 const POLL_MS = 1000
 const SEAT_KEY = "seat.sessions"
-// REX_SEAT_DEBUG for the TypeScript client, OPENCODE_REX_SEAT_DEBUG for the
-// native one, whose JS host passes only its environment allowlist on.
+// The JS host passes only its environment allowlist on, so the debug flag
+// crosses as OPENCODE_REX_SEAT_DEBUG.
 const DEBUG = process.env.REX_SEAT_DEBUG === "1" || process.env.OPENCODE_REX_SEAT_DEBUG === "1"
 const log = (message: string) => {
   if (DEBUG) console.error(`[rex-seat] ${message}`)
 }
 
-// The TUI process the user sees. The native client runs its plugins in a JS
-// host child, whose own PID dies with a host restart while the client lives on,
-// so the wrapper hands it the client PID as OPENCODE_CLIENT_PID. The
-// TypeScript client runs the plugin in-process and needs nothing.
+// The TUI process the user sees. The client runs its plugins in a JS host
+// child, whose own PID dies with a host restart while the client lives on, so
+// the wrapper hands it the client PID as OPENCODE_CLIENT_PID.
 const clientPid = (() => {
   const pid = Number(process.env.OPENCODE_CLIENT_PID)
   return Number.isInteger(pid) && pid > 0 ? pid : process.pid
@@ -105,9 +104,9 @@ export default {
       const known = new Set(seat.sessions)
       if (current) known.add(current)
 
-      // The tab list is global; only sessions this TUI has visited keep a
-      // claim. A closed tab is forgotten so a stale claim cannot hold the
-      // seat for a session this TUI no longer shows.
+      // The tab list is shared per working directory; only sessions this TUI
+      // has visited keep a claim. A closed tab is forgotten so a stale claim
+      // cannot hold the seat for a session this TUI no longer shows.
       if (context.ui.tabs.enabled()) {
         const open = new Set<string>()
         for (const tab of context.ui.tabs.list()) {

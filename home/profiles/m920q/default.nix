@@ -58,11 +58,6 @@
   # every call instead of relying on the tab's direnv.
   ai-assistants.opencode.sharedServer.devShell = "/per/etc/nixos";
 
-  # Native client extras: the isolated `opencode-native-trial` debug client.
-  # The shared native client backs `opencode` and `opencode-native` on every
-  # host.
-  ai-assistants.opencode.native.enable = true;
-
   home = {
     shellAliases = {
       just = "just --justfile /per/etc/nixos/justfile --working-directory /per/etc/nixos";
