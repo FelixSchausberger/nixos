@@ -13,8 +13,9 @@ inline review to GitHub through `gh`, so it fits the jj + `gh pr` workflow used
 in this repository.
 
 The TUI is the human's surface. Do not start or drive it unless the user asked
-you to; in the orchestrated flow the human opens the seat review from the pane
-with `ctrl+alt+r`.
+you to; in the workmux flow the human reviews the worker's diff in the worker
+window's shell pane with tuicr or the workmux dashboard diff, and conveys the
+decision in chat.
 
 ## When to Use
 
@@ -33,13 +34,9 @@ a different review tool.
 The pane belongs to the user, so tell them how to open it rather than opening
 one yourself:
 
-- Run `tuicr` in the repository root, or use the Rex review layer
-  (`ctrl+alt+r`), which opens the review for the focused pane's seat: an
-  orchestrator tab resolves its own worker, and a different seat replaces an
-  open review. In that layer
-  `ctrl+alt+p` opens `REVIEW.md` and `ctrl+alt+a` / `ctrl+alt+f` are the
-  approve and follow-up decisions. Plannotator's Annotate find is
-  `ctrl+alt+s`, so it does not take the follow-up chord.
+- In the workmux workflow, run `tuicr` in the worker's worktree from the
+  worker window's shell pane, or use the workmux dashboard diff view. There
+  are no Rex review chords or review pane shortcuts.
   The Annotate module is vendored (`pkgs/plannotator-tui/annotate.nix`) with a
   block-target normalization because the pinned 0.21.1 hands Rex a raw block id
   in the session position, where only a namespaced full block ID resolves. Do

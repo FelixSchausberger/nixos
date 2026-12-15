@@ -41,7 +41,7 @@
 
         This prevents the working copy from diverging into orphan branches that create messy merge histories and lost files. Every session MUST start with `jjwork`.
 
-        The read-only orchestrator in the primary checkout is the exception: it never mutates the primary and does not run `jjwork`. Every writer runs it in its seat.
+        The read-only orchestrator in the primary checkout is the exception: it never mutates the primary and does not run `jjwork`. Every writer runs it in its workmux worktree.
 
         If `jjwork` refuses with undescribed working-copy changes, do NOT bypass it with JJWORK_ALLOW_WIP=1. Report the listed files to the user and halt: the previous work was never described and must be described first.
       '';
@@ -52,14 +52,12 @@
 
     parallel-agents = {
       content = ''
-        Assume several opencode agents share this jj repository in parallel. The read-only orchestrator runs in the primary checkout; every writer works in a `jjseat`. A writer session that starts in the primary must stop and ask the orchestrator to spawn a worker. Never create a second workspace and never run a second writer in one seat.
+        Assume several opencode agents share this jj repository in parallel. The read-only orchestrator runs in the primary checkout; every writer works in its own workmux worktree/seat. A writer session that starts in the primary must stop and ask the orchestrator to create a workmux seat. Never create a second workspace or worktree and never run a second writer in one worktree.
 
-        A seat is a `jjseat` workspace under `~/.local/share/jjseat`, created by `jjseat new` for a manual worker or `jjseat spawn` for orchestrated work; the seat-title plugin claims each root session's filler name once OpenCode names it. The worker runs in the background; the Workers command opens its popup on demand, and the owner marker `<base>/<workspace>.owner` is the one-writer guard, not the popup. Run `jjwork` once at session start, keep status to `done | next | needs you`, and refresh `REVIEW.md` with `/review` before `/done`. `/done` only writes the reclaim marker (`jjseat done --mark`); it never removes work. When the marker is written, close the conversation's OpenCode tab, not the shared Rex window. Never force, discard or remove a workspace.
-
-        `jjseat open <task>` reopens an idle seat; `jjseat wait [--dir <path>]`/`go` park and release one. The full lifecycle, base and safety rules are in the `jj-workspaces` skill.
+        A seat is a workmux handle with a jj workspace under `worktree_dir` (`~/.local/share/wmseat/<project>/<handle>`), created by the orchestrator with `workmux add <task> --base main@origin --prompt-file <brief> --background`. The human monitors with `workmux sidebar`/`dashboard`/`status` and reviews the diff in the worker window's shell pane with tuicr or the dashboard diff; the human approves in chat and the orchestrator relays with `workmux send <handle> "the human approved; land it"`. Run `jjwork` once at session start, keep status to `done | next | needs you`, and refresh `REVIEW.md` with `/review` before reporting; stop before push. After the PR merges the orchestrator runs `workmux remove <handle> --keep-branch` (the MERGED-only pre_remove policy fails closed; worktree trash goes to the RIP graveyard) and `jj-tidy`. Never force, discard or remove a worktree yourself. The full lifecycle and safety rules are in the `workmux-seats` skill.
       '';
       enabled = true;
-      description = "Use jjseat seats with one writer per workspace";
+      description = "Use workmux seats with one writer per worktree";
       priority = 6; # Just after jjwork-first, before starting edits
     };
 
@@ -183,7 +181,7 @@
       content = ''
         Before `jj describe`, and again before `jjpush`, run `jj diff --stat` and `jj status` and confirm every path belongs to the concern you are landing. Files you did not touch for that concern - foreign work, editor droppings, scratch notes - are removed with `rip` (restorable via `rip -u`) or split out with `jj split`, never committed because they happened to be present. The push is the last cheap checkpoint: after a squash-merge a stray file is history.
 
-        A worker pushes only its own PR, only after the human approves the tuicr review, and only through `jjpush`; no force, no manual merge, no second writer.
+        A worker pushes only its own PR, only after the human approves the review and the orchestrator relays it with `workmux send`, and only through `jjpush`; no force, no manual merge, no second writer. The orchestrator removes the worktree with `workmux remove --keep-branch` and `jj-tidy` after the PR merges.
       '';
       enabled = true;
       description = "Verify the diff holds only the stated concern before pushing";

@@ -113,7 +113,8 @@
         jjseat-spawn = self.packages.${system}.jjseat.tests.spawn;
 
         # The agent rules are the highest-risk config surface: assert the
-        # rendered worker/orchestrator policies, not just the source text.
+        # rendered worker/orchestrator policies for the workmux workflow and
+        # the retired jjseat rules, not just the source text.
         opencode-permissions = let
           home = inputs.self.nixosConfigurations.desktop.config.home-manager.users.${inputs.self.lib.user};
         in
@@ -129,10 +130,12 @@
           plannotator-tui = self.packages.${system}.plannotator-tui;
         };
 
-        # The review pane is the human's decision surface: assert its chords do
-        # not take plannotator's keys, that /review passes its revset with -r
-        # instead of letting jj read it as a fileset, and that the vendored
-        # Annotate module keeps its block-target normalization.
+        # The jjseat review chords and worker popup are retired: assert the
+        # Rex config keeps the generic actions and plannotator's Annotate
+        # wiring, drops every jjseat review symbol and stale chord, and that
+        # /review passes its revset with -r instead of letting jj read it as a
+        # fileset, while the vendored Annotate module keeps its block-target
+        # normalization.
         review-workflow = pkgs.callPackage ../pkgs/review-workflow-check {
           rexConfig = ../modules/home/tui/ai-assistants/rex/init.lua;
           rexModule = ../modules/home/tui/ai-assistants/rex/default.nix;

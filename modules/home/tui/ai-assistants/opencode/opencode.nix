@@ -137,15 +137,12 @@
   # The terminal client owns a global cli.json, which only the client role
   # reads. Client-side plugins are referenced by absolute path and deliberately
   # sit outside the auto-discovered plugins/ directory so the server role never
-  # loads them. The list is the native plugin set: the native TUI paints its own
-  # pane title and reports its own resume command. OpenCode 2.5 reports program
-  # status natively over OSC 7501, so no local bridge is installed; a second
-  # reporter would race the built-in one for the pane's single program-status
-  # record.
-  seatTitleDir = "${config.xdg.configHome}/${configDir}/seat-title";
+  # loads them. The list holds the Rex pane-claim bridge and the workmux status
+  # reporter: the native TUI paints its own pane title and reports its own
+  # resume command. OpenCode 2.5 reports program status natively over OSC 7501,
+  # so no local bridge is installed; a second reporter would race the built-in
+  # one for the pane's single program-status record.
   rexSeatDir = "${config.xdg.configHome}/${configDir}/rex-seat";
-  seatWorkersDir = "${config.xdg.configHome}/${configDir}/seat-workers";
-  seatOrchestratorDir = "${config.xdg.configHome}/${configDir}/seat-orchestrator";
   workmuxStatusDir = "${config.xdg.configHome}/${configDir}/workmux-status";
   cliConfig = {
     "$schema" = "https://opencode.ai/v2/cli.json";
@@ -161,30 +158,18 @@
     # plugin's introduction in 1b6dda9. The render leak itself is upstream
     # (opentui #1493); until it is fixed the plugin must not come back.
     plugins = [
-      # Prefixes root session titles with their agent role (`o: `/`w: `) and,
-      # inside a Rex pane, claims a jjseat once OpenCode names the root
-      # session. It runs `jjseat title`, which renames the workspace, its
-      # description and the Rex window in one guarded step.
-      seatTitleDir
-      # Records the TUI's live claims for jjseat's one-writer guard. It
-      # writes an empty claim outside a Rex pane, so a plain TUI still holds
-      # the seat.
+      # Records which Rex block shows each OpenCode session this TUI has shown,
+      # so the workmux wrapper can recover REX_BLOCK from the session id. Empty
+      # outside a Rex pane; a pane-claim bridge, not a writer marker.
       rexSeatDir
-      # Lists the workers this orchestrator owns, plus manual ones, and
-      # opens the selected one in a floating popup on demand. Workers run in
-      # the background; no event opens a view.
-      seatWorkersDir
-      # Opens a new orchestrator conversation as a tab at the primary on
-      # ctrl+alt+n. Workers come from that conversation, not this key.
-      seatOrchestratorDir
       # Reports pane-local status to workmux; inert outside a workmux pane.
       workmuxStatusDir
     ];
     diffs.wrap = "word";
     # Tabs are scoped per working directory, so only sessions opened in the
-    # primary checkout share the vertical orchestrator strip; seat and workmux
-    # checkouts keep their own strips. Each TUI claims only the sessions it has
-    # shown, which keeps the one-writer claims pane-local.
+    # primary checkout share the vertical orchestrator strip; workmux worktrees
+    # keep their own strips. Each TUI claims only the sessions it has shown,
+    # which keeps the pane-block claims pane-local.
     tabs = {
       mode = "on";
       scope = "cwd";
@@ -431,14 +416,13 @@ in {
       "${configDir}/AGENTS.md".text = shared.combinedRules;
       "${configDir}/agents/code-simplifier.md".text = shared.codeSimplifierAgent;
       # The orchestrator is the read-only primary; the worker is the only
-      # writer in a seat. The reviewer is a read-only subagent. Markdown agents
-      # are auto-discovered, so they are not duplicated in the
+      # writer in a workmux worktree. The reviewer is a read-only subagent.
+      # Markdown agents are auto-discovered, so they are not duplicated in the
       # opencodeConfig.agents attrset.
       "${configDir}/agents/orchestrator.md".source = ./agents/orchestrator.md;
       "${configDir}/agents/worker.md".source = ./agents/worker.md;
       "${configDir}/agents/reviewer.md".source = ./agents/reviewer.md;
       "${configDir}/commands/review.md".source = ./commands/review.md;
-      "${configDir}/commands/done.md".source = ./commands/done.md;
       "${configDir}/commands/walkthrough.md".source = ./commands/walkthrough.md;
       # TokenScope reads this from the canonical $XDG_CONFIG_HOME/opencode
       # rather than the plugin host, so declaring it here keeps the fleet's
@@ -465,10 +449,7 @@ in {
           providers.off = quotaOffProviders;
         }
       );
-      "${configDir}/seat-title".source = ./seat-title;
       "${configDir}/rex-seat".source = ./rex-seat;
-      "${configDir}/seat-workers".source = ./seat-workers;
-      "${configDir}/seat-orchestrator".source = ./seat-orchestrator;
     };
   };
 }

@@ -129,13 +129,13 @@
   # allow only for /per/etc/nixos paths. Empirically (scratch-config probes,
   # 2026-09-21) the edit resource is the literal path string the model supplies:
   # absolute paths match this rule, location-relative paths bypass it and stay
-  # allowed - but a session whose cwd is a jjseat workspace resolves relative
+  # allowed - but a session whose cwd is a workmux worktree resolves relative
   # paths there, not in the primary. The rule is defence in depth, not a
-  # boundary; working in a workspace is the real boundary.
+  # boundary; working in a worktree is the real boundary.
   # Shell rules are prefix slip-guardrails, not a sandbox: Wildcard.match
   # anchors the literal command text, so an absolute store path or a shell
-  # wrapper (bash -c, env, nix shell -c) is a different resource. The seat and
-  # the owner marker are the boundary; these rules only catch a model slip.
+  # wrapper (bash -c, env, nix shell -c) is a different resource. The worktree
+  # and the workmux handle are the boundary; these rules only catch a model slip.
   permissionRules = [
     {
       action = "shell";

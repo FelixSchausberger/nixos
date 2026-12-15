@@ -83,7 +83,7 @@ and needs a rebuild.
 
 `flake-parts/packages.nix` is the registry. It re-exports a few nixpkgs
 packages the shells use (for example `lumen`) and builds the fleet's own
-tools: `jj-tools` (`jjwork`, `jjpush`, `jjtest`, `jjseat`), `pixel-provision`,
+tools: `jj-tools` (`jjwork`, `jjpush`, `jjtest`, `jj-tidy`), `pixel-provision`,
 `homelab-topology`, the Zellij plugins, and the three installer ISOs
 (`installer-iso-minimal`, `installer-iso-full`, `installer-iso-portable`).
 
@@ -118,6 +118,41 @@ jjpush
 # → CI runs automatically
 # → Auto-merges when all checks pass ✅
 ```
+
+### Parallel Agent Workflow (workmux)
+
+Agents run in workmux seats (jj workspaces under
+`~/.local/share/wmseat/<project>/<handle>`). The human opens a fresh
+orchestrator conversation at the primary in Rex; the orchestrator is read-only
+in `/per/etc/nixos`, writes briefs under
+`~/.local/state/opencode/orchestrator/`, and creates a seat with
+`workmux add <task> --base main@origin --prompt-file <brief> --background`.
+Workmux creates the jj workspace/bookmark, the `wm-<task>` Rex window with the
+`native-worker` agent pane and a shell pane, and runs the declarative hooks
+(managed `setup.json`, `nerdfont: true`, `auto_update_check: false`, patched
+`workmux-status` plugin outside `plugins/`). The `workmux` wrapper resolves a
+missing `REX_BLOCK` from the live `rex-seat` claim for the session and defaults
+`REX_SERVER`; without a claim it refuses rather than falling back to tmux.
+
+The worker runs `jjwork` once in its worktree, implements the brief, validates
+with `nix fmt` and the heavy checks through the host's single slot, runs
+`/review` to write `REVIEW.md`, writes its report and stops before push. The
+human monitors with `workmux sidebar`, `workmux dashboard` and `workmux status`
+(machine state: `workmux list --json`, `workmux status --json`), reviews the
+diff in the worker window's shell pane with tuicr or the dashboard diff, and
+conveys the decision in chat. On approval the orchestrator relays
+`workmux send <handle> "the human approved; land it"`; the worker runs
+`heavy prek run --all-files`, `jjpush` (PR + auto-merge) and watches
+`gh pr checks`. After verifying the merge with `gh pr view`/`gh pr checks`, the
+orchestrator runs `workmux remove <handle> --keep-branch` and `jj-tidy`; the
+fail-closed `pre_remove` hook requires PR state `MERGED`, and the W1
+`post_quarantine` hook moves worktree trash into the RIP graveyard. Scratch or
+manual seats use `WMSEAT_ALLOW_REMOVE=1 workmux remove <handle>` only on an
+empty PR list; `workmux merge` stays disabled. The retired jjseat plugins
+(`seat-title`, `seat-workers`, `seat-orchestrator`), `/done` command, owner/done
+markers, gc timer, report wake, Workers popup and Rex review chords are gone;
+`rex-seat` remains as the generic pane-claim bridge. Full lifecycle and safety
+rules are in the `workmux-seats` skill.
 
 ### Clean History Practices
 

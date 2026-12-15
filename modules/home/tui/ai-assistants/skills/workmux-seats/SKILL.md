@@ -1,0 +1,168 @@
+---
+name: workmux-seats
+description: Use when running parallel AI agents on the same repository, or when asked to isolate work in a workmux seat or jj workspace instead of the shared working copy. Covers the workmux seat lifecycle, one writer per worktree, safety rules and cleanup.
+license: MIT
+compatibility: opencode
+---
+
+## Role
+
+Parallel-work isolation for jj repositories. Workmux creates a jj workspace
+(and bookmark) per seat under `worktree_dir: ~/.local/share/wmseat/{project}`,
+shared with the primary revision graph. Use a seat whenever two agents might
+touch the same repo concurrently - sessions sharing one working copy
+interleave edits and produce conflicted bookmarks.
+
+The primary checkout (`/per/etc/nixos`) is reserved for the user and the comin
+reconciler. The orchestrator runs at the primary but is read-only; every
+writer works in its own workmux worktree.
+
+## Seat model
+
+The handrail runs agents inside Rex. Three layers do not map onto the seat:
+
+- Rex session - the UI container for the servers the client is connected to.
+- Rex window (tab) - a layout inside the session; the view for one agent.
+- Rex block (pane) - one real terminal (`block:<id>`).
+
+A seat is a workmux handle with its jj workspace, branch and bookmark, not the
+window or an OpenCode tab. The human opens a fresh orchestrator conversation at
+the primary in a Rex pane; the orchestrator is read-only and uses read, glob
+and grep for checks, does not edit the repository and does not spawn
+subagents. The orchestrator creates a worker seat:
+
+```bash
+workmux add <task> --base main@origin --prompt-file <brief> --background
+```
+
+The wrapper runs the pinned workmux with `WORKMUX_TEST=1`, resolves a missing
+`REX_BLOCK` from the live `rex-seat` claim for `OPENCODE_SESSION_ID` (failing
+closed without a live claim instead of falling back to tmux), and defaults
+`REX_SERVER` to `/run/user/<uid>/rex/server.sock`. Workmux creates the jj
+workspace and bookmark at `main@origin`, the Rex window `wm-<task>` with the
+default `native-worker` agent (`opencode-native-worker`, agent `worker`, brief
+queued on the shared server) plus a shell pane, and runs the declarative hooks.
+`workmux/setup.json` declines every agent and skill prompt, `nerdfont: true`
+and `auto_update_check: false` are managed, and the patched `workmux-status`
+plugin sits outside OpenCode's auto-discovered `plugins/` directory. The worker
+is the only writer in that worktree; a writer session that starts in the
+primary must stop and ask the orchestrator to create a seat. The agent never
+creates a second workspace or worktree.
+
+## Lifecycle
+
+1. Start. The human opens a fresh orchestrator at the primary in Rex (or
+   `ctrl+alt+t` opens a plain Rex shell in the current session). The
+   orchestrator writes the brief under
+   `~/.local/state/opencode/orchestrator/<task>-<epoch>/` and runs
+   `workmux add <task> --base main@origin --prompt-file <brief> --background`.
+   The brief names the task, acceptance checks, one or two skills, the report
+   path outside the orchestrator state directory (for example
+   `~/.local/state/opencode/workers/<task>.md`), and the stop-before-push
+   rule. No wizard runs: `WORKMUX_TEST=1`, declined setup entries and
+   `nerdfont: true` keep first-run prompts off.
+
+2. Work. The worker starts in the workmux worktree and runs `jjwork` once.
+   It implements within the brief, validates with `nix fmt` and the heavy
+   checks through the host's single slot, refreshes `REVIEW.md` with `/review`
+   in the worktree root, writes its report at the brief's path, and stops
+   before push with status `next` - human review. Heavy validation takes the
+   host's one slot: `heavy nix flake check`, `heavy prek run --all-files`,
+   `heavy namaka check` and the package instantiation eval wait on
+   `nix-heavy.slot`, so several workers validate one at a time. `nix fmt`,
+   edits, reads and `jj` run outside it. A slot refusal exits 75; wait and
+   retry instead of running the command raw.
+
+3. Review. The human monitors with `workmux sidebar`, `workmux dashboard` and
+   `workmux status`; machine-readable state is `workmux list --json` and
+   `workmux status --json`. The human reviews the diff in the worker window's
+   shell pane with tuicr or the dashboard diff, reads `REVIEW.md` and the
+   report, and conveys the decision in chat. There are no review chords or
+   report wake; the orchestrator never starts, focuses or drives tuicr.
+
+4. Land. On approval the orchestrator relays with
+   `workmux send <handle> "the human approved; land it"`. The worker runs
+   `heavy prek run --all-files`, `jjpush` (PR + auto-merge), watches
+   `gh pr checks`, fixes mechanical or CI-only failures, updates the report
+   with the PR URL and merged state, and stops. Behavior changes return to the
+   human for re-review before landing; no force, no manual merge, no second
+   writer. A follow-up stays in the same handle and worktree.
+
+5. Cleanup. The orchestrator verifies the merge with `gh pr view`/`gh pr
+   checks`, then runs `workmux remove <handle> --keep-branch` from the primary
+   and `jj-tidy`. The `pre_remove` hook (`wmseat-policy pre-remove`) is
+   fail-closed: it requires the handle's PRs to be `MERGED`, refuses an empty
+   PR list unless `WMSEAT_ALLOW_REMOVE=1` is set (scratch/manual seats only,
+   never OPEN or CLOSED), and refuses unreadable or unknown `gh` output.
+   `--keep-branch` keeps jjpush the only landing path; `workmux merge` is
+   disabled by the `pre_merge` hook. After quarantine, the `post_quarantine`
+   hook moves the worktree trash into the RIP graveyard instead of deleting
+   it; restore with `rip -s` and `rip -u <graveyard path>`. The window closes
+   and the jj workspace is forgotten; no jjseat markers, timers or review
+   chords are involved.
+
+## Commands
+
+```text
+workmux add <task> --base main@origin --prompt-file <brief> --background
+                                      create seat, window and agent pane
+workmux list [--json]                 handles, worktree state, PR/status
+workmux status [--json]               pane/instance status
+workmux send <handle> <message...>    queue a message on the worker session
+workmux wait <handle>                 wait on a seat
+workmux sidebar | dashboard           human monitoring surfaces
+workmux remove <handle> --keep-branch remove a merged seat, keep branch
+WMSEAT_ALLOW_REMOVE=1 workmux remove <handle>
+                                      scratch/manual seat with empty PR list
+jj-tidy                               drop absorbed changes after removal
+```
+
+## Safety
+
+- One writer per worktree. The worker is the only writer in its seat; the
+  orchestrator is read-only in the primary and does not spawn subagents. Do
+  not create another workspace or worktree yourself.
+- Removal fails closed. `workmux remove` requires PR state `MERGED` for every
+  PR on the handle; an empty list requires `WMSEAT_ALLOW_REMOVE=1` and is only
+  for scratch/manual seats; OPEN, CLOSED, unknown or a `gh` failure refuses.
+  `workmux merge` stays disabled and removal never lands work; `jjpush` is the
+  only landing path.
+- Worktree cleanup goes to the shared RIP graveyard through the
+  `post_quarantine` hook. `rip -s` lists graveyard entries; restore with
+  `rip -u <graveyard path>`. `rip -d` destroys the whole graveyard, never pass
+  it with operands.
+- Agents run as the owning user and never need `sudo`: deploys happen through
+  comin (origin `main`, `switch`) or `jjtest` (testing bookmark,
+  `switch-to-configuration test`); rebuild validation commands stay with the
+  user. Permanent switches are prohibited.
+- One writer per clone. Do not run interactive jj mutations in the primary
+  concurrently with another session; comin reconciles only the primary
+  checkout, never rely on it to push a worktree.
+- `REVIEW.md` is gitignored: it is worktree-local state and must not be added
+  to a commit.
+- Heavy checks share the host's one slot through `heavy`; do not bypass it or
+  run two heavy commands concurrently.
+
+## Naming and Revsets
+
+Use one task string in the handle, the branch/bookmark and the description
+prefix (`"<task>: ..."`). The worktree is
+`~/.local/share/wmseat/<project>/<handle>`.
+
+| Expression         | Meaning                              |
+| ------------------ | ------------------------------------ |
+| `working_copies()` | All workspaces' `@` commits          |
+| `<handle>@`        | A specific workspace's working copy  |
+| `@`                | The current workspace's working copy |
+
+## Troubleshooting
+
+- "Stale working copy" after another workspace rebased shared history: run
+  `jj workspace update-stale`. This is normal, not an error.
+- A secondary workspace in a colocated repo has no `.git`; the dev-shell `prek`
+  wrapper supplies a throwaway repository and index. Run git-based tooling from
+  the primary checkout when it bypasses `GIT_DIR`.
+- `jj workspace list` shows every workspace and its root.
+- `jj workspace forget` never deletes work; commits stay in the repository.
+- `workmux` without a live Rex claim for `OPENCODE_SESSION_ID` refuses instead
+  of falling back to tmux; open the conversation in the Rex TUI first.
