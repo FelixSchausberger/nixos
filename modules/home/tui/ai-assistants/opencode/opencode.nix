@@ -180,15 +180,29 @@
       workmuxStatusDir
     ];
     diffs.wrap = "word";
-    # The tab store is shared across Rex panes so the vertical strip keeps
-    # every conversation visible; each TUI claims only the sessions it has
+    # Tabs are scoped per working directory, so only sessions opened in the
+    # primary checkout share the vertical orchestrator strip; seat and workmux
+    # checkouts keep their own strips. Each TUI claims only the sessions it has
     # shown, which keeps the one-writer claims pane-local.
     tabs = {
       mode = "on";
-      scope = "global";
+      scope = "cwd";
       layout = "vertical";
-      indicators = "status";
+      indicators = "numbers";
     };
+    # Select tabs by number on ctrl+alt+N, <leader>N or ctrl+N; <leader>v
+    # toggles the strip and is unused in the defaults.
+    keybinds."session.tabs.toggle" = "<leader>v";
+    keybinds."session.tab.select.1" = "ctrl+alt+1,<leader>1,ctrl+1";
+    keybinds."session.tab.select.2" = "ctrl+alt+2,<leader>2,ctrl+2";
+    keybinds."session.tab.select.3" = "ctrl+alt+3,<leader>3,ctrl+3";
+    keybinds."session.tab.select.4" = "ctrl+alt+4,<leader>4,ctrl+4";
+    keybinds."session.tab.select.5" = "ctrl+alt+5,<leader>5,ctrl+5";
+    keybinds."session.tab.select.6" = "ctrl+alt+6,<leader>6,ctrl+6";
+    keybinds."session.tab.select.7" = "ctrl+alt+7,<leader>7,ctrl+7";
+    keybinds."session.tab.select.8" = "ctrl+alt+8,<leader>8,ctrl+8";
+    keybinds."session.tab.select.9" = "ctrl+alt+9,<leader>9,ctrl+9";
+    keybinds."session.tab.select.10" = "ctrl+alt+0,<leader>0,ctrl+0";
     prompt.hints = true;
     # Keep the question mark typeable: Rex forwards it to the TUI, and the
     # OpenCode help stays on the command palette instead of a bare ? binding.
@@ -201,6 +215,8 @@
       scrollbar = true;
       thinking = "hide";
       grouping = "auto";
+      # Summarize runs of tools and thoughts so long transcripts stay compact.
+      verbosity = "low";
       submit_scroll = "bottom";
       new_location = "inherit";
     };
@@ -311,7 +327,7 @@
       if [ "$version" != "$bundled" ] && [ "$oldest" = "$version" ]; then
         printf 'opencode-native: %s registers server %s, older than the bundled %s\n' "$file" "$version" "$bundled" >&2
         printf 'It would stop that server and start its own; the unit would restart it and fight.\n' >&2
-        printf 'Bump the shared server first (pkgs/opencode-native), or use opencode-native-trial.\n' >&2
+        printf 'Bump the shared server first (pkgs/opencode-native).\n' >&2
         exit 1
       fi
     done
@@ -323,41 +339,10 @@
     export RIP_GRAVEYARD="${config.ai-assistants.safeRm.graveyard.path}"
     export PATH="${config.ai-assistants.safeRm.package}/bin:''${PATH-}"
     unset GITHUB_TOKEN
-    # A shell previously used by the isolated trial exports OPENCODE_DB;
-    # jjseat reads it verbatim, so the shared client must not inherit it.
+    # An inherited OPENCODE_DB would redirect the client to a different
+    # session store; the shared client always uses the default one.
     unset OPENCODE_DB
     exec -a opencode-native ${native.package}/bin/opencode-native "$@"
-  '';
-
-  # The isolated trial client: its own server, database and storage channel, so
-  # it can run beside the deployed server without touching it. It reports its
-  # own name, so Rex has no resume rule for it; a trial is started by hand.
-  # `--standalone` is injected for client starts only: management subcommands
-  # reject it, and help and version never start a client.
-  nativeTrialWrapper = pkgs.writeShellScriptBin "opencode-native-trial" ''
-    export OPENCODE_CLIENT_KIND=native
-    export OPENCODE_CLIENT_PID=$$
-    export OPENCODE_REX_BLOCK="''${REX_BLOCK-}"
-    export OPENCODE_CLI_NAME=opencode-native-trial
-    export OPENCODE_TUI_CHANNEL=native-preview
-    export OPENCODE_DB=native-preview.db
-    export RIP_GRAVEYARD="${config.ai-assistants.safeRm.graveyard.path}"
-    export PATH="${config.ai-assistants.safeRm.package}/bin:''${PATH-}"
-    unset GITHUB_TOKEN
-    start=0
-    case "''${1-}" in
-      -h | --help | -v | --version | --completions) ;;
-      "" | -*) start=1 ;;
-      run | mini) start=1 ;;
-      *) if [ -d "''${1-}" ]; then start=1; fi ;;
-    esac
-    if [ "$start" = 1 ]; then
-      case " $* " in
-        *" --standalone "* | *" --server "* | *" --server="*) ;;
-        *) set -- --standalone "$@" ;;
-      esac
-    fi
-    exec -a opencode-native-trial ${native.package}/bin/opencode-native "$@"
   '';
 
   # `opencode` is the shared native client; `opencode-native` stays as an alias
@@ -378,12 +363,10 @@ in {
     };
 
     native = {
-      enable = lib.mkEnableOption "the isolated native trial client";
-
       package = lib.mkOption {
         type = lib.types.package;
         default = inputs.self.packages.${system}.opencode-native;
-        description = "Native OpenCode client package whose bundled server the wrappers use";
+        description = "Native OpenCode client package whose bundled server the wrapper uses";
       };
     };
 
@@ -402,9 +385,7 @@ in {
   config = {
     ai-assistants.opencode.package = opencode;
 
-    home.packages =
-      [opencode]
-      ++ lib.optionals native.enable [nativeTrialWrapper];
+    home.packages = [opencode];
 
     # The shared server every client attaches to. `serve --service` registers
     # itself as the user's background service, so the TUI, `oc` and the nixvim

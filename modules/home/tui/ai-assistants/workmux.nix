@@ -159,8 +159,7 @@ in {
       nerdfont: true
       auto_update_check: false
       agents:
-        # Shared native client. opencode-native-trial is the fallback if the
-        # runtime gate shows the shared server cannot apply the inline config.
+        # Shared native client.
         native-worker:
           command: ${nativeWorker}/bin/opencode-native-worker
           type: opencode
