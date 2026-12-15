@@ -9,7 +9,30 @@
   behaviors = homeConfig.ai-assistants.behaviors.definitions;
   store = homeConfig.ai-assistants.opencode.store;
   workmuxConfig = homeConfig.xdg.configFile."workmux/config.yaml".text;
-  hasWorkmux = builtins.any (pkg: lib.hasPrefix "workmux-" (pkg.name or "")) homeConfig.home.packages;
+  workmuxSetupState = builtins.fromJSON (
+    homeConfig.xdg.stateFile."workmux/setup.json".text or "{}"
+  );
+  workmuxAgents = [
+    "agy"
+    "claude"
+    "codex"
+    "copilot"
+    "gemini"
+    "grok"
+    "opencode"
+    "pi"
+    "omp"
+  ];
+  workmuxAgentSetMatches = agents:
+    builtins.sort builtins.lessThan agents
+    == builtins.sort builtins.lessThan workmuxAgents;
+  workmuxPackage =
+    lib.findFirst (pkg: (pkg.name or "") == "workmux") null homeConfig.home.packages;
+  hasWorkmux = workmuxPackage != null;
+  workmuxWrapperText =
+    if workmuxPackage == null
+    then ""
+    else workmuxPackage.text or "";
 in {
   # Test: MCP server definitions exist
   has_mcp_servers = builtins.length (builtins.attrNames mcpServers) > 0;
@@ -54,10 +77,11 @@ in {
   store_archive_dir_is_default =
     builtins.match ".*/opencode/archive/pruned" store.archiveDir != null;
 
-  # Test: workmux module deploys the package, seat config and patched status
-  # plugin outside OpenCode's auto-discovered plugins directory.
+  # Test: workmux module deploys the wrapper, seat config, setup state and
+  # patched status plugin outside OpenCode's auto-discovered plugins directory.
   workmux_installed = hasWorkmux;
   workmux_config_present = homeConfig.xdg.configFile ? "workmux/config.yaml";
+  workmux_setup_state_present = homeConfig.xdg.stateFile ? "workmux/setup.json";
   workmux_plugin_present = homeConfig.xdg.configFile ? "opencode/workmux-status";
   workmux_worktree_dir = lib.hasInfix "worktree_dir: ~/.local/share/wmseat/{project}" workmuxConfig;
   workmux_named_agent =
@@ -69,4 +93,11 @@ in {
     && lib.hasInfix "split: horizontal" workmuxConfig;
   workmux_pre_merge_refuses = lib.hasInfix "local merge disabled: land via jjpush" workmuxConfig;
   workmux_pre_remove_policy = lib.hasInfix "/bin/wmseat-policy pre-remove" workmuxConfig;
+  workmux_nerdfont = lib.hasInfix "nerdfont: true" workmuxConfig;
+  workmux_auto_update_check_disabled = lib.hasInfix "auto_update_check: false" workmuxConfig;
+  workmux_setup_declined_all = workmuxAgentSetMatches (workmuxSetupState.declined or []);
+  workmux_setup_declined_skills_all =
+    workmuxAgentSetMatches (workmuxSetupState.declined_skills or []);
+  workmux_wrapper_guard = lib.hasInfix "export WORKMUX_TEST=1" workmuxWrapperText;
+  workmux_wrapper_execs_upstream = lib.hasInfix "/bin/workmux \"$@\"" workmuxWrapperText;
 }
