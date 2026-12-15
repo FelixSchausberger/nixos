@@ -30,11 +30,13 @@ workspace at `main@origin` and starts the worker TUI in it; the TUI shortcut
 current TUI, at the primary. The Rex window and the OpenCode conversation tabs
 are views;
 closing either - even the last one - never releases the jj claim or an open PR.
-`seat-title` runs `jjseat title` when OpenCode reports a root session title,
-which renames the workspace, the change description and, for the active
-conversation, the Rex window in one guarded step. Each conversation keeps its
-own claim in the TUI that has shown it; the shared tab store does not let one
-Rex pane claim another pane's conversations.
+`seat-title` prefixes a root session title with its agent role (`o:` for
+orchestrators, `w:` for workers) and, in a Rex pane, runs `jjseat title` with
+the unprefixed text when OpenCode reports the title, which renames the
+workspace, the change description and, for the active conversation, the Rex
+window in one guarded step. Each conversation keeps its own claim in the TUI
+that has shown it; the shared tab store does not let one Rex pane claim another
+pane's conversations.
 
 One writer per workspace. A worker is the only writer in its seat; the
 orchestrator is the read-only primary and never edits the repository. It uses
@@ -62,12 +64,13 @@ Two caps bound a spawn: `JJSEAT_MAX_PER_ORCHESTRATOR` (default 2) counts the liv
 owner markers this orchestrator wrote, and `JJSEAT_MAX_WORKERS` (default 4)
 counts every live marker on the host, so one orchestrator cannot take the whole
 budget. Each refusal names its own cap; a manual seat records no orchestrator and
-counts only against the host cap. The session title is
-`<task> · <short orchestrator title>` (the orchestrator title cut to one line,
-24 characters); the workspace slug and `metadata.jjseat.task` stay the bare
-task, so the seat and the jj history keep the task-only name. A failed session
-creation leaves the fresh workspace in place; the caller reports it instead of
-discarding it. The worker runs in the background; the Workers command
+counts only against the host cap. The worker session title is
+`w: <task> · <short orchestrator title>` (the orchestrator title stripped of
+its `o:` role prefix and cut to one line, 24 characters); the workspace slug
+and `metadata.jjseat.task` stay the bare task, so the seat and the jj history
+keep the task-only name. A failed session creation leaves the fresh workspace
+in place; the caller reports it instead of discarding it. The worker runs in
+the background; the Workers command
 (`ctrl+alt+w`, the palette, or `/workers`) opens its popup on demand; the owner
 marker is the claim.
 
@@ -138,12 +141,14 @@ workspace.
 
 2. Claim the title. Do not invent a title if the plugin is off. Filler
    descriptions matching `^t-[0-9]{4,6}(-[0-9])?: started from main@origin$`
-   are replaceable once; a real description is never rewritten. The plugin
-   reads the session's location, not the TUI's launch cwd, and claims only
-   sessions this TUI has shown, so a background conversation in another pane is
-   not renamed by this one. If the agent describes the change before the title
-   arrives, the workspace and description stay, and at most the Rex window
-   label is refreshed.
+   are replaceable once; a real description is never rewritten. Role prefixes
+   (`o:`, `w:`) are stripped before `jjseat title`, so the workspace,
+   description and Rex label stay unprefixed. The plugin reads the session's
+   location, not the TUI's launch cwd, and claims only sessions this TUI has
+   shown, so a background conversation in another pane is not renamed by this
+   one. If the agent describes the change before the title arrives, the
+   workspace and description stay, and at most the Rex window label is
+   refreshed.
 
 3. Work. Run `jjwork` once at session start. Keep the review packet current:
 

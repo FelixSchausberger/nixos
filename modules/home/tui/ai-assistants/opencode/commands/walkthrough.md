@@ -9,8 +9,8 @@ the one named in the conversation. The pane is the human's surface: do not open
 or drive tuicr and do not add the notes as review comments.
 
 1. Read the seat diff (`jj diff -r <workspace>@`) and the worker's report.
-   The worker's session title is `<task> · <short orchestrator title>`, so the
-   title names this orchestrator; the workspace slug stays the bare task.
+   The worker's session title is `w: <task> · <short orchestrator title>`, so
+   the title names this orchestrator; the workspace slug stays the bare task.
 2. Write one summary paragraph and the ordered notes with `file:line`, in
    review order. The report names the checks that ran; a heavy check
    (`nix flake check`, `prek`, `namaka`, the package eval) that has not taken

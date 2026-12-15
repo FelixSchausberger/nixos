@@ -39,7 +39,8 @@ slugify() {
 
 # The one-line form of a session title. A worker title appends this after the
 # task, and the Rex window label is the slugified title cut at 48 characters, so
-# the orchestrator part stays short enough for the task to remain readable.
+# the orchestrator part stays short enough for the task to remain readable. The
+# orchestrator's own `o: ` role prefix is stripped by its caller first.
 short_title() {
 	local text
 	text="$(printf '%s' "${1:-}" | tr '\n\t' '  ' | sed -e 's/  */ /g' -e 's/^ //' -e 's/ $//')"
@@ -332,7 +333,9 @@ owner_orch_count() { owner_count "${1:-${OPENCODE_SESSION_ID:-}}"; }
 
 # The title of the orchestrator session that is spawning, for the worker title
 # prefix. A manual caller, an archived session or a failed lookup yields
-# nothing: the prefix is cosmetic and never blocks a spawn.
+# nothing: the prefix is cosmetic and never blocks a spawn. The orchestrator
+# session title carries its own `o: ` role prefix, which is not repeated in the
+# worker title.
 orchestrator_label() {
 	local orch="$1" title
 	case "$orch" in
@@ -343,6 +346,7 @@ orchestrator_label() {
 	*[!A-Za-z0-9_]*) return 0 ;;
 	esac
 	title="$(opencode api get "/api/session/$orch" 2>/dev/null | jq -r '.data.title // empty' 2>/dev/null)" || return 0
+	title="${title#o: }"
 	short_title "$title"
 }
 
@@ -509,12 +513,13 @@ cmd_spawn() {
 		[ "$(owner_orch_count "$orchestrator")" -lt "$per_orch" ] ||
 			die "already the maximum of $per_orch live workers from this orchestrator; land or archive one"
 	fi
-	# The worker title names its owner: the task, then the orchestrator title.
-	# The task alone stays the workspace slug and the metadata value, so the
-	# seat, the marker and the jj history keep the task-only name.
+	# The worker title names its role and owner: the `w: ` prefix, the task,
+	# then the orchestrator title. The task alone stays the workspace slug, the
+	# change description, the metadata value and the marker task, so the seat
+	# and the jj history keep the task-only name.
 	label="$(orchestrator_label "$orchestrator")"
-	title="$task"
-	[ -z "$label" ] || title="$task · $label"
+	title="w: $task"
+	[ -z "$label" ] || title="$title · $label"
 	dir="$(dir_for "$ws")"
 	report="${report:-$base/$ws.report}"
 	jj workspace add "$dir" --name "$ws" -r main@origin -m "$task: started from main@origin" --no-colocate >/dev/null

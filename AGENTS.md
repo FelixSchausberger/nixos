@@ -90,8 +90,9 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   a second writer in one seat.
 - A seat is a `jjseat` workspace under `~/.local/share/jjseat`; the Rex window
   and the OpenCode conversation tabs are views, not the seat. `seat-title`
-  claims each root session's filler workspace once OpenCode reports its title.
-  Closing a conversation tab never releases the jj claim or an open PR.
+  prefixes each root session title with its role (`o:` for orchestrators,
+  `w:` for workers) and claims the filler workspace once OpenCode reports its
+  title. Closing a conversation tab never releases the jj claim or an open PR.
 - Run `jjwork` at session start. Keep status to `done | next | needs you`,
   refresh `REVIEW.md` with `/review`, and run `/done` only after the PR is
   merged or the seat is empty. `/done` calls `jjseat done --mark`, which writes
@@ -109,8 +110,9 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
 - Orchestrated workers are spawned with `jjseat spawn` and tracked by
   `<base>/<workspace>.owner`; at most two live workers per orchestrator and four
   per host (`JJSEAT_MAX_PER_ORCHESTRATOR`, `JJSEAT_MAX_WORKERS`). The worker
-  session title is `<task> · <short orchestrator title>`; the workspace slug and
-  the `metadata.jjseat.task` stay task-only. The Workers command
+  session title is `w: <task> · <short orchestrator title>`, while orchestrator
+  sessions carry the `o:` prefix; the workspace slug and the
+  `metadata.jjseat.task` stay task-only. The Workers command
   (`ctrl+alt+w`) opens the selected worker's session in a popup above the TUI
   on demand. A worker stops before push, the human reviews the seat diff in
   tuicr, and only after the approval does the worker land its own PR through
