@@ -1,7 +1,7 @@
 {
   "name": "rex-seat",
   "version": "0.1.0",
-  "description": "Records the TUI's claim on each OpenCode session it has shown, so jjseat can refuse a second writer for a live workspace. The claim carries REX_BLOCK when available and is empty in a plain TUI. Client-side only; server/rpc stubs keep V2's loader from throwing.",
+  "description": "Records which Rex block shows each OpenCode TUI session, so a caller outside the TUI can recover REX_BLOCK from the session id. The claim carries REX_BLOCK inside a Rex pane and is empty outside one; it is a pane-claim bridge, not an owner or writer marker. Client-side only; server/rpc stubs keep V2's loader from throwing.",
   "type": "module",
   "exports": {
     "./server": "./server.ts",

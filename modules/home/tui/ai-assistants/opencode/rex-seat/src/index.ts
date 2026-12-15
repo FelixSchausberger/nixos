@@ -1,7 +1,9 @@
-// Records the TUI's claim on each OpenCode session it has shown, so jjseat
-// open can refuse a second writer for a workspace whose conversation is still
-// open. The claim carries REX_BLOCK when the TUI runs in a Rex pane and an
-// empty value outside one; jjseat only needs the live PID.
+// Records which Rex block shows each OpenCode session this TUI has shown, so a
+// caller outside the TUI (the workmux wrapper) can recover REX_BLOCK from the
+// session id. The claim carries REX_BLOCK inside a Rex pane and an empty value
+// outside one, and the live PID in its name also serves as liveness evidence
+// for jjseat's one-writer guard. This is a pane-claim bridge, not an owner or
+// writer marker.
 //
 // The tab store is shared across TUI processes in one working directory
 // (tabs.scope=cwd keeps the orchestrator strip complete), so the plugin claims

@@ -1,4 +1,5 @@
 {
+  config,
   inputs,
   lib,
   pkgs,
@@ -15,19 +16,150 @@
   # detection; nerdfont: true in config.yaml covers the icon prompt, and
   # setup.json declines every agent for the hooks prompt. Wrapping avoids
   # patching the Rust package and its rebuild cost.
+  #
+  # The Rex backend needs REX_BLOCK, and the state inventory behind
+  # `status --json` treats REX_SERVER as the instance id. Agent shell commands
+  # run on the shared OpenCode server, which carries OPENCODE_SESSION_ID but no
+  # REX_BLOCK, so bridge the block from the rex-seat claim for that session.
+  # Without exactly one live claim, refuse instead of letting workmux fall back
+  # to tmux, which is not installed. The client-side status plugin's child
+  # `workmux` calls receive REX_BLOCK from the patched tui.ts but not
+  # REX_SERVER, so they need the same default endpoint to record under the
+  # instance the seat calls use.
   workmux = pkgs.writeShellScriptBin "workmux" ''
+    set -euo pipefail
     export WORKMUX_TEST=1
+
+    if [ -z "''${REX_BLOCK:-}" ]; then
+      id="''${OPENCODE_SESSION_ID:-}"
+      case "$id" in
+        ses_*) ;;
+        *)
+          printf '%s\n' 'workmux: OPENCODE_SESSION_ID is not set or invalid; refusing to run without a Rex pane' >&2
+          exit 1
+          ;;
+      esac
+      case "$id" in
+        *[!A-Za-z0-9_]*)
+          printf 'workmux: invalid OPENCODE_SESSION_ID %s\n' "$id" >&2
+          exit 1
+          ;;
+      esac
+
+      state="''${XDG_STATE_HOME:-$HOME/.local/state}/opencode/rex-seat"
+      found=""
+      for claim in "$state/$id".*; do
+        [ -f "$claim" ] || continue
+        pid="''${claim##*.}"
+        case "$pid" in
+          "" | *[!0-9]*) continue ;;
+        esac
+        [ -d "/proc/$pid" ] || continue
+        if ! ${pkgs.coreutils}/bin/tr '\0' ' ' <"/proc/$pid/cmdline" |
+          ${pkgs.gnugrep}/bin/grep -q 'opencode'; then
+          continue
+        fi
+        block="$(${pkgs.coreutils}/bin/cat "$claim")"
+        case "$block" in
+          block:?*) ;;
+          *)
+            printf 'workmux: Rex claim %s has no block; refusing to guess the pane\n' "$claim" >&2
+            exit 1
+            ;;
+        esac
+        if [ -n "$found" ]; then
+          printf 'workmux: more than one live Rex claim for %s; refusing to guess the pane\n' "$id" >&2
+          exit 1
+        fi
+        found="$block"
+      done
+      if [ -z "$found" ]; then
+        printf 'workmux: no live Rex claim for %s; open the conversation in the TUI first\n' "$id" >&2
+        exit 1
+      fi
+      export REX_BLOCK="$found"
+    fi
+
+    if [ -z "''${REX_SERVER:-}" ]; then
+      export REX_SERVER="''${XDG_RUNTIME_DIR:-/run/user/$(${pkgs.coreutils}/bin/id -u)}/rex/server.sock"
+    fi
+
     exec ${upstreamWorkmux}/bin/workmux "$@"
   '';
 
-  # workmux renders a named agent's env map as `env K=V opencode-native ...`.
-  # In fish, env is a grc wrapper function (grc.wrap env in grc.fish), and
-  # running opencode-native through it fails with ENOTTY ("terminal I/O
-  # failed: Inappropriate ioctl for device"). This bash wrapper sets the same
-  # variable without invoking env or a fish function.
+  # workmux appends the brief as `--prompt "$(cat .workmux/PROMPT-*.md)"` for
+  # an `opencode` agent. The native TUI only submits its own `--prompt` after
+  # the composer and model catalog are ready, and a cold start can drop it; its
+  # Home agent selection also ignores default_agent at the client. Create the
+  # session on the shared server with the durable worker agent, queue the brief
+  # there, and open the TUI at that session instead. Without `--prompt` (a
+  # manual client) pass the arguments through unchanged.
   nativeWorker = pkgs.writeShellScriptBin "opencode-native-worker" ''
-    export OPENCODE_CONFIG_CONTENT='{"default_agent":"worker"}'
-    exec opencode-native "$@"
+    set -euo pipefail
+
+    prompt=""
+    has_prompt=0
+    forwarded=()
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --prompt)
+          if [ "$#" -lt 2 ]; then
+            printf '%s\n' 'opencode-native-worker: --prompt requires a value' >&2
+            exit 1
+          fi
+          prompt="$2"
+          has_prompt=1
+          shift 2
+          ;;
+        --prompt=*)
+          prompt="''${1#--prompt=}"
+          has_prompt=1
+          shift
+          ;;
+        *)
+          forwarded+=("$1")
+          shift
+          ;;
+      esac
+    done
+
+    client=${config.ai-assistants.opencode.package}/bin/opencode-native
+    if [ "$has_prompt" -eq 0 ]; then
+      exec "$client" "''${forwarded[@]}"
+    fi
+
+    api=${config.ai-assistants.opencode.package}/bin/opencode
+    jq=${pkgs.jq}/bin/jq
+    dir="$(${pkgs.coreutils}/bin/pwd -P)"
+    title="$(${pkgs.coreutils}/bin/basename "$dir")"
+
+    payload="$("$jq" -n --arg dir "$dir" --arg title "$title" \
+      '{location: {directory: $dir}, agent: "worker", title: $title}')" ||
+      { printf '%s\n' 'opencode-native-worker: cannot build the session request' >&2; exit 1; }
+    response="$("$api" api post /api/session -d "$payload")" ||
+      { printf '%s\n' 'opencode-native-worker: cannot create the worker session; is the OpenCode server running?' >&2; exit 1; }
+    session="$(printf '%s' "$response" | "$jq" -r '.data.id // empty')" ||
+      { printf '%s\n' 'opencode-native-worker: cannot read the session response' >&2; exit 1; }
+    case "$session" in
+      ses_*) ;;
+      *)
+        printf '%s\n' 'opencode-native-worker: the server did not return a session id' >&2
+        exit 1
+        ;;
+    esac
+    case "$session" in
+      *[!A-Za-z0-9_]*)
+        printf 'opencode-native-worker: invalid session id %s\n' "$session" >&2
+        exit 1
+        ;;
+    esac
+
+    queue="$("$jq" -n --arg text "$prompt" '{text: $text, delivery: "queue"}')" ||
+      { printf '%s\n' 'opencode-native-worker: cannot build the prompt request' >&2; exit 1; }
+    "$api" api post "/api/session/$session/prompt" -d "$queue" >/dev/null ||
+      { printf 'opencode-native-worker: cannot queue the brief for %s\n' "$session" >&2; exit 1; }
+
+    exec "$client" --session "$session" "''${forwarded[@]}"
   '';
 
   workmuxAgents = [
