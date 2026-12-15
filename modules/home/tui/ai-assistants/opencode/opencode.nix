@@ -8,8 +8,7 @@
   system = pkgs.stdenv.hostPlatform.system;
 
   # Single source for the harness: model, agent rules, permissions, formatters,
-  # skills and quota policy. shared.nix is V2-native, so there is no second
-  # renderer to keep in sync.
+  # skills and quota policy.
   shared = import ./shared.nix {inherit config inputs lib pkgs;};
 
   # The canonical config root.
@@ -45,8 +44,8 @@
     "custom"
   ];
 
-  # programs.mcp.servers reshaped into V2's mcp.servers form (command array +
-  # environment). File-backed env values become the {file:path} token V2
+  # programs.mcp.servers reshaped into the mcp.servers form (command array +
+  # environment). File-backed env values become the {file:path} token OpenCode
   # substitutes at config load.
   mcpEnv = lib.mapAttrs (
     _: value:
@@ -63,8 +62,8 @@
     })
     config.programs.mcp.servers;
 
-  # V2 takes skill directories as path entries. Assemble the repo + typst skills
-  # into one directory so a single entry covers them all.
+  # Skill directories are path entries. Assemble the repo + typst skills into
+  # one directory so a single entry covers them all.
   combinedSkills = pkgs.runCommand "opencode-skills" {} (
     lib.concatStringsSep "\n" (
       ["mkdir -p $out"]
@@ -123,13 +122,12 @@
         };
       };
     # Server-side package plugins. @slkiser/opencode-quota 6 peers
-    # @opencode/plugin 2.0.28+ and renders its sidebar and status line through
-    # the V2 API; the major is pinned so a future major cannot move the
-    # settings schema under the declarative settings file.
-    # opencode-tokenscope-v2 is the V2 port of TokenScope - the upstream
-    # @ramtinj95 package is V1-only - and registers both the `tokenscope` tool
-    # and the /tokenscope command itself, so no command file is deployed for
-    # it. The Zellij indicator is a CLI plugin and lives in cli.json instead.
+    # @opencode/plugin 2.0.28+ and renders its sidebar and status line; the
+    # major is pinned so a future major cannot move the settings schema under
+    # the declarative settings file. opencode-tokenscope-v2 is the TokenScope
+    # port for this plugin API (upstream @ramtinj95 targets the older API) and
+    # registers both the `tokenscope` tool and the /tokenscope command itself,
+    # so no command file is deployed for it.
     plugins = [
       "@slkiser/opencode-quota@6"
       "@cheesecodestudio/opencode-tokenscope-v2"
@@ -140,17 +138,15 @@
   # reads. Client-side plugins are referenced by absolute path and deliberately
   # sit outside the auto-discovered plugins/ directory so the server role never
   # loads them. The list is the native plugin set: the native TUI paints its own
-  # pane title and reports its own resume command over OSC 7577, so the Zellij
-  # indicator and the OSC 7577 helper are not loaded. OpenCode 2.5 reports
-  # program status natively over OSC 7501, so no local bridge is installed; a
-  # second reporter would race the built-in one for the pane's single
-  # program-status record.
+  # pane title and reports its own resume command. OpenCode 2.5 reports program
+  # status natively over OSC 7501, so no local bridge is installed; a second
+  # reporter would race the built-in one for the pane's single program-status
+  # record.
   seatTitleDir = "${config.xdg.configHome}/${configDir}/seat-title";
   rexSeatDir = "${config.xdg.configHome}/${configDir}/rex-seat";
   seatWorkersDir = "${config.xdg.configHome}/${configDir}/seat-workers";
   seatOrchestratorDir = "${config.xdg.configHome}/${configDir}/seat-orchestrator";
   workmuxStatusDir = "${config.xdg.configHome}/${configDir}/workmux-status";
-  osc7577Package = inputs.self.packages.${system}.opencode-osc7577;
   cliConfig = {
     "$schema" = "https://opencode.ai/v2/cli.json";
     theme.name = "stylix";
@@ -219,55 +215,6 @@
     animations = true;
   };
 
-  # The native wrapper passes this overlay through OPENCODE_CLI_CONFIG_CONTENT,
-  # which deep-merges over the global cli.json and replaces arrays. It pins the
-  # native plugin set for the native client: the native TUI paints its own
-  # title and reports its own resume command, and its JS host filters ZELLIJ_*
-  # and OSC7577_TOKEN out of the plugin environment, so the Zellij indicator
-  # and OSC 7577 helper are excluded.
-  nativeCli = {
-    plugins = [
-      seatTitleDir
-      rexSeatDir
-      seatWorkersDir
-      seatOrchestratorDir
-      workmuxStatusDir
-    ];
-  };
-  nativeCliFile = pkgs.writeText "opencode-native-cli.json" (builtins.toJSON nativeCli);
-
-  # The upstream flake ships one launcher that resolves its `.opencode-wrapped`
-  # payload from its own store directory, so it must be exec'd by absolute path.
-  # This TypeScript launcher backs the `opencode2` fallback command; the shared
-  # native wrapper below backs `opencode` and the shared systemd server.
-  #
-  # GITHUB_TOKEN is unset defensively: opencode synthesizes a github-copilot
-  # provider from that variable, which the Copilot API rejects for the fleet's
-  # PAT; the company tool is reserved for IntelliJ/CLI. The login shell exports
-  # the PAT as GH_UPDATE_TOKEN instead, and gh authenticates through hosts.yml,
-  # so nothing in this tree needs GITHUB_TOKEN - the unset still covers values
-  # inherited from ssh sessions, CI or a manual export.
-  #
-  # PATH carries the rip-backed rm shim and RIP_GRAVEYARD pins the graveyard
-  # (modules/home/tui/ai-assistants/safe-rm.nix). It reaches this process and
-  # anything it spawns directly, but NOT agent tool calls: opencode builds the
-  # tool shell's PATH from the login shell environment, so a prefix here is
-  # invisible to them. agentShell below is what covers the tools.
-  # Upstream regenerates nix/hashes.json from its dev branch, and the v2.5.1
-  # tag still carries a value that predates the release's dependency changes,
-  # so the fixed-output node_modules derivation rejects the tree bun produces
-  # from the tag's own lockfile. Pin the hash the build reports for this source
-  # with the flake's rev-pinned nixpkgs; both sides are pinned, so the value
-  # cannot drift.
-  opencodeUpstream = inputs.opencode-v2.packages.${system}.opencode;
-  opencodePackage = opencodeUpstream.override {
-    node_modules = opencodeUpstream.node_modules.override (
-      lib.optionalAttrs (system == "x86_64-linux") {
-        hash = "sha256-DnYqeOBQPbAoC2X6xAHTzvKLSrX3ns3y6Asi9fpJAu8=";
-      }
-    );
-  };
-
   # The shell opencode uses for agent tool calls. It must be one that resolves
   # `rm` to the graveyard shim, which the fleet's shell functions cannot do:
   # modules/home/shells defines `rm` as an interactive-only convenience that
@@ -316,52 +263,23 @@
         '';
       };
 
-  # The shared server is systemd-managed and can be restarted by a deploy or a
-  # crash while clients are starting. The TUI's own probe waits only 15 s, then
-  # treats the starting service as unresponsive, stops it and starts a competing
-  # `serve --service`; fifteen restored panes doing that at once left
-  # conversations dead after the 2026-12-02 reboot. Interactive starts wait for
-  # the unit to answer the same health endpoint the client probes before handing
-  # over. Management subcommands keep their behaviour, and explicit
-  # --standalone/--server runs never touch the shared service.
-  launcher = pkgs.writeShellScript "opencode-launcher" ''
-    case "''${1-}" in
-      "" | --session | -s | --continue | -c | --prompt | run | mini)
-        case " $* " in
-          *" --standalone "* | *" --server "* | *" --server="*) ;;
-          *)
-            stateFile="''${XDG_STATE_HOME:-$HOME/.local/state}/opencode/service-prod.json"
-            deadline=$((SECONDS + 90))
-            while [ "$SECONDS" -lt "$deadline" ]; do
-              case "$(${pkgs.systemd}/bin/systemctl --user show -p ActiveState --value opencode-web.service 2>/dev/null || true)" in
-                active | activating | reloading | deactivating) ;;
-                *) break ;;
-              esac
-              if [ -r "$stateFile" ]; then
-                url="$(${pkgs.jq}/bin/jq -r '.url // empty' "$stateFile" 2>/dev/null || true)"
-                password="$(${pkgs.jq}/bin/jq -r '.password // empty' "$stateFile" 2>/dev/null || true)"
-                if [ -n "$url" ] && [ -n "$password" ] &&
-                  [ "$(${pkgs.curl}/bin/curl --silent --output /dev/null --write-out '%{http_code}' --max-time 2 --user "opencode:$password" "$url/api/info" 2>/dev/null || true)" = 200 ]; then
-                  break
-                fi
-              fi
-              ${pkgs.coreutils}/bin/sleep 1
-            done
-            ;;
-        esac
-        ;;
-    esac
-
-    exec env -u GITHUB_TOKEN -u OPENCODE_DB \
-      RIP_GRAVEYARD="${config.ai-assistants.safeRm.graveyard.path}" \
-      PATH="${config.ai-assistants.safeRm.package}/bin:$PATH" \
-      ${opencodePackage}/bin/opencode2 "$@"
-  '';
-
-  # The shared native client. It attaches to the systemd server like opencode2
-  # and uses the prod channel, so both clients share one session store and one
-  # tab store. The environment bridge is only what the JS host needs: no private
-  # server, no database override.
+  # The shared native client. It attaches to the systemd server and uses the
+  # prod channel, so all clients share one session store and one tab store. The
+  # environment bridge is only what the JS host needs: no private server, no
+  # database override.
+  #
+  # GITHUB_TOKEN is unset defensively: opencode synthesizes a github-copilot
+  # provider from that variable, which the Copilot API rejects for the fleet's
+  # PAT; the company tool is reserved for IntelliJ/CLI. The login shell exports
+  # the PAT as GH_UPDATE_TOKEN instead, and gh authenticates through hosts.yml,
+  # so nothing in this tree needs GITHUB_TOKEN - the unset still covers values
+  # inherited from ssh sessions, CI or a manual export.
+  #
+  # PATH carries the rip-backed rm shim and RIP_GRAVEYARD pins the graveyard
+  # (modules/home/tui/ai-assistants/safe-rm.nix). It reaches this process and
+  # anything it spawns directly, but NOT agent tool calls: opencode builds the
+  # tool shell's PATH from the login shell environment, so a prefix here is
+  # invisible to them. agentShell above is what covers the tools.
   #
   # A running native client must be restarted after a deploy that changes
   # plugin sources: its JS host resolves the plugin directory and the TUI entry
@@ -373,8 +291,8 @@
   # as the bundled one. The client replaces a registered service it did not
   # start when that service is older, and the unit's Restart=always then fights
   # the replacement, so this wrapper refuses instead of silently bumping the
-  # server the TypeScript client uses. It stays as a guard against a stale
-  # registration after the server is bumped.
+  # server. It stays as a guard against a stale registration after the server
+  # is bumped.
   #
   # OPENCODE_CLIENT_PID is the TUI's own PID: the JS host passes only an
   # allowlisted environment to plugins (OPENCODE_* included, REX_BLOCK and
@@ -393,7 +311,7 @@
       if [ "$version" != "$bundled" ] && [ "$oldest" = "$version" ]; then
         printf 'opencode-native: %s registers server %s, older than the bundled %s\n' "$file" "$version" "$bundled" >&2
         printf 'It would stop that server and start its own; the unit would restart it and fight.\n' >&2
-        printf 'Bump the shared server first (opencode-v2 input), or use opencode-native-trial.\n' >&2
+        printf 'Bump the shared server first (pkgs/opencode-native), or use opencode-native-trial.\n' >&2
         exit 1
       fi
     done
@@ -402,7 +320,6 @@
     export OPENCODE_REX_BLOCK="''${REX_BLOCK-}"
     export OPENCODE_CLI_NAME=opencode-native
     export OPENCODE_TUI_CHANNEL=prod
-    export OPENCODE_CLI_CONFIG_CONTENT="$(${pkgs.coreutils}/bin/cat ${nativeCliFile})"
     export RIP_GRAVEYARD="${config.ai-assistants.safeRm.graveyard.path}"
     export PATH="${config.ai-assistants.safeRm.package}/bin:''${PATH-}"
     unset GITHUB_TOKEN
@@ -424,7 +341,6 @@
     export OPENCODE_CLI_NAME=opencode-native-trial
     export OPENCODE_TUI_CHANNEL=native-preview
     export OPENCODE_DB=native-preview.db
-    export OPENCODE_CLI_CONFIG_CONTENT="$(${pkgs.coreutils}/bin/cat ${nativeCliFile})"
     export RIP_GRAVEYARD="${config.ai-assistants.safeRm.graveyard.path}"
     export PATH="${config.ai-assistants.safeRm.package}/bin:''${PATH-}"
     unset GITHUB_TOKEN
@@ -453,19 +369,6 @@
     ln -s ${nativeWrapperScript} $out/bin/opencode
     ln -s ${nativeWrapperScript} $out/bin/opencode-native
   '';
-
-  # The TypeScript launcher remains available as `opencode2`. It owns only that
-  # bin name, so the native wrapper is the sole owner of `bin/opencode`.
-  opencode2Package = pkgs.runCommand "opencode2" {} ''
-    mkdir -p $out/bin
-    ln -s ${launcher} $out/bin/opencode2
-  '';
-
-  # The shared server runs MCP/LSP and file snapshots; its own processes use the
-  # profile and system PATH, which already carry nixd, jj, git, nix and the
-  # formatters. The dev shell is only needed by agent tool shells, where
-  # agentShell loads it per call.
-  sharedServerExec = "${opencode}/bin/opencode serve --service --hostname 127.0.0.1 --port ${toString shared.webPort}";
 in {
   options.ai-assistants.opencode = {
     package = lib.mkOption {
@@ -475,7 +378,7 @@ in {
     };
 
     native = {
-      enable = lib.mkEnableOption "the isolated native trial client and the deployed native-cli.json overlay";
+      enable = lib.mkEnableOption "the isolated native trial client";
 
       package = lib.mkOption {
         type = lib.types.package;
@@ -500,7 +403,7 @@ in {
     ai-assistants.opencode.package = opencode;
 
     home.packages =
-      [opencode opencode2Package]
+      [opencode]
       ++ lib.optionals native.enable [nativeTrialWrapper];
 
     # The shared server every client attaches to. `serve --service` registers
@@ -510,7 +413,7 @@ in {
     # port are pinned here, for the Tailscale Serve target in
     # modules/system/homelab/opencode-web.nix. PATH must stay resolvable under
     # systemd because the server hands its environment to every bash tool it
-    # runs; the launcher prefixes the rm shim onto it.
+    # runs; the wrapper prefixes the rm shim onto it.
     systemd.user.services.opencode-web = {
       Unit = {
         Description = "OpenCode shared server (API and web UI)";
@@ -519,7 +422,7 @@ in {
       Service = {
         # The direct server command. The dev shell is not loaded here; agent
         # tool shells load it per call through agentShell.
-        ExecStart = sharedServerExec;
+        ExecStart = "${opencode}/bin/opencode serve --service --hostname 127.0.0.1 --port ${toString shared.webPort}";
         Environment = [
           "PATH=${config.home.profileDirectory}/bin:/run/wrappers/bin:/run/current-system/sw/bin"
         ];
@@ -551,7 +454,6 @@ in {
     xdg.configFile = {
       "${configDir}/opencode.jsonc".text = builtins.toJSON opencodeConfig;
       "${configDir}/cli.json".text = builtins.toJSON cliConfig;
-      "${configDir}/native-cli.json" = lib.mkIf native.enable {source = nativeCliFile;};
       "${configDir}/AGENTS.md".text = shared.combinedRules;
       "${configDir}/agents/code-simplifier.md".text = shared.codeSimplifierAgent;
       # The orchestrator is the read-only primary; the worker is the only
@@ -589,12 +491,10 @@ in {
           providers.off = quotaOffProviders;
         }
       );
-      "${configDir}/indicator-v2".source = ./zellij-indicator-v2;
       "${configDir}/seat-title".source = ./seat-title;
       "${configDir}/rex-seat".source = ./rex-seat;
       "${configDir}/seat-workers".source = ./seat-workers;
       "${configDir}/seat-orchestrator".source = ./seat-orchestrator;
-      "${configDir}/osc7577".source = "${osc7577Package}/share/opencode-osc7577";
     };
   };
 }

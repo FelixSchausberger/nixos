@@ -126,7 +126,7 @@ workspace.
    `~/.local/share/jjseat`) at `main@origin` with the description
    `<name>: started from main@origin`, runs `direnv allow` only when the
    workspace `.envrc` matches `main@origin`, creates the worker session through
-   the shared OpenCode API, then execs `opencode2 --session`. A named workspace
+   the shared OpenCode API, then execs `opencode --session`. A named workspace
    that already exists reopens when idle and refuses when a live process or
    OpenCode tab claim holds it. Filler collisions get `-2..-9`.
 
@@ -209,7 +209,7 @@ workspace.
 ## Commands
 
 ```text
-jjseat new [--no-exec] [name]         create/reopen, direnv allow, exec opencode2
+jjseat new [--no-exec] [name]         create/reopen, direnv allow, exec opencode
 jjseat open [--no-exec] [--force] <name>
                                       reopen an idle workspace; clear .done after
                                       a successful TUI exit

@@ -5,9 +5,7 @@
   pkgs,
   ...
 }: let
-  # Values both the V1 (opencode) and V2 (opencode2) configs need. Rendering them
-  # from one place keeps the two harnesses from drifting; the V2 module renders
-  # the isolated config from the same attrs this returns.
+  # Shared behavior definitions rendered into the OpenCode config.
   sharedBehaviors = config.ai-assistants.behaviors.definitions;
 
   # Render in priority order (lower first), with the attribute name as the
@@ -38,9 +36,8 @@
     hash = "sha256-Tmf8xoKNF0wxNvS+av3sOp6Pe0j2MwfeaxrUvlD9VFU=";
   };
 
-  # Merge repo-local skills with the vendored typst skills; the V1 skills
-  # option maps attr names to skill directory names, V2 takes the same
-  # directories as an ordered path list.
+  # Merge repo-local skills with the vendored typst skills; the config takes
+  # the same directories as an ordered path list.
   sharedSkills =
     lib.mapAttrs (name: _: ../skills + "/${name}") (builtins.readDir ../skills)
     // {
@@ -54,7 +51,7 @@
   # Flash 1017 at the max reasoning variant. Planning uses the same model
   # because agentic traffic is ~96% cache reads and GLM's cache-read price is
   # 87x higher, making a heavy GLM session cost 26x more. The root default is
-  # the same model without a variant because the V2 catalog default cannot
+  # the same model without a variant because the catalog default cannot
   # retain one; the primary agents below select theirs explicitly. Hidden
   # maintenance agents and subagents inherit the session model.
   #
@@ -65,7 +62,7 @@
   # `opencode-go` API-key integration on top shadows that connection, and once
   # the key expires the model fails as "not available in this session's
   # location" even though the workspace still has it enabled. API keys are for
-  # non-OpenCode clients; the V1 auth.json and account.json stores are deleted
+  # non-OpenCode clients; the auth.json and account.json stores are not used
   # and must not be recreated.
   model = "opencode-go/deepseek-v4.1-flash";
   agents = {
@@ -127,22 +124,18 @@
     };
   };
 
-  # Canonical ordered permission rules in the native V2 shape. V1 derives its
-  # grouped `permission` map from the shell rules; V2 consumes the array as-is.
-  # The trailing edit rule denies the primary checkout: rules resolve by last
-  # match, so it overrides the wildcard allow only for /per/etc/nixos paths.
-  # Empirically (scratch-config probes, 2026-09-21) the edit resource is the
-  # literal path string the model supplies: absolute paths match this rule,
-  # location-relative paths bypass it and stay allowed - but a session whose cwd
-  # is a jjseat workspace resolves relative paths there, not in the primary.
-  # The rule is defence in depth, not a boundary; working in a workspace is the
-  # real boundary. V1 cannot express path-scoped edit rules (its permission
-  # schema is a per-tool map), so the guard is V2-only there.
+  # Canonical ordered permission rules. The trailing edit rule denies the
+  # primary checkout: rules resolve by last match, so it overrides the wildcard
+  # allow only for /per/etc/nixos paths. Empirically (scratch-config probes,
+  # 2026-09-21) the edit resource is the literal path string the model supplies:
+  # absolute paths match this rule, location-relative paths bypass it and stay
+  # allowed - but a session whose cwd is a jjseat workspace resolves relative
+  # paths there, not in the primary. The rule is defence in depth, not a
+  # boundary; working in a workspace is the real boundary.
   # Shell rules are prefix slip-guardrails, not a sandbox: Wildcard.match
-  # anchors the literal command text, so an absolute store path, a shell
-  # wrapper (bash -c, env, nix shell -c) or a different first word (opencode2
-  # vs opencode) is a different resource. The seat and the owner marker are the
-  # boundary; these rules only catch a model slip.
+  # anchors the literal command text, so an absolute store path or a shell
+  # wrapper (bash -c, env, nix shell -c) is a different resource. The seat and
+  # the owner marker are the boundary; these rules only catch a model slip.
   permissionRules = [
     {
       action = "shell";

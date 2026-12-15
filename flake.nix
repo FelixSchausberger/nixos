@@ -189,37 +189,6 @@
     # nixpkgs because the Home Manager yazi module overrides it with
     # extraPackages, a shape the upstream flake package does not accept.
 
-    # OpenCode, pinned to a tag for reproducibility. The flake builds
-    # packages/cli as the `opencode2` binary; the fleet ships one harness, so
-    # nothing here depends on a V1 build being present.
-    #
-    # Tag, not a floating rev: only the v2 lineage ships the `packages/cli`
-    # build the launcher depends on (the `2.0` branch is a stale exploration
-    # snapshot without the opencode2 symlink). Bumps stay tag-only.
-    #
-    # v2.0.23 repaired the packaging defects that needed an overrideAttrs in
-    # the v2 module until then: nix/opencode.nix now generates shell
-    # completions with `--completions <shell>` instead of the `completion`
-    # subcommand upstream removed, whose empty output aborted installPhase.
-    #
-    # nix/opencode.nix records a fixed-output hash for a node_modules tree
-    # produced by `bun install` (nix/hashes.json). That output tracks the bun
-    # version, so the build must not inherit the floating `nixpkgs` input: a
-    # nixpkgs bump carrying a new bun changes node_modules/.bun and fails with
-    # a fixed-output hash mismatch, stalling the daily lock refresh. Use a
-    # rev-pinned nixpkgs, which the daily update cannot move. The pin is the
-    # v2.5.0 tag's own nixpkgs rev, so its bun and node_modules hash match the
-    # tagged release. The earlier v2.3.0 tag pinned bun 1.4.2, whose compiler
-    # resolves the `ws` re-export to the runtime's built-in and crashes the
-    # binary at startup, which is why the rev pin predates this bump.
-    nixpkgs-opencode2 = {
-      url = "github:NixOS/nixpkgs/e21fec321d73511849707a7585e4ea155ee4bf40";
-    };
-    opencode-v2 = {
-      url = "github:anomalyco/opencode/v2.5.1";
-      inputs.nixpkgs.follows = "nixpkgs-opencode2";
-    };
-
     # Yazi plugins
     yazi-clipboard = {
       url = "github:DreamMaoMao/clipboard.yazi";
