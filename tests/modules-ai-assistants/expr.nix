@@ -33,6 +33,16 @@
     if workmuxPackage == null
     then ""
     else workmuxPackage.text or "";
+  workmuxWorkerPackage =
+    lib.findFirst (pkg: (pkg.name or "") == "opencode-native-worker") null homeConfig.home.packages;
+  workmuxWorkerText =
+    if workmuxWorkerPackage == null
+    then ""
+    else workmuxWorkerPackage.text or "";
+  workmuxWorkerBin =
+    if workmuxWorkerPackage == null
+    then ""
+    else builtins.unsafeDiscardStringContext "${workmuxWorkerPackage}/bin/opencode-native-worker";
 in {
   # Test: MCP server definitions exist
   has_mcp_servers = builtins.length (builtins.attrNames mcpServers) > 0;
@@ -85,9 +95,15 @@ in {
   workmux_plugin_present = homeConfig.xdg.configFile ? "opencode/workmux-status";
   workmux_worktree_dir = lib.hasInfix "worktree_dir: ~/.local/share/wmseat/{project}" workmuxConfig;
   workmux_named_agent =
-    lib.hasInfix "command: opencode-native" workmuxConfig
+    workmuxWorkerBin
+    != ""
+    && lib.hasInfix "command: ${workmuxWorkerBin}" workmuxConfig
     && lib.hasInfix "type: opencode" workmuxConfig
-    && lib.hasInfix "OPENCODE_CONFIG_CONTENT: '{\"default_agent\":\"worker\"}'" workmuxConfig;
+    && !(lib.hasInfix "env:" workmuxConfig);
+  workmux_worker_wrapper_exports =
+    lib.hasInfix "export OPENCODE_CONFIG_CONTENT='{\"default_agent\":\"worker\"}'" workmuxWorkerText;
+  workmux_worker_wrapper_execs =
+    lib.hasInfix "exec opencode-native \"$@\"" workmuxWorkerText;
   workmux_panes_wired =
     lib.hasInfix "command: <agent>" workmuxConfig
     && lib.hasInfix "split: horizontal" workmuxConfig;

@@ -50,6 +50,8 @@
   workmux_setup_declined_all = true;
   workmux_setup_declined_skills_all = true;
   workmux_setup_state_present = true;
+  workmux_worker_wrapper_execs = true;
+  workmux_worker_wrapper_exports = true;
   workmux_worktree_dir = true;
   workmux_wrapper_execs_upstream = true;
   workmux_wrapper_guard = true;
