@@ -20,6 +20,16 @@
     exec ${upstreamWorkmux}/bin/workmux "$@"
   '';
 
+  # workmux renders a named agent's env map as `env K=V opencode-native ...`.
+  # In fish, env is a grc wrapper function (grc.wrap env in grc.fish), and
+  # running opencode-native through it fails with ENOTTY ("terminal I/O
+  # failed: Inappropriate ioctl for device"). This bash wrapper sets the same
+  # variable without invoking env or a fish function.
+  nativeWorker = pkgs.writeShellScriptBin "opencode-native-worker" ''
+    export OPENCODE_CONFIG_CONTENT='{"default_agent":"worker"}'
+    exec opencode-native "$@"
+  '';
+
   workmuxAgents = [
     "agy"
     "claude"
@@ -139,7 +149,7 @@
     )}
   '';
 in {
-  home.packages = [workmux];
+  home.packages = [workmux nativeWorker];
 
   xdg.configFile = {
     "workmux/config.yaml".text = ''
@@ -152,10 +162,8 @@ in {
         # Shared native client. opencode-native-trial is the fallback if the
         # runtime gate shows the shared server cannot apply the inline config.
         native-worker:
-          command: opencode-native
+          command: ${nativeWorker}/bin/opencode-native-worker
           type: opencode
-          env:
-            OPENCODE_CONFIG_CONTENT: '{"default_agent":"worker"}'
       agent: native-worker
       panes:
         - command: <agent>
