@@ -29,8 +29,8 @@ set -euo pipefail
 printf '%s\n' "$*" >>"$OPENCODE_STUB_LOG"
 case "$*" in
 "api get /api/info") printf '{}\n' ;;
-"api get /api/session/ses_orchestrator") printf '{"data":{"title":"plan the worker fleet with a long name"}}\n' ;;
-"api get /api/session/ses_other") printf '{"data":{"title":"other plan"}}\n' ;;
+"api get /api/session/ses_orchestrator") printf '{"data":{"title":"o: plan the worker fleet with a long name"}}\n' ;;
+"api get /api/session/ses_other") printf '{"data":{"title":"o: other plan"}}\n' ;;
 "api post /api/session -d "*)
 	count_file="$TMPDIR/opencode.count"
 	n=0
@@ -74,17 +74,21 @@ report="$TMPDIR/report-a.md"
 owner_a="$JJSEAT_BASE/task-a.owner"
 [ -f "$owner_a" ] || fail "spawn did not write the owner marker"
 grep -qx 'workspace=task-a' "$owner_a" || fail "owner marker has the wrong workspace"
+grep -qx 'task=task-a' "$owner_a" || fail "owner marker has the wrong task"
 grep -qx "report=$report" "$owner_a" || fail "owner marker has the wrong report"
 grep -qx 'orchestrator=ses_orchestrator' "$owner_a" || fail "owner marker has the wrong orchestrator"
 sid_a="$(sed -n 's/^session=//p' "$owner_a")"
 [ "$sid_a" = "ses_test1" ] || fail "first session id is not the stub's"
 
-# The session title names the orchestrator after the task, shortened to one
-# line; the metadata and the workspace slug stay task-only.
-grep -qF 'task-a · plan the worker fleet wi' "$OPENCODE_STUB_LOG" ||
-	fail "spawn did not title the worker with its orchestrator"
+# The session title carries the worker role prefix and names the orchestrator
+# after the task, shortened to one line with the orchestrator's own `o: `
+# prefix stripped; the metadata and the workspace slug stay task-only.
+grep -qE '"title": *"w: task-a · plan the worker fleet wi"' "$OPENCODE_STUB_LOG" ||
+	fail "spawn did not prefix and title the worker with its orchestrator"
 grep -qE '"task": *"task-a"' "$OPENCODE_STUB_LOG" || fail "spawn changed the task metadata"
 grep -qE '"workspace": *"task-a"' "$OPENCODE_STUB_LOG" || fail "spawn changed the workspace metadata"
+[ "$(jj --ignore-working-copy log --no-graph -r task-a@ -T 'description.first_line()')" = "task-a: started from main@origin" ] ||
+	fail "spawn changed the task-only workspace description"
 
 sqlite3 "$OPENCODE_DB" "insert into session_v2 values ('$sid_a', '$JJSEAT_BASE/ws-task-a', 'worker', null, 0, null);"
 
@@ -238,7 +242,8 @@ esac
 OPENCODE_SESSION_ID=ses_other JJSEAT_MAX_WORKERS=8 "$jjseat" spawn cap-c --brief "$brief" --report "$TMPDIR/cap-c.report" >/dev/null ||
 	fail "spawn under a second orchestrator was refused by the first one's cap"
 grep -qx 'orchestrator=ses_other' "$JJSEAT_BASE/cap-c.owner" || fail "spawn recorded the wrong orchestrator"
-grep -qF 'cap-c · other plan' "$OPENCODE_STUB_LOG" || fail "spawn did not read the second orchestrator's title"
+grep -qE '"title": *"w: cap-c · other plan"' "$OPENCODE_STUB_LOG" ||
+	fail "spawn did not read the second orchestrator's title"
 OPENCODE_SESSION_ID=ses_other JJSEAT_MAX_WORKERS=8 "$jjseat" spawn cap-d --brief "$brief" --report "$TMPDIR/cap-d.report" >/dev/null ||
 	fail "the second spawn under a second orchestrator was refused"
 printf '%s' "$("$jjseat" workers --json --orchestrator ses_other)" | jq -e '[.[].workspace] | sort == ["cap-c", "cap-d"]' >/dev/null ||

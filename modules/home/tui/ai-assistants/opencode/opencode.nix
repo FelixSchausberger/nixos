@@ -161,9 +161,10 @@
     # plugin's introduction in 1b6dda9. The render leak itself is upstream
     # (opentui #1493); until it is fixed the plugin must not come back.
     plugins = [
-      # Claims a jjseat once OpenCode names the root session. It runs
-      # `jjseat title`, which renames the workspace, its description and
-      # the Rex window in one guarded step; inert outside a Rex pane.
+      # Prefixes root session titles with their agent role (`o: `/`w: `) and,
+      # inside a Rex pane, claims a jjseat once OpenCode names the root
+      # session. It runs `jjseat title`, which renames the workspace, its
+      # description and the Rex window in one guarded step.
       seatTitleDir
       # Records the TUI's live claims for jjseat's one-writer guard. It
       # writes an empty claim outside a Rex pane, so a plain TUI still holds

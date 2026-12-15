@@ -126,8 +126,9 @@ you write are under `~/.local/state/opencode/orchestrator/`.
   report lives outside the orchestrator state directory, for example
   `~/.local/state/opencode/workers/<workspace>.md`, because the worker may not
   edit the orchestrator directory. The worker session title becomes
-  `<task> · <short orchestrator title>`, which marks its ownership in the
-  tab bar and the Workers picker; the workspace slug stays the bare task.
+  `w: <task> · <short orchestrator title>`, which marks its ownership in the
+  tab bar and the Workers picker; orchestrator sessions carry `o:` and the
+  workspace slug stays the bare task.
 - The worker runs in the background. The human opens its popup on demand with
   the Workers command (`ctrl+alt+w`, the palette, or `/workers`); do not open
   or focus it automatically. The owner marker is the one-writer guard.

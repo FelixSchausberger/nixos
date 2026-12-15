@@ -1,7 +1,7 @@
 {
   "name": "seat-title",
   "version": "0.1.0",
-  "description": "Claims a jj seat once OpenCode has a session title: runs `jjseat title`, which renames the jj workspace, its change description and the Rex window. Hand-rolled default export so the plugin needs no node_modules; server/rpc stubs so V2's loader resolves the directory without throwing.",
+  "description": "Prefixes root session titles with their agent role (o:/w:) and, in a Rex pane, claims a jj seat once OpenCode has a session title: runs `jjseat title`, which renames the jj workspace, its change description and the Rex window. Hand-rolled default export so the plugin needs no node_modules; server/rpc stubs so V2's loader resolves the directory without throwing.",
   "type": "module",
   "exports": {
     "./server": "./server.ts",
