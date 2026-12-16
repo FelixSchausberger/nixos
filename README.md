@@ -148,11 +148,9 @@ orchestrator runs `workmux remove <handle> --keep-branch` and `jj-tidy`; the
 fail-closed `pre_remove` hook requires PR state `MERGED`, and the W1
 `post_quarantine` hook moves worktree trash into the RIP graveyard. Scratch or
 manual seats use `WMSEAT_ALLOW_REMOVE=1 workmux remove <handle>` only on an
-empty PR list; `workmux merge` stays disabled. The retired jjseat plugins
-(`seat-title`, `seat-workers`, `seat-orchestrator`), `/done` command, owner/done
-markers, gc timer, report wake, Workers popup and Rex review chords are gone;
-`rex-seat` remains as the generic pane-claim bridge. Full lifecycle and safety
-rules are in the `workmux-seats` skill.
+empty PR list; `workmux merge` stays disabled. `rex-seat` is the generic
+pane-claim bridge for the workmux wrapper and the plan gate. Full lifecycle and
+safety rules are in the `workmux-seats` skill.
 
 ### Clean History Practices
 

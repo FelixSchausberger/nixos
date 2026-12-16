@@ -1,10 +1,9 @@
 {
-  config,
   inputs,
   pkgs,
   ...
 }: let
-  inherit (inputs.self.lib) personalInfo defaults;
+  inherit (inputs.self.lib) personalInfo;
 in {
   imports = [
     ../shells/fish/functions/jj.nix
@@ -19,7 +18,6 @@ in {
       ]
       ++ [
         inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.jj-lsp # Conflict resolution LSP for jj
-        inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.jjseat # Agent-seat workspace lifecycle
       ];
 
     programs.jujutsu = {
@@ -69,30 +67,6 @@ in {
           "only_if(condition, revisions)" = "revisions & descendants(ancestors(condition))";
           "immutable_heads()" = "builtin_immutable_heads() | only_if(not_default(), other_workspaces())";
         };
-      };
-    };
-
-    # Reclaim jjseat seats daily. The script fetches, classifies against
-    # main@origin, and removes only empty or absorbed seats with no live process
-    # or recent session. It is the only workspace reclaimer now that the old
-    # timer is gone.
-    systemd.user.services.jjseat-gc = {
-      Unit = {
-        Description = "Reclaim finished jjseat workspaces";
-        ConditionPathIsDirectory = defaults.paths.nixosConfig;
-      };
-      Service = {
-        Type = "oneshot";
-        WorkingDirectory = defaults.paths.nixosConfig;
-        ExecStart = "${inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.jjseat}/bin/jjseat gc";
-        Environment = ["RIP_GRAVEYARD=${config.ai-assistants.safeRm.graveyard.path}"];
-      };
-    };
-    systemd.user.timers.jjseat-gc = {
-      Install.WantedBy = ["timers.target"];
-      Timer = {
-        OnCalendar = "daily";
-        Persistent = true;
       };
     };
   };

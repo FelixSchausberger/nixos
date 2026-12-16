@@ -38,10 +38,9 @@ writeShellApplication {
       [ "$bm" = "main" ] && continue
 
       # Audit baselines deliberately point at main@origin; deleting one would
-      # break the next incremental audit's diff. A done/<workspace> bookmark is
-      # the jj-visible tag jjseat writes at /done; its content is merged by
-      # definition, so without this guard the next tidy would delete the tag
-      # before the seat is reclaimed.
+      # break the next incremental audit's diff. A done/<workspace> bookmark
+      # marks a finished seat; its content is merged by definition, so without
+      # this guard the next tidy would delete the tag.
       case "$bm" in audit/* | done/*) continue ;; esac
 
       # Remote branch still exists on origin -> active work, keep it.
@@ -72,7 +71,7 @@ writeShellApplication {
     #     history (e.g. as second parent of a GitHub merge-commit node),
     #     and rewriting them cascades into main and every descendant
     #   - carries no active remote bookmark (in-flight PR) and no
-    #     done/<workspace> tag (jjseat's finished-seat bookmark)
+    #     done/<workspace> finished-seat tag
     #   - single parent (merge-node absorption semantics are ambiguous)
     #   - childless (dropping a parent rewrites all of its children)
     #   - fully absorbed: every path it touches is identical between

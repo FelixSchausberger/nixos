@@ -178,8 +178,7 @@
       flake = false;
     };
 
-    # Parallel agent worktree manager, pinned to the tag evaluated for the
-    # additive seat trial beside jjseat.
+    # Parallel agent worktree manager for seat isolation.
     workmux = {
       url = "github:raine/workmux/v0.1.287";
       inputs.nixpkgs.follows = "nixpkgs";

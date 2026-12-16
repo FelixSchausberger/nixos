@@ -10,8 +10,8 @@
   upstreamWorkmux = inputs.workmux.packages.${system}.default;
 
   # Pinned workmux renames a removed worktree to a quarantine path and then
-  # recursively deletes it, silently dropping ignored and untracked files that
-  # jjseat's reclaim preserved in the rip graveyard. The patch adds a
+  # recursively deletes it, silently dropping ignored and untracked files
+  # instead of moving them to the rip graveyard. The patch adds a
   # post_quarantine hook that runs after quarantine and Git/jj cleanup instead
   # of that delete; when configured, a hook failure or a leftover quarantine
   # directory fails closed without deleting it.
