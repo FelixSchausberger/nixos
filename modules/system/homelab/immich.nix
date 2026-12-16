@@ -71,6 +71,9 @@ in {
       environment.IMMICH_METRICS = "true";
     };
 
+    # Redis 8.12 warns on Event loop cycle off-CPU time; this cache does not need the latency diagnostic.
+    services.redis.servers.immich.settings."off-cpu-tracking" = false;
+
     # Thumbnail serving is CPU-bound; 3 cores prevents request queuing under load.
     # Memory limits sized for 16GB host leaving headroom for ZFS ARC and other services.
     # BindReadOnlyPaths exposes the curated photo library read-only. Immich

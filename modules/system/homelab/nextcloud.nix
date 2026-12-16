@@ -279,6 +279,8 @@ in {
 
     services.redis.servers.nextcloud.settings = {
       maxmemory = "256mb";
+      # Redis 8.12 warns on Event loop cycle off-CPU time; this cache does not need the latency diagnostic.
+      "off-cpu-tracking" = false;
       # noeviction ensures Redis never silently drops file-lock keys under memory pressure.
       # allkeys-lru would evict active locks, causing Obsidian save conflicts.
       "maxmemory-policy" = "noeviction";
