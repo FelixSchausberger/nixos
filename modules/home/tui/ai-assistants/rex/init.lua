@@ -60,11 +60,13 @@ if debug ~= nil and debug.getinfo ~= nil then
   end
 end
 
--- Plannotator plan gate and annotation. The module is installed from the
--- package's own `rex install --print` output; a missing module leaves the rest
--- of the keymap loading (the Windows client has no Linux binary). The Windows
--- bundled server sets no HOME, so its config file's own directory joins
--- package.path where the activation deploys plannotator/annotate.lua.
+-- Plannotator annotation. The module is installed from the package's own
+-- `rex install --print` output; a missing module leaves the rest of the keymap
+-- loading (the Windows client has no Linux binary). The Windows bundled server
+-- sets no HOME, so its config file's own directory joins package.path where
+-- the activation deploys plannotator/annotate.lua. Plan review is a dedicated
+-- action below because the orchestrator announces a per-session plan path
+-- rather than the focused pane's folder.
 package.path = home .. "/.config/rex/?.lua;" .. package.path
 if config_dir ~= nil and config_dir ~= "" then
   package.path = config_dir .. "/?.lua;" .. package.path
@@ -75,10 +77,9 @@ if plannotator_ok then
     placement = "popup",
     toggle = true,
     resume = false,
-    keys = {
-      annotate_gate = "ctrl+alt+g",
-      annotate_find = "ctrl+alt+s",
-    },
+    -- Annotate actions stay in the command palette; no direct Annotate keys
+    -- are bound, leaving every ctrl+alt chord to this keymap.
+    keys = false,
   }
 else
   rex.log("debug", "plannotator: " .. tostring(plannotator))
@@ -208,6 +209,23 @@ local function focused_root(ctx)
   return block_cwd(ctx.block_id)
 end
 
+-- The OpenCode session shown by the focused terminal block, from the
+-- program-resume record the TUI reports (the record carries the session id). A
+-- plain shell or another program has no record and yields nil.
+local function plan_session(ctx)
+  if ctx == nil or ctx.block_id == nil then return nil end
+  local root = focused_root(ctx)
+  if root == nil then return nil end
+  local script = [=[
+rex block call -b "$1" program_resume_records | sed -n 's/.*"--session",[[:space:]]*"\(ses_[A-Za-z0-9][A-Za-z0-9]*\)".*/\1/p' | head -1
+]=]
+  local out = rex.exec.session(
+    { "sh", "-c", script, "sh", ctx.block_id },
+    { cwd = root, timeout = 5 })
+  if out == nil or not out.ok then return nil end
+  return (out.output or ""):match("^%s*(ses_[A-Za-z0-9]+)")
+end
+
 -- The floating terminal blocks of the current session as { layer_id, block_id,
 -- label } rows, in the order session.view reports them.
 local function floating_blocks()
@@ -293,6 +311,141 @@ local function close_floating(layer_id)
   if err ~= nil then error(err, 0) end
 end
 
+-- The plan gate opens a Markdown document from the focused OpenCode
+-- session's orchestrator directory (plan.md first/default, picker for extra
+-- files). The focused block names the OpenCode session, so the review result
+-- posts only to that session; the review runs in a floating layer whose shell
+-- wrapper waits for the gate result and exits, closing the layer.
+rex.action{
+  name = "plan_review",
+  title = "Review plan",
+  run = function(ctx)
+    local open = find_floating("plan-review")
+    if open ~= nil then
+      close_floating(open)
+      return
+    end
+    local root, err = focused_root(ctx)
+    if root == nil then error(err or "No working directory in the focused pane", 0) end
+    local sid = plan_session(ctx)
+    if sid == nil or not sid:match("^ses_[A-Za-z0-9]+$") then
+      error("Focus the OpenCode orchestrator conversation that wrote the plan", 0)
+    end
+    local dir_script = [=[
+printf %s "${XDG_STATE_HOME:-$HOME/.local/state}/opencode/orchestrator/$1"
+]=]
+    local dir_out = rex.exec.session(
+      { "sh", "-c", dir_script, "sh", sid },
+      { cwd = root, timeout = 5 })
+    if dir_out == nil or not dir_out.ok then
+      error("Cannot resolve the plan directory for session " .. sid, 0)
+    end
+    local dir = (dir_out.output or ""):match("^%s*([^\n]+)") or ""
+    dir = dir:gsub("%s+$", "")
+    if dir == "" or dir:sub(1, 1) ~= "/" then
+      error("Invalid plan directory for session " .. sid, 0)
+    end
+    local dir_ok = rex.exec.session(
+      { "test", "-d", dir },
+      { cwd = root, timeout = 5 })
+    if dir_ok == nil or not dir_ok.ok then
+      error("No plan directory at " .. dir .. " for session " .. sid, 0)
+    end
+    local list_script = [=[
+find "$1" -mindepth 1 -maxdepth 1 -type f -name '*.md' -printf '%f\n' | LC_ALL=C sort
+]=]
+    local list_out = rex.exec.session(
+      { "sh", "-c", list_script, "sh", dir },
+      { cwd = root, timeout = 5 })
+    if list_out == nil or not list_out.ok then
+      error("Cannot list Markdown documents in " .. dir, 0)
+    end
+    local names = {}
+    for name in (list_out.output or ""):gmatch("[^\r\n]+") do
+      if name ~= "" then names[#names + 1] = name end
+    end
+    local docs = {}
+    for _, name in ipairs(names) do
+      if name == "plan.md" then docs[#docs + 1] = { name = name, path = dir .. "/" .. name } end
+    end
+    for _, name in ipairs(names) do
+      if name ~= "plan.md" then docs[#docs + 1] = { name = name, path = dir .. "/" .. name } end
+    end
+    if #docs == 0 then
+      error("No Markdown plans in " .. dir .. " for session " .. sid, 0)
+    end
+    local plan
+    if #docs == 1 then
+      plan = docs[1].path
+    else
+      local items = {}
+      for _, doc in ipairs(docs) do
+        items[#items + 1] = {
+          id = doc.path,
+          title = doc.name,
+          subtitle = (doc.name == "plan.md" and "default plan" or nil),
+        }
+      end
+      local choice = rex.ui.pick{ title = "Review plan or document", items = items }
+      if choice == nil then return end
+      for _, doc in ipairs(docs) do
+        if doc.path == choice then
+          plan = doc.path
+          break
+        end
+      end
+      if plan == nil then return end
+    end
+    local wrapper = [=[
+plan=$1
+session=$2
+dir=$(mktemp -d "${TMPDIR:-/tmp}/plan-review.XXXXXX") || exit 1
+result="$dir/result.json"
+trap 'rm -rf "$dir"' EXIT
+plannotator-tui rex pane open "$plan" --gate --result-file "$result" || true
+if [ ! -f "$result" ]; then exit 0; fi
+decision=$(jq -r '.decision // empty' "$result" 2>/dev/null) || decision=
+feedback=$(jq -r '.feedback // empty' "$result" 2>/dev/null) || feedback=
+text=
+case "$decision" in
+  approved|approved-with-notes)
+    if [ -n "$feedback" ]; then
+      text="The human approved $plan with notes:
+
+$feedback"
+    else
+      text="The human approved $plan."
+    fi
+    ;;
+  annotated)
+    text="The human reviewed $plan with notes:
+
+$feedback"
+    ;;
+  *)
+    exit 0
+    ;;
+esac
+payload=$(jq -n --arg text "$text" '{text: $text, delivery: "queue"}') || exit 1
+opencode api post "/api/session/$session/prompt" -d "$payload" || exit 1
+]=]
+    local layer, lerr = rex.session.new_layer{
+      bounds = { 0.04, 0.04, 0.92, 0.92 },
+      focus = true,
+      layout = rex.layout.block{
+        flavor = shell,
+        label = "plan-review",
+        options = {
+          cwd = root,
+          command = { "sh", "-c", wrapper, "sh", plan, sid },
+        },
+      },
+    }
+    if layer == nil then error(lerr, 0) end
+    return layer
+  end,
+}
+
 rex.action{
   name = "jj_overview",
   title = "jj overview",
@@ -351,6 +504,7 @@ rex.action{
   end,
 }
 
+rex.bind("ctrl+alt+p", "plan_review")
 rex.bind("ctrl+alt+j", "jj_overview")
 rex.bind("ctrl+alt+k", "show_keys")
 

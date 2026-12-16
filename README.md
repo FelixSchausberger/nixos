@@ -133,6 +133,11 @@ Workmux creates the jj workspace/bookmark, the `wm-<task>` Rex window with the
 `workmux-status` plugin outside `plugins/`). The `workmux` wrapper resolves a
 missing `REX_BLOCK` from the live `rex-seat` claim for the session and defaults
 `REX_SERVER`; without a claim it refuses rather than falling back to tmux.
+When a plan is ready, the orchestrator writes
+`~/.local/state/opencode/orchestrator/<session-id>/plan.md` and announces it;
+`ctrl+alt+p` opens `plan.md` (other `.md` files in that directory appear in a
+picker with `plan.md` first/default) and queues the decision to the same
+OpenCode session.
 
 The worker runs `jjwork` once in its worktree, implements the brief, validates
 with `nix fmt` and the heavy checks through the host's single slot, runs
@@ -149,7 +154,7 @@ fail-closed `pre_remove` hook requires PR state `MERGED`, and the W1
 `post_quarantine` hook moves worktree trash into the RIP graveyard. Scratch or
 manual seats use `WMSEAT_ALLOW_REMOVE=1 workmux remove <handle>` only on an
 empty PR list; `workmux merge` stays disabled. `rex-seat` is the generic
-pane-claim bridge for the workmux wrapper and the plan gate. Full lifecycle and
+pane-claim bridge for the workmux wrapper. Full lifecycle and
 safety rules are in the `workmux-seats` skill.
 
 ### Clean History Practices

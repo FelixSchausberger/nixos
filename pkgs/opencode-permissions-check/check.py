@@ -140,12 +140,22 @@ def main():
         "workmux wait *",
         "tuicr review list *",
         "tuicr review comments *",
-        "plannotator-tui rex open *--gate*",
         "gh pr view *",
         "gh pr checks *",
         "gh pr list *",
     ):
         expect_rule(orchestrator, "shell", resource, "allow", "orchestrator")
+
+    # The plan gate is opened by the human's Rex shortcut; the orchestrator
+    # never launches plannotator itself.
+    if any(
+        item.get("action") == "shell"
+        and item.get("effect") == "allow"
+        and "plannotator" in (item.get("resource") or "")
+        for item in orchestrator
+    ):
+        fail("orchestrator allows a plannotator command")
+    ok("orchestrator cannot launch plannotator itself")
 
     # jjpush stays the only landing path: removal keeps the branch, merge,
     # rebase and run have no allow, and a force flag never reaches an allow.

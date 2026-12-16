@@ -104,6 +104,10 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   directory (for example `~/.local/state/opencode/workers/<task>.md`) because
   the worker may not edit that directory. Machine state is `workmux list --json`
   and `workmux status --json`; do not poll or sleep.
+  Plan review is human-opened: the orchestrator writes the plan to
+  `~/.local/state/opencode/orchestrator/<session-id>/plan.md` and announces
+  it; `ctrl+alt+p` opens `plan.md` (or offers a picker for other `.md` files
+  beside it) and queues the decision to that session.
 - Run `jjwork` at session start. The worker implements within the brief,
   validates with `nix fmt` and the heavy checks through the host's single slot,
   refreshes `REVIEW.md` with `/review` in the worktree root, writes the report,
@@ -133,11 +137,12 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   `pre_merge` hook. The W1 `post_quarantine` hook moves the worktree trash into
   the shared RIP graveyard; restore with `rip -s` and `rip -u <graveyard path>`.
 - `rex-seat` is the minimal generic Rex pane-claim bridge the workmux wrapper
-  and the plan-gate block lookup read; `workmux-status` reports pane status.
+  reads; `workmux-status` reports pane status.
   Do not use plannotator's git code review. The Rex Annotate module is vendored
   (`pkgs/plannotator-tui/annotate.nix`): the pinned generator hands Rex a raw
   block id in the session position, where only a namespaced full block ID
-  resolves, so the shortcut must not be regenerated.
+  resolves, so the shortcut must not be regenerated. The module binds no keys
+  (`keys = false`); its Annotate actions stay in the Rex command palette.
 - Agents run as the owning user and never need `sudo`: deploys happen through
   comin (origin `main`, `switch`) or `jjtest` (testing bookmark,
   `switch-to-configuration test`); rebuild validation commands stay with the

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assert the Rex bindings, Annotate wiring, review command and orchestrator workflow."""
+"""Assert the plan gate picker wiring, Rex bindings, Annotate wiring and orchestrator workflow."""
 import re
 import sys
 
@@ -50,6 +50,14 @@ def main():
             fail("init.lua binds %r explicitly" % key)
     ok("Ctrl+D and Cmd+D are unbound so the key reaches the focused TUI")
 
+    for token in ("--block", "PLANNOTATOR_TUI_REX_BLOCK"):
+        if token in text:
+            fail("init.lua still uses block delivery %r" % token)
+    ok("plan review does not use block delivery")
+
+    if binds.get("ctrl+alt+p") != ["plan_review"]:
+        fail("ctrl+alt+p is not bound once to plan_review")
+    ok("ctrl+alt+p opens plan_review")
     for key, action in (
         ("ctrl+alt+j", "jj_overview"),
         ("ctrl+alt+k", "show_keys"),
@@ -59,22 +67,94 @@ def main():
             fail("%s is not bound to %s" % (key, action))
         ok("%s is bound to %s" % (key, action))
 
-    for name in ("jj_overview", "show_keys"):
+    for name in ("jj_overview", "show_keys", "plan_review"):
         if 'name = "%s"' % name not in text:
             fail("%s action is missing" % name)
-    ok("generic Rex actions survive")
+    ok("generic and plan-review Rex actions survive")
 
     annotate = dict(re.findall(r'(annotate_\w+)\s*=\s*"([^"]+)"', text))
-    if annotate.get("annotate_gate") != "ctrl+alt+g":
-        fail("plannotator annotate_gate is %r, not ctrl+alt+g" % annotate.get("annotate_gate"))
-    if annotate.get("annotate_find") != "ctrl+alt+s":
-        fail("plannotator annotate_find is %r, not ctrl+alt+s" % annotate.get("annotate_find"))
-    ok("plannotator annotate keys are intact")
-
-    for action, key in annotate.items():
+    if annotate:
+        fail("plannotator annotate keys are still overridden: %s" % ", ".join(sorted(annotate)))
+    if not re.search(r'plannotator\.setup\{[^}]*keys\s*=\s*false', text):
+        fail("plannotator setup does not disable direct keys with keys = false")
+    for key in ("ctrl+alt+g", "ctrl+alt+s"):
         if key in binds:
-            fail("plannotator %s key %r collides with %s" % (action, key, ", ".join(binds[key])))
-    ok("no plannotator key collides with a Rex binding")
+            fail("freed Annotate chord %s is still bound" % key)
+    ok("plannotator binds no direct keys and keeps its actions in the palette")
+
+    # plan_review resolves the focused OpenCode session from the block's
+    # program-resume record, derives the orchestrator's per-session plan path
+    # on the session host, opens plannotator's Rex pane gate with a result file
+    # in a floating layer, and queues the decision only to that session.
+    plan_session_fn = lua_function(text, "plan_session")
+    if plan_session_fn is None:
+        fail("plan_session is missing")
+    for token in (
+        "program_resume_records",
+        '"--session"',
+        "ses_[A-Za-z0-9]",
+        "rex.exec.session",
+        "head -1",
+    ):
+        if token not in plan_session_fn:
+            fail("plan_session is missing %s" % token)
+    ok("plan_session reads the focused block's OpenCode session record")
+
+    plan_start = text.find('name = "plan_review"')
+    if plan_start < 0:
+        fail("plan_review is missing")
+    plan_end = text.find("rex.action{", plan_start)
+    plan_block = text[plan_start:] if plan_end < 0 else text[plan_start:plan_end]
+    for token in (
+        'find_floating("plan-review")',
+        "close_floating(open)",
+        "plan_session(ctx)",
+        "XDG_STATE_HOME:-$HOME/.local/state",
+        "/opencode/orchestrator/",
+        "plan.md",
+        'test", "-d"',
+        "No plan directory at ",
+        "find \"$1\" -mindepth 1 -maxdepth 1 -type f -name '*.md'",
+        "LC_ALL=C sort",
+        "No Markdown plans in ",
+        'name == "plan.md"',
+        "#docs == 0",
+        "#docs == 1",
+        "rex.ui.pick{",
+        "default plan",
+        "items = items",
+        "choice == nil",
+        "doc.path == choice",
+        'sub(1, 1) ~= "/"',
+        'mktemp -d "${TMPDIR:-/tmp}/plan-review.XXXXXX"',
+        "trap",
+        'plannotator-tui rex pane open "$plan" --gate --result-file "$result"',
+        "jq -r '.decision // empty'",
+        "jq -r '.feedback // empty'",
+        "approved",
+        "annotated",
+        "The human approved $plan.",
+        "The human approved $plan with notes:",
+        "The human reviewed $plan with notes:",
+        "jq -n --arg text",
+        'delivery: "queue"',
+        "opencode api post",
+        '"/api/session/$session/prompt"',
+        'label = "plan-review"',
+    ):
+        if token not in plan_block:
+            fail("plan_review is missing %r" % token)
+    if "on_completion" in plan_block:
+        fail("plan_review sets on_completion; the layer must close when the review finishes")
+    for token in ("--block", "PLANNOTATOR_TUI_REX_BLOCK", "--paste"):
+        if token in plan_block:
+            fail("plan_review uses block/paste delivery %r" % token)
+    if "folder" in plan_block.lower():
+        fail("plan_review offers a folder review row")
+    for token in ("find_floating_layer", "find_floating_process"):
+        if token in plan_block:
+            fail("plan_review toggles by process instead of the plan-review label")
+    ok("plan_review toggles by label, picks a session document and posts to that session")
 
     if 'placement = "popup"' not in text:
         fail("init.lua does not keep Annotate on popup placement")
@@ -180,11 +260,22 @@ def main():
 
     # The orchestrator prompt describes the workmux workflow and leaves review
     # to the human.
-    for token in ("press ctrl+alt+r", "review is ready", "rex do", "worker_review", "/done"):
+    for token in (
+        "press ctrl+alt+r",
+        "review is ready",
+        "rex do",
+        "worker_review",
+        "/done",
+        "plannotator-tui rex open",
+        "--placement popup --gate",
+        "--block",
+    ):
         if token in orchestrator:
             fail("the orchestrator prompt still mentions %r" % token)
     if re.search(r'resource:\s*"[^"]*worker_review[^"]*"', orchestrator):
         fail("the orchestrator permissions still allow worker_review")
+    if re.search(r'resource:\s*"[^"]*plannotator[^"]*"', orchestrator):
+        fail("the orchestrator permissions still allow plannotator")
     if re.search(r'resource:\s*"tuicr review add \*"', orchestrator):
         fail("the orchestrator can still add review comments")
     for token in (
@@ -195,13 +286,18 @@ def main():
         "jj-tidy",
         "workmux sidebar",
         "dashboard",
-        "OPENCODE_SESSION_ID",
-        "rex-seat",
-        "--placement popup --gate",
+        "printenv OPENCODE_SESSION_ID",
+        "~/.local/state/opencode/orchestrator/<session-id>/plan.md",
+        "Plan is ready and awaiting review; press ctrl+alt+p.",
+        "Additional review Markdown documents may be written beside `plan.md`",
+        "picker when other `.md` files exist.",
+        "press ctrl+alt+p again.",
+        "naming the reviewed file path",
+        "Do not use plannotator's git code review.",
     ):
         if token not in orchestrator:
             fail("the orchestrator prompt lost %r" % token)
-    ok("the orchestrator prompt describes the workmux workflow and gate")
+    ok("the orchestrator prompt describes the workmux workflow and shortcut plan gate")
 
     stat_lines = re.findall(r"jj diff --stat([^\n`]*)", command)
     if not stat_lines:
