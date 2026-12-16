@@ -58,8 +58,8 @@ in {
       # rdxt renders Markdown in-process; no external renderer is installed.
       home.packages = [inputs.self.packages.${system}.rex-doc plannotator];
 
-      # The plan gate and annotate actions load this module from init.lua; the
-      # package's binary is on PATH for the launchers.
+      # The Annotate actions load this module from init.lua with keys off; the
+      # package's binary is on PATH for the plan review and annotation launchers.
       xdg.configFile."rex/plannotator/annotate.lua".source = annotateModule;
 
       # Rex installs the skill for OpenCode (no hook is available for it yet).

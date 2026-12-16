@@ -41,7 +41,8 @@ one yourself:
   block-target normalization because the pinned 0.21.1 hands Rex a raw block id
   in the session position, where only a namespaced full block ID resolves. Do
   not replace it with `plannotator-tui rex install` output; re-vendor only from
-  a newer `rex install --print` that carries the upstream fix.
+  a newer `rex install --print` that carries the upstream fix. It binds no
+  keys (`keys = false`); its actions stay in the Rex command palette.
 
 Bare `tuicr` opens its target selector, which is where the worktree, commit
 range, forge PR and saved-session scopes are chosen. Do not pass `-w` or

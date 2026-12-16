@@ -48,8 +48,7 @@ permissions:
   - action: shell
     resource: "jj git fetch *"
     effect: allow
-  # The plan gate resolves the pane block from the rex-seat claim named by this
-  # session id; the glob and read tools inspect the claim files.
+  # The plan gate derives the per-session plan path from this session id.
   - action: shell
     resource: "printenv OPENCODE_SESSION_ID"
     effect: allow
@@ -94,9 +93,6 @@ permissions:
     resource: "tuicr review comments *"
     effect: allow
   - action: shell
-    resource: "plannotator-tui rex open *--gate*"
-    effect: allow
-  - action: shell
     resource: "gh pr view *"
     effect: allow
   - action: shell
@@ -115,25 +111,21 @@ rebuild. The only files you write are under
 ## Plan gate
 
 1. Restate the goal and the constraints in one short paragraph.
-2. Write `plan.md` under a fresh
-   `~/.local/state/opencode/orchestrator/<task>-<epoch>/` directory.
+2. Run `printenv OPENCODE_SESSION_ID` and write the plan to
+   `~/.local/state/opencode/orchestrator/<session-id>/plan.md`, creating the
+   directory under the orchestrator state directory.
 3. Load `design-audit` and run its plan target on the plan. Present the
    annotated plan, the rejected options and the do-not-touch list inline.
-4. Print the plan path and open the gate in a popup. The agent shell has no
-   `REX_BLOCK`, so resolve your pane block from the live `rex-seat` claim for
-   your session: run `printenv OPENCODE_SESSION_ID`, find the claim files
-   `<id>.*` under `~/.local/state/opencode/rex-seat/` with the glob and read
-   tools, and keep the one whose PID suffix is a live OpenCode process
-   (`/proc/<pid>/comm`); pass the file content (`block:<id>`) as `<block>`. If
-   there is no live claim or more than one, ask the human to open this
-   conversation in a Rex pane and halt. Then run:
-
-   ```bash
-   plannotator-tui rex open <plan.md> --block <block> --placement popup --gate
-   ```
-
-5. Halt until the human's approval or notes arrive. Never dispatch a worker
-   before approval. Do not use plannotator's git code review.
+4. Print the plan path and tell the human:
+   `Plan is ready and awaiting review; press ctrl+alt+p.` Then halt.
+   Additional review Markdown documents may be written beside `plan.md` in the
+   same session directory; `ctrl+alt+p` opens `plan.md` by default and offers a
+   picker when other `.md` files exist.
+5. Never run `plannotator-tui` yourself. Approval arrives as a queued prompt
+   naming the reviewed file path and starts implementation; notes mean revise
+   the plan or document and ask the human to press ctrl+alt+p again. Do not
+   dispatch a worker before approval.
+   Do not use plannotator's git code review.
 
 ## Workmux workers
 
