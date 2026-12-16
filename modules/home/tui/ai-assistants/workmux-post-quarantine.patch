@@ -1,0 +1,625 @@
+--- a/src/cli.rs
++++ b/src/cli.rs
+@@ -1237,6 +1237,7 @@
+                 source_name,
+                 parent_session,
+                 source_id,
++                &cfg,
+             )
+         }
+         Commands::Add {
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -944,6 +944,11 @@
+     #[serde(default)]
+     pub pre_remove: Option<Vec<String>>,
+ 
++    /// Commands to run after the worktree is quarantined, instead of deleting
++    /// the quarantine directory (e.g., moving it to a trash/graveyard).
++    #[serde(default)]
++    pub post_quarantine: Option<Vec<String>>,
++
+     /// The agent command to use (e.g., "claude", "gemini")
+     #[serde(default)]
+     pub agent: Option<String>,
+@@ -3332,6 +3337,8 @@
+         merged.post_create = merge_vec_with_placeholder(self.post_create, project.post_create);
+         merged.pre_merge = merge_vec_with_placeholder(self.pre_merge, project.pre_merge);
+         merged.pre_remove = merge_vec_with_placeholder(self.pre_remove, project.pre_remove);
++        merged.post_quarantine =
++            merge_vec_with_placeholder(self.post_quarantine, project.post_quarantine);
+ 
+         // File config with placeholder support
+         merged.files = FileConfig {
+@@ -3907,6 +3914,22 @@
+ #   - cp -r test-results/ "$WM_PROJECT_ROOT/artifacts/$WM_HANDLE/"
+ #   - "<cleanup-node-modules>"
+ 
++# Commands to run after the worktree is quarantined instead of deleting the
++# quarantine directory. The quarantine directory must be gone after the hooks
++# succeed; cleanup fails without deleting it when a hook fails or leaves it in
++# place. If no hook is configured, the quarantine directory is deleted.
++# Use "<global>" to inherit from global config.
++# Set to empty list to disable: `post_quarantine: []`
++# Environment variables available:
++#   - WORKMUX_HANDLE / WM_HANDLE: The worktree handle
++#   - WM_QUARANTINE_PATH: Absolute path of the quarantined worktree
++#   - WM_WORKTREE_PATH: Absolute path of the original worktree
++#   - WM_PROJECT_ROOT: Absolute path of the main project directory
++#   - WM_BRANCH_NAME: The branch name being removed
++# post_quarantine:
++#   - "<global>"
++#   - mv "$WM_QUARANTINE_PATH" "$HOME/.local/share/trash/$WM_HANDLE"
++
+ #-------------------------------------------------------------------------------
+ # Files
+ #-------------------------------------------------------------------------------
+@@ -5108,6 +5131,44 @@
+         );
+     }
+ 
++    #[test]
++    fn post_quarantine_parses_and_merges_like_other_hooks() {
++        let parsed: Config =
++            serde_yaml::from_str("post_quarantine:\n  - echo one\n  - echo two").unwrap();
++        assert_eq!(
++            parsed.post_quarantine,
++            Some(vec!["echo one".to_string(), "echo two".to_string()])
++        );
++
++        let global = Config {
++            post_quarantine: Some(vec!["echo global".to_string()]),
++            ..Default::default()
++        };
++        let inherited = global.clone().merge(Config::default());
++        assert_eq!(inherited.post_quarantine, global.post_quarantine);
++
++        let project = Config {
++            post_quarantine: Some(vec![
++                "<global>".to_string(),
++                "echo project".to_string(),
++            ]),
++            ..Default::default()
++        };
++        assert_eq!(
++            global.clone().merge(project).post_quarantine,
++            Some(vec!["echo global".to_string(), "echo project".to_string()])
++        );
++
++        let replaced = Config {
++            post_quarantine: Some(vec!["echo only".to_string()]),
++            ..Default::default()
++        };
++        assert_eq!(
++            global.merge(replaced).post_quarantine,
++            Some(vec!["echo only".to_string()])
++        );
++    }
++
+     #[test]
+     fn window_placement_project_overrides_global() {
+         let global = Config {
+--- a/src/remote/portable.rs
++++ b/src/remote/portable.rs
+@@ -85,6 +85,7 @@
+         panes: config.panes.clone(),
+         post_create: config.post_create.clone(),
+         pre_remove: config.pre_remove.clone(),
++        post_quarantine: config.post_quarantine.clone(),
+         agent: config.agent.clone(),
+         agents: config.agents.clone(),
+         agent_type: config.agent_type.clone(),
+--- a/src/workflow/cleanup_retry.rs
++++ b/src/workflow/cleanup_retry.rs
+@@ -65,6 +65,36 @@
+         })
+     }
+ 
++    pub fn path(&self) -> &Path {
++        &self.path
++    }
++
++    /// Finish cleanup after a post-quarantine hook moved the directory:
++    /// verify the quarantine path is gone and clear the pending record without
++    /// deleting anything. Fails closed when the quarantine directory remains.
++    pub fn finish_after_hook(self) -> Result<()> {
++        match std::fs::symlink_metadata(&self.path) {
++            Ok(_) => anyhow::bail!(
++                "post_quarantine hook succeeded but quarantine path still exists at {}; refusing to delete it (pending cleanup record retained at {})",
++                self.path.display(),
++                self.record_path.display()
++            ),
++            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
++            Err(error) => {
++                return Err(error).with_context(|| {
++                    format!(
++                        "Failed to verify quarantine path {} after post_quarantine hook (pending cleanup record retained at {})",
++                        self.path.display(),
++                        self.record_path.display()
++                    )
++                });
++            }
++        }
++        std::fs::remove_file(&self.record_path)
++            .context("Quarantine moved, but failed to clear pending cleanup record")?;
++        Ok(())
++    }
++
+     pub fn remove(self) -> Result<()> {
+         let started = Instant::now();
+         self.remove_with_clock(|| started.elapsed(), std::thread::sleep)
+@@ -348,6 +378,61 @@
+     }
+ 
+     #[test]
++    fn hook_finish_clears_record_when_quarantine_moved() {
++        let root = tempfile::tempdir().unwrap();
++        let original = root.path().join("worktree");
++        let trash = root.path().join(".workmux_trash_test");
++        let moved = root.path().join("moved");
++        std::fs::create_dir(&original).unwrap();
++        std::fs::write(original.join("ignored"), "keep").unwrap();
++        let pending = PendingCleanup::prepare_in(
++            &root.path().join("state"),
++            &original,
++            trash.clone(),
++            identity(&original),
++        )
++        .unwrap();
++        let record_path = pending.record_path.clone();
++        std::fs::rename(&original, &trash).unwrap();
++        std::fs::rename(&trash, &moved).unwrap();
++
++        pending.finish_after_hook().unwrap();
++
++        assert!(!record_path.exists());
++        assert!(!trash.exists());
++        assert_eq!(
++            std::fs::read_to_string(moved.join("ignored")).unwrap(),
++            "keep"
++        );
++    }
++
++    #[test]
++    fn hook_finish_fails_closed_when_quarantine_remains() {
++        let root = tempfile::tempdir().unwrap();
++        let original = root.path().join("worktree");
++        let trash = root.path().join(".workmux_trash_test");
++        std::fs::create_dir(&original).unwrap();
++        std::fs::write(original.join("ignored"), "keep").unwrap();
++        let pending = PendingCleanup::prepare_in(
++            &root.path().join("state"),
++            &original,
++            trash.clone(),
++            identity(&original),
++        )
++        .unwrap();
++        let record_path = pending.record_path.clone();
++        std::fs::rename(&original, &trash).unwrap();
++
++        let error = format!("{:#}", pending.finish_after_hook().unwrap_err());
++        assert!(error.contains("still exists"));
++        assert!(record_path.exists());
++        assert_eq!(
++            std::fs::read_to_string(trash.join("ignored")).unwrap(),
++            "keep"
++        );
++    }
++
++    #[test]
+     fn preserves_record_and_rejects_replaced_directory() {
+         let root = tempfile::tempdir().unwrap();
+         let original = root.path().join("original");
+--- a/src/workflow/cleanup.rs
++++ b/src/workflow/cleanup.rs
+@@ -371,6 +371,64 @@
+     Ok(pending)
+ }
+ 
++struct PostQuarantineHooks<'a> {
++    hook_shell: Option<&'a [String]>,
++    commands: Option<&'a [String]>,
++    project_root: &'a Path,
++    show_hook_output: bool,
++}
++
++fn run_post_quarantine_hooks(
++    hooks: &PostQuarantineHooks<'_>,
++    handle: &str,
++    branch_name: &str,
++    worktree_path: &Path,
++    quarantine_path: &Path,
++) -> Result<()> {
++    let Some(commands) = hooks.commands.filter(|commands| !commands.is_empty()) else {
++        return Ok(());
++    };
++    // The worktree has been renamed away, so the hook runs from the main
++    // worktree root and receives absolute paths in its environment.
++    let abs_project_root = hooks
++        .project_root
++        .canonicalize()
++        .unwrap_or_else(|_| hooks.project_root.to_path_buf());
++    let project_root_str = abs_project_root.to_string_lossy();
++    let worktree_path_str = worktree_path.to_string_lossy();
++    let quarantine_path_str = quarantine_path.to_string_lossy();
++    let hook_env = [
++        ("WORKMUX_HANDLE", handle),
++        ("WM_HANDLE", handle),
++        ("WM_QUARANTINE_PATH", quarantine_path_str.as_ref()),
++        ("WM_WORKTREE_PATH", worktree_path_str.as_ref()),
++        ("WM_PROJECT_ROOT", project_root_str.as_ref()),
++        ("WM_BRANCH_NAME", branch_name),
++    ];
++    info!(
++        branch = branch_name,
++        count = commands.len(),
++        "cleanup:running post-quarantine hooks"
++    );
++    for command in commands {
++        cmd::shell_command_with_env_output(
++            hooks.hook_shell,
++            command,
++            &abs_project_root,
++            &hook_env,
++            hooks.show_hook_output,
++        )
++        .with_context(|| {
++            format!(
++                "Failed to run post-quarantine command: '{}' (quarantined worktree retained at {})",
++                command,
++                quarantine_path.display()
++            )
++        })?;
++    }
++    Ok(())
++}
++
+ fn perform_destructive_cleanup(
+     worktree_path: &Path,
+     expected: Option<QuarantineIdentity<'_>>,
+@@ -379,6 +437,7 @@
+     keep_branch: bool,
+     force: bool,
+     git_common_dir: &Path,
++    post_quarantine: Option<&PostQuarantineHooks<'_>>,
+ ) -> Result<()> {
+     let linked_admin_dir = match expected {
+         Some(expected) => expected.admin_dir.map(Path::to_path_buf),
+@@ -428,6 +487,11 @@
+         }
+     }
+ 
++    // The worktree disappears when it is quarantined, so resolve its path for
++    // post-quarantine hooks while the directory still exists.
++    let original_worktree_path = worktree_path
++        .canonicalize()
++        .unwrap_or_else(|_| worktree_path.to_path_buf());
+     let quarantine = expected
+         .map(|expected| quarantine_worktree(worktree_path, expected.directory, expected.repository))
+         .transpose()?;
+@@ -469,7 +533,23 @@
+     git::remove_worktree_meta_at(handle, git_common_dir)
+         .context("Failed to remove Workmux metadata after Git cleanup")?;
+     if let Some(pending) = quarantine {
+-        pending.remove()?;
++        match post_quarantine.filter(|hooks| {
++            hooks
++                .commands
++                .is_some_and(|commands| !commands.is_empty())
++        }) {
++            Some(hooks) => {
++                run_post_quarantine_hooks(
++                    hooks,
++                    handle,
++                    branch_name,
++                    &original_worktree_path,
++                    pending.path(),
++                )?;
++                pending.finish_after_hook()?;
++            }
++            None => pending.remove()?,
++        }
+     }
+     Ok(())
+ }
+@@ -555,6 +635,12 @@
+             .as_ref()
+             .map(QuarantineIdentity::repository)
+             .or_else(|| missing_admin_identity.map(QuarantineIdentity::directory));
++        let post_quarantine = PostQuarantineHooks {
++            hook_shell: context.config.hook_shell.as_deref(),
++            commands: context.config.post_quarantine.as_deref(),
++            project_root: &context.main_worktree_root,
++            show_hook_output,
++        };
+         perform_destructive_cleanup(
+             worktree_path,
+             quarantine_identity,
+@@ -563,6 +649,7 @@
+             keep_branch,
+             force,
+             &context.git_common_dir,
++            Some(&post_quarantine),
+         )?;
+         return Ok(CleanupResult {
+             tmux_window_killed: false,
+@@ -681,6 +768,12 @@
+             .as_ref()
+             .map(QuarantineIdentity::repository)
+             .or_else(|| missing_admin_identity.map(QuarantineIdentity::directory));
++        let post_quarantine = PostQuarantineHooks {
++            hook_shell: context.config.hook_shell.as_deref(),
++            commands: context.config.post_quarantine.as_deref(),
++            project_root: &context.main_worktree_root,
++            show_hook_output,
++        };
+         perform_destructive_cleanup(
+             worktree_path,
+             quarantine_identity,
+@@ -689,6 +782,7 @@
+             keep_branch,
+             force,
+             &context.git_common_dir,
++            Some(&post_quarantine),
+         )?;
+         Ok(())
+     };
+@@ -939,11 +1033,18 @@
+     source_name: String,
+     parent_session: Option<String>,
+     source_id: Option<String>,
++    config: &crate::config::Config,
+ ) -> Result<()> {
+     let handle = cleanup.handle.clone();
+     let worktree_path = cleanup.worktree_path.clone();
+-    let result =
+-        run_deferred_cleanup_worker_inner(cleanup, mode, source_name, parent_session, source_id);
++    let result = run_deferred_cleanup_worker_inner(
++        cleanup,
++        mode,
++        source_name,
++        parent_session,
++        source_id,
++        config,
++    );
+     if let Err(error) = &result
+         && let Err(log_error) =
+             crate::logger::record_deferred_cleanup_failure(&handle, &worktree_path, error)
+@@ -961,6 +1062,7 @@
+     source_name: String,
+     parent_session: Option<String>,
+     source_id: Option<String>,
++    config: &crate::config::Config,
+ ) -> Result<()> {
+     let mux = crate::multiplexer::create_backend(crate::multiplexer::detect_backend());
+     let source_target = WindowTarget {
+@@ -997,6 +1099,14 @@
+         }
+         thread::sleep(TARGET_POLL_INTERVAL);
+     }
++    let project_root =
++        crate::git::get_main_worktree_root_in(Some(&cleanup.worktree_path))?;
++    let post_quarantine = PostQuarantineHooks {
++        hook_shell: config.hook_shell.as_deref(),
++        commands: config.post_quarantine.as_deref(),
++        project_root: &project_root,
++        show_hook_output: true,
++    };
+     perform_destructive_cleanup(
+         &cleanup.worktree_path,
+         Some(QuarantineIdentity::repository(&cleanup.expected_identity)),
+@@ -1005,6 +1115,7 @@
+         cleanup.keep_branch,
+         cleanup.force,
+         &cleanup.expected_identity.repository.common_dir,
++        Some(&post_quarantine),
+     )
+ }
+ 
+@@ -1152,3 +1263,206 @@
+     );
+     Ok(())
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::test_support;
++    use crate::workflow::types::WorktreeCleanupIdentity;
++    use std::path::PathBuf;
++
++    fn shell_quote(value: &Path) -> String {
++        format!("'{}'", value.to_string_lossy().replace('\'', "'\\''"))
++    }
++
++    fn init_linked_worktree(
++        temp: &Path,
++        name: &str,
++    ) -> (PathBuf, PathBuf, WorktreeCleanupIdentity) {
++        let repo = temp.join(format!("repo-{name}"));
++        std::fs::create_dir_all(&repo).unwrap();
++        test_support::init_repo(&repo);
++        let worktree = temp.join(format!("wt-{name}"));
++        test_support::run_git(
++            &repo,
++            &[
++                "worktree",
++                "add",
++                "-b",
++                &format!("branch-{name}"),
++                worktree.to_str().unwrap(),
++            ],
++        );
++        std::fs::write(worktree.join("ignored.txt"), "keep me").unwrap();
++        let repo = repo.canonicalize().unwrap();
++        let worktree = worktree.canonicalize().unwrap();
++        let common_dir = repo.join(".git").canonicalize().unwrap();
++        let identity = capture_worktree_identity(&worktree, &common_dir)
++            .unwrap()
++            .unwrap();
++        (repo, worktree, identity)
++    }
++
++    fn run_destructive_cleanup(
++        repo: &Path,
++        worktree: &Path,
++        identity: &WorktreeCleanupIdentity,
++        handle: &str,
++        branch: &str,
++        hooks: Option<&PostQuarantineHooks<'_>>,
++    ) -> Result<()> {
++        let common_dir = repo.join(".git").canonicalize().unwrap();
++        perform_destructive_cleanup(
++            worktree,
++            Some(QuarantineIdentity::repository(identity)),
++            branch,
++            handle,
++            false,
++            true,
++            &common_dir,
++            hooks,
++        )
++    }
++
++    fn trash_entries(temp: &Path, handle: &str) -> Vec<PathBuf> {
++        let prefix = format!(".workmux_trash_{handle}_");
++        std::fs::read_dir(temp)
++            .unwrap()
++            .filter_map(|entry| {
++                let path = entry.unwrap().path();
++                path.file_name()
++                    .and_then(|name| name.to_str())
++                    .is_some_and(|name| name.starts_with(&prefix))
++                    .then_some(path)
++            })
++            .collect()
++    }
++
++    #[test]
++    fn post_quarantine_hook_controls_quarantine_removal() {
++        const TEST_NAME: &str =
++            "workflow::cleanup::tests::post_quarantine_hook_controls_quarantine_removal";
++        if !test_support::is_isolated_child(TEST_NAME) {
++            let temp = tempfile::tempdir().unwrap();
++            let cwd = temp.path().join("cwd");
++            std::fs::create_dir_all(&cwd).unwrap();
++            test_support::run_isolated_test(
++                TEST_NAME,
++                &cwd,
++                &[
++                    ("WM_TEST_TEMP", temp.path()),
++                    ("XDG_STATE_HOME", &temp.path().join("state")),
++                ],
++            );
++            return;
++        }
++        println!("{}", test_support::ISOLATED_TEST_CANARY);
++        let temp = std::env::var_os("WM_TEST_TEMP")
++            .map(PathBuf::from)
++            .unwrap()
++            .canonicalize()
++            .unwrap();
++        let state = std::env::var_os("XDG_STATE_HOME")
++            .map(PathBuf::from)
++            .unwrap();
++        let pending_dir = state.join("workmux").join("pending-cleanup");
++        let hook_shell = vec!["bash".to_string(), "-c".to_string()];
++
++        // Hook success: the hook moves the quarantine directory into a
++        // (graveyard-like) destination and cleanup clears the pending record.
++        let (repo, worktree, identity) = init_linked_worktree(&temp, "ok");
++        let moved = temp.join("moved-ok");
++        let env_file = temp.join("env-ok");
++        let commands = vec![format!(
++            "printf '%s\\n' \"$WORKMUX_HANDLE\" \"$WM_HANDLE\" \"$WM_QUARANTINE_PATH\" \"$WM_WORKTREE_PATH\" \"$WM_PROJECT_ROOT\" \"$WM_BRANCH_NAME\" > {} && mv -- \"$WM_QUARANTINE_PATH\" {}",
++            shell_quote(&env_file),
++            shell_quote(&moved),
++        )];
++        let hooks = PostQuarantineHooks {
++            hook_shell: Some(&hook_shell),
++            commands: Some(&commands),
++            project_root: &repo,
++            show_hook_output: false,
++        };
++        run_destructive_cleanup(&repo, &worktree, &identity, "wt-ok", "branch-ok", Some(&hooks))
++            .unwrap();
++        assert!(!worktree.exists());
++        assert_eq!(
++            std::fs::read_to_string(moved.join("ignored.txt")).unwrap(),
++            "keep me"
++        );
++        let env_lines: Vec<String> = std::fs::read_to_string(&env_file)
++            .unwrap()
++            .lines()
++            .map(str::to_string)
++            .collect();
++        assert_eq!(env_lines[0], "wt-ok");
++        assert_eq!(env_lines[1], "wt-ok");
++        assert!(env_lines[2].contains(".workmux_trash_wt-ok_"));
++        assert!(!Path::new(&env_lines[2]).exists());
++        assert_eq!(Path::new(&env_lines[3]), worktree.as_path());
++        assert_eq!(Path::new(&env_lines[4]), repo.as_path());
++        assert_eq!(env_lines[5], "branch-ok");
++        assert_eq!(std::fs::read_dir(&pending_dir).unwrap().count(), 0);
++
++        // Hook failure: cleanup errors, the quarantine directory and its
++        // ignored file remain, and the pending record is retained.
++        let (repo_fail, worktree_fail, identity_fail) = init_linked_worktree(&temp, "fail");
++        let commands_fail = vec!["printf '%s\\n' 'hook failure' >&2; exit 3".to_string()];
++        let hooks_fail = PostQuarantineHooks {
++            hook_shell: Some(&hook_shell),
++            commands: Some(&commands_fail),
++            project_root: &repo_fail,
++            show_hook_output: false,
++        };
++        let error = format!(
++            "{:#}",
++            run_destructive_cleanup(
++                &repo_fail,
++                &worktree_fail,
++                &identity_fail,
++                "wt-fail",
++                "branch-fail",
++                Some(&hooks_fail),
++            )
++            .unwrap_err()
++        );
++        assert!(error.contains("Failed to run post-quarantine command"));
++        assert!(error.contains("exit code 3"));
++        assert!(!worktree_fail.exists());
++        let leftovers = trash_entries(&temp, "wt-fail");
++        assert_eq!(leftovers.len(), 1);
++        assert_eq!(
++            std::fs::read_to_string(leftovers[0].join("ignored.txt")).unwrap(),
++            "keep me"
++        );
++        assert_eq!(std::fs::read_dir(&pending_dir).unwrap().count(), 1);
++
++        // Unset or empty hook keeps the upstream recursive deletion.
++        let empty: Vec<String> = Vec::new();
++        for (name, commands) in [
++            ("unset", None),
++            ("empty", Some(empty.as_slice())),
++        ] {
++            let (repo, worktree, identity) = init_linked_worktree(&temp, name);
++            let hooks = PostQuarantineHooks {
++                hook_shell: Some(&hook_shell),
++                commands,
++                project_root: &repo,
++                show_hook_output: false,
++            };
++            run_destructive_cleanup(
++                &repo,
++                &worktree,
++                &identity,
++                &format!("wt-{name}"),
++                &format!("branch-{name}"),
++                Some(&hooks),
++            )
++            .unwrap();
++            assert!(!worktree.exists());
++            assert!(trash_entries(&temp, &format!("wt-{name}")).is_empty());
++            assert_eq!(std::fs::read_dir(&pending_dir).unwrap().count(), 1);
++        }
++    }
++}

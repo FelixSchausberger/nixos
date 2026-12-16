@@ -9,6 +9,26 @@
 
   upstreamWorkmux = inputs.workmux.packages.${system}.default;
 
+  # Pinned workmux renames a removed worktree to a quarantine path and then
+  # recursively deletes it, silently dropping ignored and untracked files that
+  # jjseat's reclaim preserved in the rip graveyard. The patch adds a
+  # post_quarantine hook that runs after quarantine and Git/jj cleanup instead
+  # of that delete; when configured, a hook failure or a leftover quarantine
+  # directory fails closed without deleting it.
+  patchedWorkmux = upstreamWorkmux.overrideAttrs (old: {
+    patches = (old.patches or []) ++ [./workmux-post-quarantine.patch];
+    # Upstream state::store test writes a replacement within the same
+    # filesystem timestamp tick in the build sandbox, so conditional
+    # consumption mistakes it for the consumed file and unwraps None. It is
+    # unrelated to the removal hook; skip only that test and keep the suite.
+    checkFlags =
+      (old.checkFlags or [])
+      ++ [
+        "--skip"
+        "state::store::tests::conditional_consumption_preserves_atomic_replacement"
+      ];
+  });
+
   # v0.1.287's first-run wizard filters status-tracking hooks by `declined`
   # but ignores `declined_skills` for bundled skills, so a first TTY
   # `workmux add` would prompt and write unmanaged files. WORKMUX_TEST=1 is
@@ -84,7 +104,7 @@
       export REX_SERVER="''${XDG_RUNTIME_DIR:-/run/user/$(${pkgs.coreutils}/bin/id -u)}/rex/server.sock"
     fi
 
-    exec ${upstreamWorkmux}/bin/workmux "$@"
+    exec ${patchedWorkmux}/bin/workmux "$@"
   '';
 
   # workmux appends the brief as `--prompt "$(cat .workmux/PROMPT-*.md)"` for
@@ -245,6 +265,51 @@
     '';
   };
 
+  # Post-quarantine hook for workmux removal. The worktree has already been
+  # renamed to WM_QUARANTINE_PATH and its Git/jj metadata cleaned; moving that
+  # directory into the shared rip graveyard keeps ignored/untracked files
+  # restorable with `rip -s`/`rip -u` instead of deleting them. workmux treats
+  # any non-zero exit as failure and retains the quarantine directory, so bad
+  # arguments or a failed rip never fall back to recursive deletion.
+  wmseatGraveyard = pkgs.writeShellApplication {
+    name = "wmseat-graveyard";
+    text = ''
+      set -euo pipefail
+
+      post_quarantine() {
+        local handle="''${WM_HANDLE:-}"
+        local quarantine="''${WM_QUARANTINE_PATH:-}"
+
+        if [ -z "$handle" ]; then
+          printf '%s\n' 'wmseat-graveyard: WM_HANDLE is not set; refusing to remove the quarantine directory' >&2
+          exit 1
+        fi
+        if [ -z "$quarantine" ]; then
+          printf 'wmseat-graveyard: WM_QUARANTINE_PATH is not set for %s; refusing to remove the quarantine directory\n' "$handle" >&2
+          exit 1
+        fi
+        if [ ! -d "$quarantine" ]; then
+          printf 'wmseat-graveyard: quarantine path %s for %s is not an existing directory; refusing to remove it\n' "$quarantine" "$handle" >&2
+          exit 1
+        fi
+
+        export RIP_GRAVEYARD="${config.ai-assistants.safeRm.graveyard.path}"
+        if ! ${pkgs.rip2}/bin/rip -f -- "$quarantine"; then
+          printf 'wmseat-graveyard: rip failed to move quarantine %s for %s into %s; refusing to delete it\n' "$quarantine" "$handle" "$RIP_GRAVEYARD" >&2
+          exit 1
+        fi
+      }
+
+      case "''${1-}" in
+        post-quarantine) post_quarantine ;;
+        *)
+          printf '%s\n' 'usage: wmseat-graveyard post-quarantine' >&2
+          exit 2
+          ;;
+      esac
+    '';
+  };
+
   # Patch the pinned workmux status plugin in place. Its TUI half reads the
   # pane block from OPENCODE_REX_BLOCK (the native wrapper's bridge) or the
   # REX_BLOCK it falls back to, and must pass REX_BLOCK to the workmux child
@@ -307,6 +372,8 @@ in {
         - "printf '%s\\n' 'local merge disabled: land via jjpush' >&2; exit 1"
       pre_remove:
         - "${wmseatPolicy}/bin/wmseat-policy pre-remove"
+      post_quarantine:
+        - "${wmseatGraveyard}/bin/wmseat-graveyard post-quarantine"
     '';
 
     # Client-side plugin kept outside the auto-discovered plugins/ directory so
