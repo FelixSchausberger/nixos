@@ -146,7 +146,10 @@
   workmuxStatusDir = "${config.xdg.configHome}/${configDir}/workmux-status";
   cliConfig = {
     "$schema" = "https://opencode.ai/v2/cli.json";
-    theme.name = "stylix";
+    theme = {
+      name = "stylix";
+      mode = "dark";
+    };
     # CLI-only plugins, loaded by the terminal client and never by the server
     # role. The status-line plugin was removed because its 1s heartbeat
     # re-render exhausts the opentui TextBuffer handle pool and freezes the
@@ -424,6 +427,10 @@ in {
       "${configDir}/agents/reviewer.md".source = ./agents/reviewer.md;
       "${configDir}/commands/review.md".source = ./commands/review.md;
       "${configDir}/commands/walkthrough.md".source = ./commands/walkthrough.md;
+      # V2 custom theme: transparent canvas so the Rex glass shows through,
+      # opaque Catppuccin Mocha raised surfaces for readable panels and
+      # dialogs; theme.mode = dark in cli.json pins the single dark palette.
+      "${configDir}/themes/stylix.json".source = ./themes/stylix.json;
       # TokenScope reads this from the canonical $XDG_CONFIG_HOME/opencode
       # rather than the plugin host, so declaring it here keeps the fleet's
       # flags explicit instead of inheriting the plugin's defaults. The schema

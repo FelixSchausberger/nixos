@@ -20,9 +20,20 @@ GLOBAL_KEYS = (
     ("use_transparent_background", "true"),
     ("use_transparent_terminal_background", "true"),
     ("tint_with_theme", "true"),
-    ("background_opacity", "0.35"),
+    ("theme", "dark"),
+    ("dark_theme_color_palette", "glass_dark"),
+    ("background_opacity", "0.25"),
 )
-WIN32_KEYS = (("window_backdrop", "acrylic"),)
+WIN32_KEYS = (("window_backdrop", "mica"),)
+PALETTE_SECTION = "palettes.glass_dark"
+PALETTE_KEYS = (
+    ("background", "#06070b"),
+    ("foreground", "#cdd6f4"),
+    ("cursor", "#cba6f7"),
+    ("cursor_text", "#06070b"),
+    ("terminal_selection_background", "#313244"),
+    ("terminal_selection_foreground", "#cdd6f4"),
+)
 
 SECTION_RE = re.compile(r"^\s*\[([^\]]*)\]\s*(?:[#;].*)?$")
 NOT_SECTION = object()
@@ -68,6 +79,19 @@ def scope_of_line(entries):
     return result
 
 
+def section_span(entries, scope_name):
+    """Return (header index, exclusive end index) of an existing section."""
+    for idx, (body, _ending) in enumerate(entries):
+        if parse_section(body) == scope_name:
+            end = len(entries)
+            for after in range(idx + 1, len(entries)):
+                if parse_section(entries[after][0]) is not NOT_SECTION:
+                    end = after
+                    break
+            return idx, end
+    return None
+
+
 def update_key(entries, scope_name, key, value, newline):
     scopes = scope_of_line(entries)
     matches = [
@@ -94,12 +118,8 @@ def update_key(entries, scope_name, key, value, newline):
         while insert_at > 0 and entries[insert_at - 1][0].strip() == "":
             insert_at -= 1
     else:
-        insert_at = None
-        for idx, (body, _ending) in enumerate(entries):
-            if parse_section(body) == scope_name:
-                insert_at = idx + 1
-                break
-        if insert_at is None:
+        span = section_span(entries, scope_name)
+        if span is None:
             if entries and entries[-1][1] == "":
                 entries[-1] = (entries[-1][0], newline)
             if entries and entries[-1][0].strip() != "":
@@ -107,6 +127,13 @@ def update_key(entries, scope_name, key, value, newline):
             entries.append((f"[{scope_name}]", newline))
             entries.append(canonical)
             return
+        header_idx, end_idx = span
+        # Append after the section's last non-blank line so multiple new keys
+        # keep their configured order and existing comments stay attached.
+        insert_at = header_idx + 1
+        for idx in range(header_idx + 1, end_idx):
+            if entries[idx][0].strip() != "":
+                insert_at = idx + 1
 
     if insert_at > 0 and entries[insert_at - 1][1] == "":
         entries[insert_at - 1] = (entries[insert_at - 1][0], newline)
@@ -123,6 +150,8 @@ def patch(text):
         update_key(entries, None, key, value, newline)
     for key, value in WIN32_KEYS:
         update_key(entries, "win32", key, value, newline)
+    for key, value in PALETTE_KEYS:
+        update_key(entries, PALETTE_SECTION, key, value, newline)
 
     return "".join(body + ending for body, ending in entries)
 
