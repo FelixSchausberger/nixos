@@ -132,6 +132,12 @@ in {
     && lib.hasInfix "split: horizontal" workmuxConfig;
   workmux_pre_merge_refuses = lib.hasInfix "local merge disabled: land via jjpush" workmuxConfig;
   workmux_pre_remove_policy = lib.hasInfix "/bin/wmseat-policy pre-remove" workmuxConfig;
+  # The post_create hook moves the handle bookmark onto the seat working copy
+  # in jj repositories only, so jjpush publishes the handle as the PR head
+  # while plain Git workmux repositories keep working.
+  workmux_post_create_bookmark =
+    lib.hasInfix "direnv allow ." workmuxConfig
+    && lib.hasInfix "if [ -d .jj ]; then jj bookmark set \"$WM_HANDLE\" -r @; fi" workmuxConfig;
   # Removal moves the quarantined worktree into the rip graveyard through the
   # post_quarantine hook instead of workmux's recursive deletion.
   workmux_post_quarantine_hook =
