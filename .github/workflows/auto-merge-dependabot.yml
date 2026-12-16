@@ -16,7 +16,7 @@ jobs:
       - run: gh pr merge --auto --squash "$PR" --repo "$REPO"
         env:
           # Merges performed with GITHUB_TOKEN emit no push event, so
-          # ci.yml, cachix-push and github-pages silently skip the merge commit
+          # ci.yml and cachix-push silently skip the merge commit
           # (observed on #279). Prefer the PAT when this run has access to
           # Actions secrets; Dependabot-triggered runs may not expose them, in
           # which case the read-write GITHUB_TOKEN from pull_request_target

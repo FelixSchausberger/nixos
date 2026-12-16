@@ -84,7 +84,7 @@ and needs a rebuild.
 `flake-parts/packages.nix` is the registry. It re-exports a few nixpkgs
 packages the shells use (for example `lumen`) and builds the fleet's own
 tools: `jj-tools` (`jjwork`, `jjpush`, `jjtest`, `jj-tidy`), `pixel-provision`,
-`homelab-topology`, the Zellij plugins, and the three installer ISOs
+the Zellij plugins, and the three installer ISOs
 (`installer-iso-minimal`, `installer-iso-full`, `installer-iso-portable`).
 
 ### Host Configuration
