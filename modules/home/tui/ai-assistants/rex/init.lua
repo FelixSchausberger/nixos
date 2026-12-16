@@ -88,6 +88,12 @@ local function bind(key, action, args)
   rex.bind(prefix .. key, action, args)
 end
 
+-- Rex's Windows client default binds pane_split:right = super+d and Windows
+-- maps super to Ctrl, so Ctrl+D would split a pane instead of reaching the
+-- focused TUI. The fleet splits with ctrl+b v/ctrl+b -.
+rex.unbind("ctrl+d")
+rex.unbind("cmd+d")
+
 -- Tabs and sessions
 bind("c", "client.tab.new")
 bind("n", "client.tab.next")

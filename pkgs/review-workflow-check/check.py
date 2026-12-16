@@ -42,6 +42,14 @@ def main():
             fail("key %r is bound more than once: %s" % (key, ", ".join(actions)))
     ok("no key has two bindings")
 
+    unbinds = set(re.findall(r'rex\.unbind\(\s*"([^"]+)"\s*\)', text))
+    for key in ("ctrl+d", "cmd+d"):
+        if key not in unbinds:
+            fail("init.lua does not unbind %r" % key)
+        if key in binds or re.search(r'rex\.bind\(\s*"%s"' % re.escape(key), text):
+            fail("init.lua binds %r explicitly" % key)
+    ok("Ctrl+D and Cmd+D are unbound so the key reaches the focused TUI")
+
     for key, action in (
         ("ctrl+alt+j", "jj_overview"),
         ("ctrl+alt+k", "show_keys"),
