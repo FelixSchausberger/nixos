@@ -132,13 +132,9 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   OPEN, CLOSED and unknown stay refused. `workmux merge` stays disabled by the
   `pre_merge` hook. The W1 `post_quarantine` hook moves the worktree trash into
   the shared RIP graveyard; restore with `rip -s` and `rip -u <graveyard path>`.
-- The retired jjseat UI glue is removed: `seat-title`, `seat-workers` and
-  `seat-orchestrator`, the `/done` command, owner/wait/done markers, spawn
-  caps, `jjseat-gc`, report wake, the Workers popup (`ctrl+alt+w`) and the Rex
-  review chords (`ctrl+alt+r/p/a/f`). `rex-seat` remains as the minimal generic
-  Rex pane-claim bridge the workmux wrapper and the plan-gate block lookup read;
-  `workmux-status` reports pane status. Do not use plannotator's git code
-  review. The Rex Annotate module is vendored
+- `rex-seat` is the minimal generic Rex pane-claim bridge the workmux wrapper
+  and the plan-gate block lookup read; `workmux-status` reports pane status.
+  Do not use plannotator's git code review. The Rex Annotate module is vendored
   (`pkgs/plannotator-tui/annotate.nix`): the pinned generator hands Rex a raw
   block id in the session position, where only a namespaced full block ID
   resolves, so the shortcut must not be regenerated.

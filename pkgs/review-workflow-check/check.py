@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assert the retired review chords stay gone and the workflow contract holds."""
+"""Assert the Rex bindings, Annotate wiring, review command and orchestrator workflow."""
 import re
 import sys
 
@@ -33,45 +33,6 @@ def main():
     annotate_module = open(annotate_path, encoding="utf-8").read()
     rex_module = open(rex_module_path, encoding="utf-8").read()
 
-    # The jjseat review surface and worker popup are retired with the seat
-    # plugins. Assert the removal from the Rex config, so a stale helper or
-    # chord cannot come back unnoticed.
-    if "jjseat" in text.lower():
-        fail("init.lua still mentions jjseat")
-    ok("init.lua has no jjseat reference")
-
-    for token in (
-        "review_task",
-        "review_packet",
-        "review_approve",
-        "review_followup",
-        "worker_popup",
-        "worker_review",
-        "seat_base",
-        "seat_at",
-        "seat_env",
-        "review_seat",
-        "packet_dir",
-        "worker_lines",
-        "orchestrator_workers",
-        "pick_orchestrator_worker",
-        "pick_worker",
-        "wake_orchestrator",
-        "active_review",
-        "toggle_worker_review",
-        "open_worker_review",
-        "review_list_script",
-        "review_comments_script",
-        "review_comment_counts",
-        "focused_session",
-        "active_root",
-        "session-dir",
-        "owner marker",
-    ):
-        if token in text:
-            fail("init.lua still contains retired symbol %r" % token)
-    ok("init.lua dropped the jjseat review actions, helpers and popup")
-
     binds = {}
     for key, action in re.findall(r'rex\.bind\(\s*"([^"]+)"\s*,\s*"([^"]+)"', text):
         binds.setdefault(key, []).append(action)
@@ -80,11 +41,6 @@ def main():
         if len(actions) > 1:
             fail("key %r is bound more than once: %s" % (key, ", ".join(actions)))
     ok("no key has two bindings")
-
-    for key in ("ctrl+alt+r", "ctrl+alt+p", "ctrl+alt+a", "ctrl+alt+f", "ctrl+alt+w"):
-        if key in binds:
-            fail("stale review/worker chord %r is still bound" % key)
-    ok("no stale review or worker-popup chords remain")
 
     for key, action in (
         ("ctrl+alt+j", "jj_overview"),
@@ -214,9 +170,9 @@ def main():
         fail("the Windows activation lost the init.lua copy")
     ok("the Windows activation deploys init.lua and the Annotate module together")
 
-    # The orchestrator prompt describes the workmux workflow, never the retired
-    # jjseat review surface.
-    for token in ("jjseat", "press ctrl+alt+r", "ctrl+alt+r", "review is ready", "rex do", "worker_review", "/done"):
+    # The orchestrator prompt describes the workmux workflow and leaves review
+    # to the human.
+    for token in ("press ctrl+alt+r", "review is ready", "rex do", "worker_review", "/done"):
         if token in orchestrator:
             fail("the orchestrator prompt still mentions %r" % token)
     if re.search(r'resource:\s*"[^"]*worker_review[^"]*"', orchestrator):

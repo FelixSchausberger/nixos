@@ -94,31 +94,24 @@ def main():
     expect_rule(worker, "shell", "jj --repository * git push *", "deny", "worker")
     expect_rule(worker, "shell", "git push *", "deny", "worker")
     expect_rule(worker, "shell", "git -C * push *", "deny", "worker")
-    expect_rule(worker, "shell", "jjseat *", "deny", "worker")
     expect_rule(worker, "shell", "tuicr review comments *", "allow", "worker")
 
-    # Workmux handles worker lifecycles; jjseat's prompt and done/report rules
-    # are retired from the worker contract.
+    # The worker edits only its worktree: the primary checkout and the
+    # orchestrator state stay read-only to it.
+    expect_rule(worker, "edit", "/per/etc/nixos/*", "deny", "worker")
+    expect_rule(worker, "edit", "~/.local/state/opencode/orchestrator/*", "deny", "worker")
+
+    # Workmux handles worker lifecycles. The worker's shell boundary allows
+    # only read-only review-comment listing, so it cannot manage seats, report
+    # or wake an orchestrator.
     for item in worker:
         if (
             item.get("action") == "shell"
             and item.get("effect") == "allow"
-            and "jjseat" in (item.get("resource") or "")
+            and item.get("resource") != "tuicr review comments *"
         ):
-            fail("worker allows jjseat command %r" % item.get("resource"))
-    ok("worker has no jjseat allow")
-    for resource in (
-        "jjseat tell-orchestrator *",
-        "jjseat spawn *",
-        "jjseat rm *",
-        "jjseat gc *",
-        "jjseat open *",
-        "jjseat report *",
-        "jjseat done *",
-    ):
-        if rule(worker, "shell", resource, "allow"):
-            fail("worker allows %r" % resource)
-    ok("worker cannot manage seats or report to an orchestrator")
+            fail("worker allows unexpected shell command %r" % item.get("resource"))
+    ok("worker shell allows only tuicr review comments")
 
     if any(item.get("action") == "subagent" and item.get("effect") == "allow" for item in worker):
         fail("worker still has a subagent allow")
@@ -138,14 +131,6 @@ def main():
     if rule(orchestrator, "shell", "jj file *", "allow"):
         fail("orchestrator still allows the broad jj file *")
     ok("orchestrator removed the broad jj file * allow")
-    for item in orchestrator:
-        if (
-            item.get("action") == "shell"
-            and item.get("effect") == "allow"
-            and "jjseat" in (item.get("resource") or "")
-        ):
-            fail("orchestrator allows jjseat command %r" % item.get("resource"))
-    ok("orchestrator has no jjseat allow")
     for resource in (
         "printenv OPENCODE_SESSION_ID",
         "workmux add *",
@@ -206,8 +191,13 @@ def main():
     if rule(orchestrator, "shell", "sleep *", "allow"):
         fail("orchestrator still allows sleep")
     ok("orchestrator cannot sleep")
-    if rule(orchestrator, "shell", "jjseat tell-orchestrator *", "allow"):
-        fail("orchestrator can wake itself")
+    for item in orchestrator:
+        if (
+            item.get("action") == "shell"
+            and item.get("effect") == "allow"
+            and "tell-orchestrator" in (item.get("resource") or "")
+        ):
+            fail("orchestrator can wake itself")
     ok("orchestrator cannot wake itself")
 
     config = json.load(open(config_path, encoding="utf-8"))

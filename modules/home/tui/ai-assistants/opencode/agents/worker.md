@@ -16,9 +16,6 @@ permissions:
     resource: "*"
     effect: deny
   - action: shell
-    resource: "jjseat *"
-    effect: deny
-  - action: shell
     resource: "workmux *"
     effect: deny
   - action: shell

@@ -71,8 +71,8 @@
         # Bookmark slug derivation used by jjpush
         inherit jj-slug;
 
-        # jj workspace workflow commands (jj-tidy, jjwork, jjpush, jjtest, jjseat)
-        inherit (jjTools) jj-tidy jjwork jjpush jjtest jjseat;
+        # jj workspace workflow commands (jj-tidy, jjwork, jjpush, jjtest)
+        inherit (jjTools) jj-tidy jjwork jjpush jjtest;
 
         # One heavy slot per host for the multi-GB validation commands
         heavy = pkgs.callPackage ../pkgs/heavy {};

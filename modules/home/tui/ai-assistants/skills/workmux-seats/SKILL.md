@@ -98,8 +98,8 @@ creates a second workspace or worktree.
    disabled by the `pre_merge` hook. After quarantine, the `post_quarantine`
    hook moves the worktree trash into the RIP graveyard instead of deleting
    it; restore with `rip -s` and `rip -u <graveyard path>`. The window closes
-   and the jj workspace is forgotten; no jjseat markers, timers or review
-   chords are involved.
+   and the jj workspace is forgotten; no markers, timers or review chords are
+   involved.
 
 ## Commands
 
