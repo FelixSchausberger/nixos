@@ -90,7 +90,8 @@ in {
   ];
 
   services = {
-    lorri.enable = true; # Your project's nix-env
+    # Prebuilds and caches the root flake's devShell for .envrc.
+    lorri.enable = true;
   };
 
   home.sessionPath = lib.mkBefore ["$HOME/.local/bin"];

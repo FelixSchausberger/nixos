@@ -71,20 +71,6 @@ Both templates include:
 - Consistent structure and conventions
 - Documentation templates
 
-### Rust Exercise Template (`rust-exercise/`)
-
-For throwaway Rust code: learning exercises, small experiments, scratch programs.
-Dev shell only (cargo, rustc, clippy, rustfmt, rust-analyzer); no package build
-or treefmt — graduate real tools to the `rust` template instead.
-
-```bash
-cp -r tools/templates/rust-exercise ~/my-exercise
-cd ~/my-exercise
-sed -i 's/my-exercise/your-name/' Cargo.toml
-nix develop  # or let direnv (use flake in .envrc) handle it
-cargo run
-```
-
 ## Guidelines
 
 ### When to Use Rust

@@ -90,11 +90,6 @@
         # Nextcloud calendar to Grafana annotation syncer (garmin.nix)
         garmin-calendar-sync = pkgs.callPackage ../pkgs/garmin-calendar-sync {};
 
-        # Homelab topology diagram generator (D2 → SVG + HTML)
-        homelab-topology = pkgs.callPackage ../pkgs/topology {
-          m920qConfig = inputs.self.nixosConfigurations.m920q.config;
-        };
-
         # COSMIC clipboard applet; nixpkgs has no package and nixos-cosmic's
         # copy tracks a 2025 source, so build the active upstream here.
         cosmic-ext-applet-clipboard-manager = pkgs.callPackage ../pkgs/cosmic-ext-applet-clipboard-manager {};
