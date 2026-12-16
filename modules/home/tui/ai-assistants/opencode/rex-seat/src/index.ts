@@ -2,7 +2,7 @@
 // caller outside the TUI (the workmux wrapper) can recover REX_BLOCK from the
 // session id. The claim carries REX_BLOCK inside a Rex pane and an empty value
 // outside one, and the live PID in its name also serves as liveness evidence
-// for jjseat's one-writer guard. This is a pane-claim bridge, not an owner or
+// for callers resolving the claim. This is a pane-claim bridge, not an owner or
 // writer marker.
 //
 // The tab store is shared across TUI processes in one working directory
@@ -54,8 +54,8 @@ const clientPid = (() => {
   return Number.isInteger(pid) && pid > 0 ? pid : process.pid
 })()
 
-// jjseat reads the same path. An unset XDG_STATE_HOME falls back to the same
-// default on both sides.
+// The workmux wrapper reads the same path. An unset XDG_STATE_HOME falls back
+// to the same default on both sides.
 const state = join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state"), "opencode", "rex-seat")
 
 export default {
@@ -132,9 +132,9 @@ export default {
           written.set(sessionID, file)
           log(block ? `recorded ${sessionID} in ${block}` : `recorded ${sessionID}`)
         } catch (error) {
-          // The seat is an optimisation; a read-only or full state directory
+          // The claim is an optimisation; a read-only or full state directory
           // must not surface as an unhandled error inside the TUI, and the
-          // caller still gets jjseat's own explanation.
+          // caller still gets the wrapper's own explanation.
           if (!warned) {
             warned = true
             log(`could not record the seat: ${String(error)}`)

@@ -48,10 +48,10 @@ configs), `home/profiles/` (Home Manager profiles), `pkgs/` (custom packages),
 `apps/` (flake apps), `tests/` (namaka snapshots), `tests-vm/` (VM tests), and
 `tools/` (utilities).
 
-The handrail workspace manager is `jjseat` (`pkgs/jj-tools/jjseat.nix`), wired
-in `modules/home/tui/jujutsu.nix`. `jjseat-gc` reclaims finished seats daily;
-its classifier and the seat lifecycle are covered by the `jj-workspaces`
-skill.
+The handrail seat manager is `workmux` (`modules/home/tui/ai-assistants/workmux.nix`),
+with the generic `rex-seat` pane-claim bridge and patched `workmux-status`
+plugin in `modules/home/tui/ai-assistants/opencode/`. The seat lifecycle is
+covered by the `workmux-seats` skill.
 
 ## Documentation Policy
 
@@ -84,57 +84,64 @@ Documentation, comments, and committed artifacts contain no emojis.
 The global rules cover `jjwork` and workspace isolation. Repository specifics:
 
 - The read-only orchestrator runs in the primary checkout; it plans, audits,
-  spawns workers and never edits the repository. Every writer works in a
-  `jjseat`. A writer session that starts in the primary must stop and ask the
-  orchestrator to spawn a worker. Do not create a workspace yourself. Never run
-  a second writer in one seat.
-- A seat is a `jjseat` workspace under `~/.local/share/jjseat`; the Rex window
-  and the OpenCode conversation tabs are views, not the seat. `seat-title`
-  prefixes each root session title with its role (`o:` for orchestrators,
-  `w:` for workers) and claims the filler workspace once OpenCode reports its
-  title. Closing a conversation tab never releases the jj claim or an open PR.
-- Run `jjwork` at session start. Keep status to `done | next | needs you`,
-  refresh `REVIEW.md` with `/review`, and run `/done` only after the PR is
-  merged or the seat is empty. `/done` calls `jjseat done --mark`, which writes
-  the local `done/<workspace>` tag and `<base>/<workspace>.done`; it removes
-  nothing. Never force, discard or remove a workspace.
-- The seat lifecycle is `jjseat new` for a manual worker or `jjseat spawn` for
-  orchestrated work, `jjseat open <task>` for an idle seat, `jjseat
-  wait`/`go` to park and release, and `jjseat gc` (daily timer) to reclaim
-  marked or stale empty/merged seats. `ctrl+alt+t` opens a plain shell in the
-  current Rex session. The first live pass is `jjseat gc --dry-run`.
-- The TUI shortcut `ctrl+alt+n` opens a new orchestrator conversation in a new
-  OpenCode tab in the current TUI, at the primary. It is the only shortcut; a
-  worker comes from that orchestrator's `jjseat spawn` (or a manual
-  `jjseat new` in a shell). `ctrl+alt+t` opens a plain Rex shell tab.
-- Orchestrated workers are spawned with `jjseat spawn` and tracked by
-  `<base>/<workspace>.owner`; at most two live workers per orchestrator and four
-  per host (`JJSEAT_MAX_PER_ORCHESTRATOR`, `JJSEAT_MAX_WORKERS`). The worker
-  session title is `w: <task> · <short orchestrator title>`, while orchestrator
-  sessions carry the `o:` prefix; the workspace slug and the
-  `metadata.jjseat.task` stay task-only. The Workers command
-  (`ctrl+alt+w`) opens the selected worker's session in a popup above the TUI
-  on demand. A worker stops before push, the human reviews the seat diff in
-  tuicr, and only after the approval does the worker land its own PR through
-  `jjpush`; no force, no manual merge.
-  The orchestrator verifies the merge and runs `jjseat done --mark <workspace>`.
-  A follow-up stays in the same seat and session.
-- After a worker report the orchestrator confirms `REVIEW.md` and posts the
-  review summary in chat, ending with "review is ready; press ctrl+alt+r". The
-  human opens the seat review with `ctrl+alt+r`; the focused pane decides: an
-  orchestrator tab opens its own worker's review (one directly, several through
-  a picker, none with a toast), the review pane or a worker popup toggles its
-  seat, and a different seat's open review is replaced. The chord closes only
-  the review it shows. The human reads the packet with `ctrl+alt+p`, comments
-  in tuicr and decides from the pane. The orchestrator never starts, focuses
-  or drives tuicr and never opens the layer itself. Do not use plannotator's
-  git code review in a jjseat.
-  The Rex Annotate module is vendored (`pkgs/plannotator-tui/annotate.nix`): the
-  pinned generator hands Rex a raw block id in the session position, where only
-  a namespaced full block ID resolves, so the shortcut must not be regenerated.
-- `jjseat` never touches the primary checkout, legacy workspaces or a
-  checkout outside its base. Removal is `jj workspace forget` plus `rip` into
-  the shared graveyard; restore with `rip -s` and `rip -u <graveyard path>`.
+  dispatches workmux workers and never edits the repository. Every writer works
+  in its own workmux worktree/seat. A writer session that starts in the primary
+  must stop and ask the orchestrator to create a workmux seat. Do not create a
+  workspace or worktree yourself. Never run a second writer in one worktree.
+- A seat is a workmux handle with a jj workspace and bookmark under
+  `worktree_dir: ~/.local/share/wmseat/{project}`; the Rex window (the
+  `native-worker` agent pane plus a shell pane) and OpenCode conversation tabs
+  are views, not the seat. Closing a tab or window never releases the jj
+  workspace or an open PR. One writer per worktree.
+- The human opens a fresh orchestrator conversation at the primary in Rex
+  (`ctrl+alt+t` opens a plain Rex shell in the current session). The
+  orchestrator writes the brief under
+  `~/.local/state/opencode/orchestrator/<task>-<epoch>/` and creates the seat
+  with
+  `workmux add <task> --base main@origin --prompt-file <brief> --background`.
+  Workmux creates the jj workspace and bookmark, the `wm-<task>` Rex window and
+  the declarative hooks; the report lives outside the orchestrator state
+  directory (for example `~/.local/state/opencode/workers/<task>.md`) because
+  the worker may not edit that directory. Machine state is `workmux list --json`
+  and `workmux status --json`; do not poll or sleep.
+- Run `jjwork` at session start. The worker implements within the brief,
+  validates with `nix fmt` and the heavy checks through the host's single slot,
+  refreshes `REVIEW.md` with `/review` in the worktree root, writes the report,
+  and stops before push with status `next` - human review. Keep status to
+  `done | next | needs you`. Heavy checks are `heavy prek run --all-files`,
+  `heavy namaka check`, `heavy nix flake check` and the package instantiation
+  eval; slot refusals exit 75 and wait/retry.
+- The human monitors with `workmux sidebar`, `workmux dashboard` and
+  `workmux status`, reviews the diff in the worker window's shell pane with
+  tuicr or the dashboard diff, reads `REVIEW.md` and the report, and conveys
+  the decision in chat. The orchestrator posts the review summary and never
+  starts, focuses or drives tuicr; there are no review chords or report wake.
+- On approval the orchestrator relays
+  `workmux send <handle> "the human approved; land it"`. The worker runs
+  `heavy prek run --all-files`, `jjpush` (PR + auto-merge), watches
+  `gh pr checks`, fixes mechanical or CI-only failures, updates its report with
+  the PR URL and merged state, and stops. Behavior changes return to the human
+  for re-review; no force, no manual merge, no second writer. A follow-up stays
+  in the same handle and worktree.
+- The orchestrator verifies the merge with `gh pr view`/`gh pr checks`, then
+  runs `workmux remove <handle> --keep-branch` from the primary and `jj-tidy`.
+  The fail-closed `pre_remove` policy (`wmseat-policy pre-remove`) allows
+  removal only when every PR on the handle is `MERGED`; unknown, unreadable or
+  `gh` failures refuse. A scratch or manual seat with no PR at all uses
+  `WMSEAT_ALLOW_REMOVE=1 workmux remove <handle>` only on an empty PR list;
+  OPEN, CLOSED and unknown stay refused. `workmux merge` stays disabled by the
+  `pre_merge` hook. The W1 `post_quarantine` hook moves the worktree trash into
+  the shared RIP graveyard; restore with `rip -s` and `rip -u <graveyard path>`.
+- The retired jjseat UI glue is removed: `seat-title`, `seat-workers` and
+  `seat-orchestrator`, the `/done` command, owner/wait/done markers, spawn
+  caps, `jjseat-gc`, report wake, the Workers popup (`ctrl+alt+w`) and the Rex
+  review chords (`ctrl+alt+r/p/a/f`). `rex-seat` remains as the minimal generic
+  Rex pane-claim bridge the workmux wrapper and the plan-gate block lookup read;
+  `workmux-status` reports pane status. Do not use plannotator's git code
+  review. The Rex Annotate module is vendored
+  (`pkgs/plannotator-tui/annotate.nix`): the pinned generator hands Rex a raw
+  block id in the session position, where only a namespaced full block ID
+  resolves, so the shortcut must not be regenerated.
 - Agents run as the owning user and never need `sudo`: deploys happen through
   comin (origin `main`, `switch`) or `jjtest` (testing bookmark,
   `switch-to-configuration test`); rebuild validation commands stay with the
@@ -146,10 +153,9 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   session started with and verify every item was addressed - committed,
   pushed, or explicitly deferred with a note. Sessions have repeatedly left
   half-staged work reported as done; this check is the remedy. After the PR
-  merges, `/done` marks the seat, the person closes the conversation's OpenCode
-  tab (the Rex window stays for its other conversations), and the daily
-  `jjseat gc` reclaims it. A top-level conversation is the person's review
-  record and is never deleted automatically.
+  merges the orchestrator removes the workmux seat and runs `jj-tidy`; a
+  top-level conversation is the person's review record and is never deleted
+  automatically.
 - `jjpush` only pushes changes descended from `main`. If it refuses, run
   `jjwork` first.
 - One long-lived branch: `main`. Every other branch is ephemeral and
@@ -199,7 +205,8 @@ When a change needs a rebuild, test with
 
 Load the matching skill instead of guessing: `nix-expert` (flake, derivations,
 modules, packaging), `nix-testing` (namaka and VM tests), `jj-commit-workflow`
-(commit, describe, push), `jj-workspaces` (jjseat seats and isolation).
+(commit, describe, push), `workmux-seats` (workmux seats, worktrees and
+isolation).
 Defined in this repository: `design-audit` (plan and diff audit,
 `.opencode/skills/`), `vitals-triage` (systemd/vitals issues) and `log-triage`
 (Loki/Alloy log findings).

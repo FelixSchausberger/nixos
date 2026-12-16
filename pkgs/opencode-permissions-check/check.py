@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Assert the deployed opencode agent rules and rendered global policy."""
 import json
+import re
 import sys
 
 import yaml
@@ -40,6 +41,30 @@ def expect_rule(rules, action, resource, effect, label):
     ok("%s: %s %r %r" % (label, action, resource, effect))
 
 
+def wildcard_match(pattern, text):
+    regex = "".join(".*" if part == "*" else re.escape(part) for part in re.split(r"(\*)", pattern))
+    return re.fullmatch(regex, text) is not None
+
+
+def shell_effect(rules, command):
+    """The effect of the last shell rule matching command, or None."""
+    effect = None
+    for item in rules:
+        if item.get("action") != "shell":
+            continue
+        resource = item.get("resource") or ""
+        if wildcard_match(resource, command):
+            effect = item.get("effect")
+    return effect
+
+
+def expect_command(rules, command, effect, label):
+    actual = shell_effect(rules, command)
+    if actual != effect:
+        fail("%s: %r resolves to %r, expected %r" % (label, command, actual, effect))
+    ok("%s: %r -> %s" % (label, command, actual))
+
+
 def main():
     worker_path, orchestrator_path, config_path = sys.argv[1:4]
     worker = frontmatter(worker_path)["permissions"]
@@ -47,7 +72,7 @@ def main():
 
     expect_rule(worker, "subagent", "*", "deny", "worker")
     expect_rule(worker, "shell", "opencode *", "deny", "worker")
-    # workmux drives seats, so only the orchestrator may run it; the
+    # Workmux drives seats, so only the orchestrator may run it; the
     # client-side status plugin runs outside the agent permission model.
     expect_rule(worker, "shell", "workmux *", "deny", "worker")
     if any(
@@ -70,23 +95,30 @@ def main():
     expect_rule(worker, "shell", "git push *", "deny", "worker")
     expect_rule(worker, "shell", "git -C * push *", "deny", "worker")
     expect_rule(worker, "shell", "jjseat *", "deny", "worker")
-    expect_rule(worker, "shell", "jjseat done --mark", "allow", "worker")
-    expect_rule(worker, "shell", "jjseat report *", "allow", "worker")
     expect_rule(worker, "shell", "tuicr review comments *", "allow", "worker")
 
-    if rule(worker, "shell", "jjseat done --mark *", "allow"):
-        fail("worker still allows a done --mark wildcard")
-    ok("worker only allows the bare done --mark")
+    # Workmux handles worker lifecycles; jjseat's prompt and done/report rules
+    # are retired from the worker contract.
+    for item in worker:
+        if (
+            item.get("action") == "shell"
+            and item.get("effect") == "allow"
+            and "jjseat" in (item.get("resource") or "")
+        ):
+            fail("worker allows jjseat command %r" % item.get("resource"))
+    ok("worker has no jjseat allow")
     for resource in (
         "jjseat tell-orchestrator *",
         "jjseat spawn *",
         "jjseat rm *",
         "jjseat gc *",
         "jjseat open *",
+        "jjseat report *",
+        "jjseat done *",
     ):
         if rule(worker, "shell", resource, "allow"):
             fail("worker allows %r" % resource)
-    ok("worker cannot wake the orchestrator or manage seats")
+    ok("worker cannot manage seats or report to an orchestrator")
 
     if any(item.get("action") == "subagent" and item.get("effect") == "allow" for item in worker):
         fail("worker still has a subagent allow")
@@ -106,21 +138,21 @@ def main():
     if rule(orchestrator, "shell", "jj file *", "allow"):
         fail("orchestrator still allows the broad jj file *")
     ok("orchestrator removed the broad jj file * allow")
+    for item in orchestrator:
+        if (
+            item.get("action") == "shell"
+            and item.get("effect") == "allow"
+            and "jjseat" in (item.get("resource") or "")
+        ):
+            fail("orchestrator allows jjseat command %r" % item.get("resource"))
+    ok("orchestrator has no jjseat allow")
     for resource in (
-        "jjseat spawn *",
-        "jjseat workers *",
-        "jjseat ls *",
-        "jjseat session-dir *",
-        "jjseat tell *",
-        "jjseat wait *",
-        "jjseat done --mark *",
-        "jjseat block *",
+        "printenv OPENCODE_SESSION_ID",
         "workmux add *",
         "workmux list *",
         "workmux status *",
         "workmux send *",
         "workmux wait *",
-        "workmux remove --keep-branch *",
         "tuicr review list *",
         "tuicr review comments *",
         "plannotator-tui rex open *--gate*",
@@ -130,8 +162,8 @@ def main():
     ):
         expect_rule(orchestrator, "shell", resource, "allow", "orchestrator")
 
-    # jjpush stays the only landing path: a broad workmux allow would also
-    # expose merge, rebase, run and force removal.
+    # jjpush stays the only landing path: removal keeps the branch, merge,
+    # rebase and run have no allow, and a force flag never reaches an allow.
     for resource in (
         "workmux *",
         "workmux merge *",
@@ -143,21 +175,37 @@ def main():
         if rule(orchestrator, "shell", resource, "allow"):
             fail("orchestrator allows %r" % resource)
     ok("orchestrator only allows the seat-driving workmux commands")
+    expect_command(orchestrator, "workmux remove task --keep-branch", "allow", "orchestrator")
+    expect_command(orchestrator, "workmux remove --keep-branch task", "allow", "orchestrator")
+    expect_command(orchestrator, "workmux remove task-foo --keep-branch", "allow", "orchestrator")
+    for command in (
+        "workmux remove task",
+        "workmux remove task --force",
+        "workmux remove --force task --keep-branch",
+        "workmux remove task --keep-branch --force",
+        "workmux remove task -f",
+        "workmux remove -f task",
+        "workmux remove --keep-branch -f task",
+        "workmux remove task --keep-branch -f",
+        "workmux merge task",
+        "workmux rebase task",
+        "workmux run task",
+    ):
+        expect_command(orchestrator, command, "deny", "orchestrator")
+    ok("orchestrator removes only with --keep-branch and never forces, merges, rebases or runs")
 
-    # The orchestrator leaves the review pane to the human: it neither opens
-    # the popup nor adds the walkthrough comments itself.
+    # The orchestrator leaves the review surface to the human: it neither opens
+    # the removed worker popup nor adds walkthrough comments itself.
     for resource in ("rex do -b * worker_review *", "tuicr review add *"):
         if rule(orchestrator, "shell", resource, "allow"):
             fail("orchestrator still allows %r" % resource)
     ok("orchestrator neither opens nor annotates the review")
 
-    # The completion report replaces polling; a wildcard sleep is how the agent
-    # would idle instead of waiting for the worker's prompt.
+    # No report wake or idle polling: the worker faces the human in chat and
+    # workmux status, not a sleep loop.
     if rule(orchestrator, "shell", "sleep *", "allow"):
         fail("orchestrator still allows sleep")
     ok("orchestrator cannot sleep")
-    # The review actions run outside the agent's permission model; the agent
-    # must not wake itself or bypass the human's decision.
     if rule(orchestrator, "shell", "jjseat tell-orchestrator *", "allow"):
         fail("orchestrator can wake itself")
     ok("orchestrator cannot wake itself")
