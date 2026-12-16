@@ -39,9 +39,12 @@ The wrapper runs the pinned workmux with `WORKMUX_TEST=1`, resolves a missing
 `REX_BLOCK` from the live `rex-seat` claim for `OPENCODE_SESSION_ID` (failing
 closed without a live claim instead of falling back to tmux), and defaults
 `REX_SERVER` to `/run/user/<uid>/rex/server.sock`. Workmux creates the jj
-workspace and bookmark at `main@origin`, the Rex window `wm-<task>` with the
-default `native-worker` agent (`opencode-native-worker`, agent `worker`, brief
-queued on the shared server) plus a shell pane, and runs the declarative hooks.
+workspace and handle bookmark on the base commit; the `post_create` hook then
+moves that bookmark onto the seat working copy when `.jj` exists, so `jjpush`
+publishes the handle as the PR head. It also opens the Rex window `wm-<task>`
+with the default `native-worker` agent (`opencode-native-worker`, agent
+`worker`, brief queued on the shared server) plus a shell pane, and runs the
+declarative hooks.
 `workmux/setup.json` declines every agent and skill prompt, `nerdfont: true`
 and `auto_update_check: false` are managed, and the patched `workmux-status`
 plugin sits outside OpenCode's auto-discovered `plugins/` directory. The worker
@@ -91,7 +94,9 @@ creates a second workspace or worktree.
 5. Cleanup. The orchestrator verifies the merge with `gh pr view`/`gh pr
    checks`, then runs `workmux remove <handle> --keep-branch` from the primary
    and `jj-tidy`. The `pre_remove` hook (`wmseat-policy pre-remove`) is
-   fail-closed: it requires the handle's PRs to be `MERGED`, refuses an empty
+   fail-closed: it queries the handle and local bookmarks on the worktree
+   working-copy commit `@` (covering seats created before the `post_create`
+   bookmark hook), requires every PR found to be `MERGED`, refuses an empty
    PR list unless `WMSEAT_ALLOW_REMOVE=1` is set (scratch/manual seats only,
    never OPEN or CLOSED), and refuses unreadable or unknown `gh` output.
    `--keep-branch` keeps jjpush the only landing path; `workmux merge` is
@@ -123,8 +128,9 @@ jj-tidy                               drop absorbed changes after removal
   orchestrator is read-only in the primary and does not spawn subagents. Do
   not create another workspace or worktree yourself.
 - Removal fails closed. `workmux remove` requires PR state `MERGED` for every
-  PR on the handle; an empty list requires `WMSEAT_ALLOW_REMOVE=1` and is only
-  for scratch/manual seats; OPEN, CLOSED, unknown or a `gh` failure refuses.
+  PR found on the handle and the local bookmarks on the worktree working-copy
+  commit; an empty list requires `WMSEAT_ALLOW_REMOVE=1` and is only for
+  scratch/manual seats; OPEN, CLOSED, unknown or a `gh` failure refuses.
   `workmux merge` stays disabled and removal never lands work; `jjpush` is the
   only landing path.
 - Worktree cleanup goes to the shared RIP graveyard through the

@@ -176,10 +176,11 @@ rebuild. The only files you write are under
 - When the worker reports the PR is merged, verify it with
   `gh pr view <url>` and `gh pr checks <url>`. Only when it is merged run
   `workmux remove <handle> --keep-branch` from the primary, then `jj-tidy`.
-  The pre_remove policy is fail-closed: it allows removal only when the PR is
-  MERGED, and the post_quarantine hook moves the worktree trash into the RIP
-  graveyard. If the PR is open or failed, tell the worker to fix it and report
-  again, or escalate to the human.
+  The pre_remove policy is fail-closed: it queries the handle and local
+  bookmarks on the worktree working-copy commit `@` and allows removal only
+  when every PR found is MERGED, and the post_quarantine hook moves the
+  worktree trash into the RIP graveyard. If the PR is open or failed, tell the
+  worker to fix it and report again, or escalate to the human.
 - A scratch or manual seat with no PR at all is removed only with
   `WMSEAT_ALLOW_REMOVE=1 workmux remove <handle>` when the PR list is empty;
   OPEN, CLOSED, unknown and gh errors stay refused. `workmux merge` stays

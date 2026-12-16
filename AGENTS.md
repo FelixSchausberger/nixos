@@ -99,8 +99,10 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   `~/.local/state/opencode/orchestrator/<task>-<epoch>/` and creates the seat
   with
   `workmux add <task> --base main@origin --prompt-file <brief> --background`.
-  Workmux creates the jj workspace and bookmark, the `wm-<task>` Rex window and
-  the declarative hooks; the report lives outside the orchestrator state
+  Workmux creates the jj workspace and handle bookmark, then the `post_create`
+  hook moves the bookmark onto the seat working copy so `jjpush` publishes the
+  handle as the PR head; it also opens the `wm-<task>` Rex window and runs the
+  declarative hooks; the report lives outside the orchestrator state
   directory (for example `~/.local/state/opencode/workers/<task>.md`) because
   the worker may not edit that directory. Machine state is `workmux list --json`
   and `workmux status --json`; do not poll or sleep.
@@ -129,8 +131,9 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   in the same handle and worktree.
 - The orchestrator verifies the merge with `gh pr view`/`gh pr checks`, then
   runs `workmux remove <handle> --keep-branch` from the primary and `jj-tidy`.
-  The fail-closed `pre_remove` policy (`wmseat-policy pre-remove`) allows
-  removal only when every PR on the handle is `MERGED`; unknown, unreadable or
+  The fail-closed `pre_remove` policy (`wmseat-policy pre-remove`) queries the
+  handle and local bookmarks on the worktree working-copy commit `@`, and
+  allows removal only when every PR found is `MERGED`; unknown, unreadable or
   `gh` failures refuse. A scratch or manual seat with no PR at all uses
   `WMSEAT_ALLOW_REMOVE=1 workmux remove <handle>` only on an empty PR list;
   OPEN, CLOSED and unknown stay refused. `workmux merge` stays disabled by the

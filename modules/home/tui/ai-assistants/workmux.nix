@@ -194,17 +194,22 @@
     "omp"
   ];
 
-  # Removal gate in front of workmux's worktree delete. jjpush remains the
-  # only landing path: a PR-backed seat may only be removed after its PR is
-  # MERGED, and an unreadable or unknown result fails closed. A scratch seat
-  # has no PR at all, so WMSEAT_ALLOW_REMOVE=1 unlocks only the empty result,
-  # never an OPEN or CLOSED PR. workmux seats have no owner or wait markers.
+  # Removal gate in front of workmux's worktree delete. workmux creates the
+  # handle bookmark on the base commit; the post_create hook moves it onto the
+  # seat working copy so jjpush publishes the handle as the PR head. pre_remove
+  # queries the handle plus local bookmarks on the worktree's @ so seats created
+  # before that hook still resolve their description-bookmark PR. Every PR found
+  # must be MERGED, and an unreadable, unknown or gh-failed result fails closed.
+  # A scratch seat has no PR at all, so WMSEAT_ALLOW_REMOVE=1 unlocks only the
+  # empty union, never an OPEN or CLOSED PR. workmux seats have no owner or wait
+  # markers.
   wmseatPolicy = pkgs.writeShellApplication {
     name = "wmseat-policy";
     runtimeInputs = with pkgs; [
       coreutils
       gh
       jq
+      jujutsu
     ];
     text = ''
       set -euo pipefail
@@ -216,24 +221,76 @@
 
       pre_remove() {
         local handle="''${WM_HANDLE:-}"
+        local worktree="''${WM_WORKTREE_PATH:-}"
+        local candidate
+        local bookmarks
         local output
+        local count
+        local total=0
+        local bad_states=""
         local state
+        local -a candidates=()
 
         if [ -z "$handle" ]; then
           printf '%s\n' 'wmseat-policy: WM_HANDLE is not set; refusing removal' >&2
           exit 1
         fi
-
-        if ! output="$(gh pr list --state all --head "$handle" --json state)"; then
-          printf 'wmseat-policy: gh pr list failed for %s; refusing removal\n' "$handle" >&2
-          exit 1
-        fi
-        if ! jq -e 'type == "array"' <<<"$output" >/dev/null 2>&1; then
-          printf 'wmseat-policy: invalid gh output for %s; refusing removal\n' "$handle" >&2
+        if [ -z "$worktree" ] || [ ! -d "$worktree" ]; then
+          printf 'wmseat-policy: WM_WORKTREE_PATH for %s is missing; refusing removal\n' "$handle" >&2
           exit 1
         fi
 
-        if [ "$(jq 'length' <<<"$output")" -eq 0 ]; then
+        add_candidate() {
+          local name="$1"
+          local existing
+          [ -n "$name" ] || return 0
+          for existing in "''${candidates[@]}"; do
+            if [ "$existing" = "$name" ]; then
+              return 0
+            fi
+          done
+          candidates+=("$name")
+        }
+
+        add_candidate "$handle"
+
+        # Seats created before the post_create bookmark hook keep the handle on
+        # the base commit and publish a bookmark on @ instead; query both.
+        if [ -d "$worktree/.jj" ]; then
+          if ! bookmarks="$(
+            cd "$worktree" &&
+              jj --ignore-working-copy --no-pager --color=never log --no-graph -r '@' -T 'local_bookmarks.map(|b| b.name() ++ "\n").join("")'
+          )"; then
+            printf 'wmseat-policy: cannot read jj bookmarks in %s for %s; refusing removal\n' "$worktree" "$handle" >&2
+            exit 1
+          fi
+          while IFS= read -r candidate; do
+            [ -n "$candidate" ] || continue
+            case "$candidate" in
+              main | testing-* | done/*) continue ;;
+            esac
+            add_candidate "$candidate"
+          done <<<"$bookmarks"
+        fi
+
+        for candidate in "''${candidates[@]}"; do
+          if ! output="$(gh pr list --state all --head="$candidate" --json state)"; then
+            printf 'wmseat-policy: gh pr list failed for %s; refusing removal\n' "$candidate" >&2
+            exit 1
+          fi
+          if ! jq -e 'type == "array" and all(.[]; type == "object")' <<<"$output" >/dev/null 2>&1; then
+            printf 'wmseat-policy: invalid gh output for %s; refusing removal\n' "$candidate" >&2
+            exit 1
+          fi
+          count="$(jq 'length' <<<"$output")"
+          total=$((total + count))
+          if [ "$count" -gt 0 ] && ! jq -e 'all(.[]; .state == "MERGED")' <<<"$output" >/dev/null 2>&1; then
+            state="$(jq -r '[.[] | if (.state | type) == "string" then .state else "UNKNOWN" end] | unique | join(",")' <<<"$output" 2>/dev/null || printf 'UNKNOWN')"
+            bad_states="''${bad_states:+$bad_states,}$state"
+          fi
+        done
+
+        if [ "$total" -eq 0 ]; then
           if [ "''${WMSEAT_ALLOW_REMOVE:-}" = 1 ]; then
             squash_merge_path "no PR for scratch seat $handle; WMSEAT_ALLOW_REMOVE=1 allows removal"
             return 0
@@ -243,16 +300,13 @@
           exit 1
         fi
 
-        if jq -e 'all(.[]; .state == "MERGED")' <<<"$output" >/dev/null 2>&1; then
-          state="MERGED"
-        else
-          state="$(jq -r '[.[] | (.state // "UNKNOWN")] | join(",")' <<<"$output" 2>/dev/null || printf 'UNKNOWN')"
-          printf 'wmseat-policy: PR state for %s is %s, not MERGED; refusing removal\n' "$handle" "$state" >&2
+        if [ -n "$bad_states" ]; then
+          printf 'wmseat-policy: PR state for %s is %s, not MERGED; refusing removal\n' "$handle" "$bad_states" >&2
           squash_merge_path "land via jjpush and wait for the merge before removing" >&2
           exit 1
         fi
 
-        squash_merge_path "PR for $handle is $state; removal allowed"
+        squash_merge_path "PR for $handle is MERGED; removal allowed"
       }
 
       case "''${1-}" in
@@ -366,8 +420,11 @@ in {
           focus: true
         - split: horizontal
       hook_shell: ["bash", "-lc"]
+      # workmux creates the handle bookmark on the base commit; move it onto the
+      # workspace working copy so jjpush publishes the handle as the PR head.
       post_create:
         - 'if [ -f .envrc ]; then direnv allow .; fi'
+        - 'if [ -d .jj ]; then jj bookmark set "$WM_HANDLE" -r @; fi'
       pre_merge:
         - "printf '%s\\n' 'local merge disabled: land via jjpush' >&2; exit 1"
       pre_remove:

@@ -46,6 +46,7 @@
   workmux_panes_wired = true;
   workmux_patched_package = true;
   workmux_plugin_present = true;
+  workmux_post_create_bookmark = true;
   workmux_post_quarantine_hook = true;
   workmux_pre_merge_refuses = true;
   workmux_pre_remove_policy = true;
