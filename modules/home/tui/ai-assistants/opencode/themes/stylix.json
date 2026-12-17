@@ -41,10 +41,10 @@
         "$disabled": "$text.muted"
       },
       "feedback": {
-        "error": {"base": "$hue.red.200"},
-        "warning": {"base": "$hue.yellow.200"},
-        "success": {"base": "$hue.green.200"},
-        "info": {"base": "$hue.cyan.200"}
+        "error": { "base": "$hue.red.200" },
+        "warning": { "base": "$hue.yellow.200" },
+        "success": { "base": "$hue.green.200" },
+        "info": { "base": "$hue.cyan.200" }
       }
     },
     "background": {
@@ -89,10 +89,10 @@
         "$disabled": "#181825"
       },
       "feedback": {
-        "error": {"base": "#2a1c26"},
-        "warning": {"base": "#2a241c"},
-        "success": {"base": "#1c2a1f"},
-        "info": {"base": "#1c232a"}
+        "error": { "base": "#2a1c26" },
+        "warning": { "base": "#2a241c" },
+        "success": { "base": "#1c2a1f" },
+        "info": { "base": "#1c232a" }
       }
     },
     "border": {
