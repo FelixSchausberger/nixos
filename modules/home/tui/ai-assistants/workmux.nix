@@ -15,8 +15,20 @@
   # post_quarantine hook that runs after quarantine and Git/jj cleanup instead
   # of that delete; when configured, a hook failure or a leftover quarantine
   # directory fails closed without deleting it.
+  #
+  # Pinned workmux also prunes agent state as soon as a pane leaves the
+  # multiplexer snapshot, even while the agent's shared OpenCode server session
+  # keeps working. The second patch retains the last known state only while
+  # that server session is active (and no live pane has replaced it), then
+  # prunes it when the session stops; a failed or absent query falls back to
+  # the pane-only reconcile.
   patchedWorkmux = upstreamWorkmux.overrideAttrs (old: {
-    patches = (old.patches or []) ++ [./workmux-post-quarantine.patch];
+    patches =
+      (old.patches or [])
+      ++ [
+        ./workmux-post-quarantine.patch
+        ./workmux-active-session-retention.patch
+      ];
     # Upstream state::store test writes a replacement within the same
     # filesystem timestamp tick in the build sandbox, so conditional
     # consumption mistakes it for the consumed file and unwraps None. It is
@@ -28,6 +40,42 @@
         "state::store::tests::conditional_consumption_preserves_atomic_replacement"
       ];
   });
+
+  # Read-only query of the shared OpenCode server's active session ids for the
+  # patched reconcile. The service registration supplies the loopback URL and
+  # basic-auth password; the header is passed to curl on stdin so the password
+  # never appears in argv. A missing, stale or unreachable registration exits
+  # nonzero and leaves reconciliation pane-only.
+  activeAgentSessions = pkgs.writeShellApplication {
+    name = "workmux-active-sessions";
+    runtimeInputs = [pkgs.coreutils pkgs.curl pkgs.jq];
+    text = ''
+      set -euo pipefail
+
+      state="''${XDG_STATE_HOME:-$HOME/.local/state}/opencode"
+      url=""
+      password=""
+      for name in service-prod.json service.json; do
+        file="$state/$name"
+        [ -f "$file" ] || continue
+        candidate_pid="$(jq -r '.pid // empty' "$file" 2>/dev/null || true)"
+        candidate_url="$(jq -r '.url // empty' "$file" 2>/dev/null || true)"
+        candidate_password="$(jq -r '.password // empty' "$file" 2>/dev/null || true)"
+        if [ -n "$candidate_pid" ] && [ -d "/proc/$candidate_pid" ] && [ -n "$candidate_url" ] && [ -n "$candidate_password" ]; then
+          url="''${candidate_url%/}"
+          password="$candidate_password"
+          break
+        fi
+      done
+      if [ -z "$url" ]; then
+        exit 1
+      fi
+
+      token="$(printf 'opencode:%s' "$password" | base64 -w0)"
+      printf 'header = "Authorization: Basic %s"\n' "$token" |
+        curl --config - --fail --silent --show-error --noproxy '*' --connect-timeout 1 --max-time 2 "$url/api/session/active"
+    '';
+  };
 
   # v0.1.287's first-run wizard filters status-tracking hooks by `declined`
   # but ignores `declined_skills` for bundled skills, so a first TTY
@@ -45,7 +93,9 @@
   # to tmux, which is not installed. The client-side status plugin's child
   # `workmux` calls receive REX_BLOCK from the patched tui.ts but not
   # REX_SERVER, so they need the same default endpoint to record under the
-  # instance the seat calls use.
+  # instance the seat calls use. WORKMUX_AGENT_ACTIVITY_HELPER lets the patched
+  # reconcile check whether a pane-less agent's shared server session is still
+  # active before keeping its last known state.
   workmux = pkgs.writeShellScriptBin "workmux" ''
     set -euo pipefail
     export WORKMUX_TEST=1
@@ -103,6 +153,8 @@
     if [ -z "''${REX_SERVER:-}" ]; then
       export REX_SERVER="''${XDG_RUNTIME_DIR:-/run/user/$(${pkgs.coreutils}/bin/id -u)}/rex/server.sock"
     fi
+
+    export WORKMUX_AGENT_ACTIVITY_HELPER="${activeAgentSessions}/bin/workmux-active-sessions"
 
     exec ${patchedWorkmux}/bin/workmux "$@"
   '';
@@ -366,11 +418,15 @@
 
   # Patch the pinned workmux status plugin in place. Its TUI half reads the
   # pane block from OPENCODE_REX_BLOCK (the native wrapper's bridge) or the
-  # REX_BLOCK it falls back to, and must pass REX_BLOCK to the workmux child
-  # because the JS host strips it from the plugin environment.
+  # REX_BLOCK it falls back to, must pass REX_BLOCK to the workmux child
+  # because the JS host strips it from the plugin environment, and reports the
+  # OpenCode session id with every hook so a closed pane's state can be
+  # checked against the shared server's active sessions.
   workmuxStatusPlugin = pkgs.runCommand "opencode-workmux-status" {} ''
     cp -r ${inputs.workmux}/resources/opencode/v2/workmux-status $out
     chmod -R u+w $out
+
+    ${pkgs.patch}/bin/patch -d $out -p1 < ${./workmux-status-active-session.patch}
 
     substituteInPlace $out/tui.ts \
       --replace-fail \
@@ -387,10 +443,10 @@
       + "  return false;"
     )} \
       --replace-fail \
-        ${lib.escapeShellArg "    const child = spawn('workmux', args, { stdio: [prompt === undefined ? 'ignore' : 'pipe', 'ignore', 'ignore'], timeout: 3000 });"} \
+        ${lib.escapeShellArg "    const child = spawn('workmux', args, { stdio: [input ? 'pipe' : 'ignore', 'ignore', 'ignore'], timeout: 3000 });"} \
         ${lib.escapeShellArg (
       "    const child = spawn('workmux', args, {\n"
-      + "      stdio: [prompt === undefined ? 'ignore' : 'pipe', 'ignore', 'ignore'],\n"
+      + "      stdio: [input ? 'pipe' : 'ignore', 'ignore', 'ignore'],\n"
       + "      timeout: 3000,\n"
       + "      env: {\n"
       + "        ...process.env,\n"

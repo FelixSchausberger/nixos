@@ -1,0 +1,73 @@
+--- a/tui.ts
++++ b/tui.ts
+@@ -24,13 +24,15 @@
+     && 'sessionID' in error && error.sessionID === sessionID;
+ }
+ 
+-function workmux(args: string[], prompt?: string): Promise<boolean> {
++function workmux(args: string[], prompt?: string, sessionID?: string): Promise<boolean> {
+   return new Promise((resolve) => {
+-    // Workmux reads hook metadata until EOF; close stdin after sending a prompt.
+-    const child = spawn('workmux', args, { stdio: [prompt === undefined ? 'ignore' : 'pipe', 'ignore', 'ignore'], timeout: 3000 });
++    // Workmux reads hook metadata until EOF; close stdin after sending its JSON.
++    const input = prompt !== undefined || sessionID !== undefined;
++    const child = spawn('workmux', args, { stdio: [input ? 'pipe' : 'ignore', 'ignore', 'ignore'], timeout: 3000 });
+     if (child.stdin) {
++      const hook = sessionID === undefined ? { prompt } : { prompt, session_id: sessionID };
+       child.stdin.on('error', () => {});
+-      child.stdin.end(JSON.stringify({ prompt }));
++      child.stdin.end(JSON.stringify(hook));
+     }
+     let spawnError: string | undefined;
+     child.on('error', (error: NodeJS.ErrnoException) => {
+@@ -53,7 +55,7 @@
+     let closed = false;
+     let desired: WindowStatus | undefined;
+     let reported: WindowStatus | undefined;
+-    let queue = workmux(['register-agent']).then(() => {});
++    let queue: Promise<void> = Promise.resolve();
+     let pendingPrompt: { text: string; sessionID: string } | undefined;
+     let promptVersion = 0;
+     let capturedPromptVersion = 0;
+@@ -65,6 +67,24 @@
+     const deleted = new Set<string>();
+     let visibleRoot: string | undefined;
+ 
++    function routeSessionID(): string | undefined {
++      const route = ctx.ui.router.current();
++      if (route.type !== 'session' || !route.sessionID || route.sessionID === 'dummy') return undefined;
++      try {
++        return ctx.data.session.root(route.sessionID);
++      } catch {
++        return route.sessionID;
++      }
++    }
++
++    function currentSessionID(): string | undefined {
++      for (const [root, family] of families) {
++        if ([...family.sessions.values()].some(isActive)) return root;
++      }
++      if (visibleRoot && !deleted.has(visibleRoot)) return visibleRoot;
++      return families.keys().next().value ?? pendingPrompt?.sessionID;
++    }
++
+     function publish() {
+       for (const [root, family] of families) {
+         if (root !== visibleRoot && !family.snapshot && ![...family.sessions.values()].some(isActive)) {
+@@ -81,7 +101,7 @@
+         const next = desired;
+         const prompt = next === 'working' ? pendingPrompt : undefined;
+         if (next === reported && !prompt) return;
+-        if (await workmux(['set-window-status', next], prompt?.text)) {
++        if (await workmux(['set-window-status', next], prompt?.text, currentSessionID())) {
+           reported = next;
+           if (pendingPrompt === prompt) pendingPrompt = undefined;
+         }
+@@ -298,6 +318,7 @@
+       publish();
+     });
+ 
++    queue = workmux(['register-agent'], undefined, routeSessionID()).then(() => {});
+     captureLocalSession();
+     // Snapshot cache commits and route changes do not emit server events.
+     const timer = setInterval(captureLocalSession, 500);

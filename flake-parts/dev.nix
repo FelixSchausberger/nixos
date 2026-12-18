@@ -118,6 +118,21 @@
             config = home.xdg.configFile."opencode/opencode.jsonc".source;
           };
 
+        # The client-side workmux status plugin must report the OpenCode
+        # session id with its hooks and keep bridging REX_BLOCK to its child
+        # workmux calls so active server sessions survive pane closure.
+        workmux-status-plugin = let
+          plugin = inputs.self.nixosConfigurations.hp-probook-wsl.config.home-manager.users.${inputs.self.lib.user}.xdg.configFile."opencode/workmux-status".source;
+        in
+          pkgs.runCommand "workmux-status-plugin-check" {
+            nativeBuildInputs = [pkgs.gnugrep];
+          } ''
+            grep -q 'session_id: sessionID' ${plugin}/tui.ts
+            grep -q 'REX_BLOCK: process.env.OPENCODE_REX_BLOCK' ${plugin}/tui.ts
+            grep -q 'currentSessionID()' ${plugin}/tui.ts
+            touch $out
+          '';
+
         # The plan gate is the human approval handoff; assert the headless
         # approve/dismiss/bad-flag contract without a live Rex block.
         plannotator-gate = pkgs.callPackage ../pkgs/plannotator-tui/tests/gate.nix {
