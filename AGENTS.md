@@ -118,10 +118,13 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   `heavy namaka check`, `heavy nix flake check` and the package instantiation
   eval; slot refusals exit 75 and wait/retry.
 - The human monitors with `workmux sidebar`, `workmux dashboard` and
-  `workmux status`, reviews the diff in the worker window's shell pane with
-  tuicr or the dashboard diff, reads `REVIEW.md` and the report, and conveys
-  the decision in chat. The orchestrator posts the review summary and never
-  starts, focuses or drives tuicr; there are no review chords or report wake.
+  `workmux status`; in Rex, `ctrl+alt+w` toggles the workmux dashboard in a
+  floating layer over the focused pane's working directory, and the layer
+  closes when the dashboard quits. The human reviews the diff in the worker
+  window's shell pane with tuicr or the dashboard diff, reads `REVIEW.md` and
+  the report, and conveys the decision in chat. The orchestrator posts the
+  review summary and never starts, focuses or drives tuicr; there are no review
+  chords or report wake, and `ctrl+alt+w` only opens the monitoring dashboard.
 - On approval the orchestrator relays
   `workmux send <handle> "the human approved; land it"`. The worker runs
   `heavy prek run --all-files`, `jjpush` (PR + auto-merge), watches

@@ -143,8 +143,9 @@ rebuild. The only files you write are under
   the orchestrator directory.
 - The machine state is `workmux list --json` and `workmux status --json`; do not
   poll and do not sleep. The human monitors with `workmux sidebar`,
-  `workmux dashboard` and `workmux status`, and reviews the diff in the worker
-  window's shell pane with tuicr or the dashboard diff.
+  `workmux dashboard` (`ctrl+alt+w` in Rex toggles it in a floating layer) and
+  `workmux status`, and reviews the diff in the worker window's shell pane with
+  tuicr or the dashboard diff.
 - One writer per worktree. A workmux handle is the unit of work; a follow-up
   stays in the same handle and worktree, and a new handle is for a new task.
 
