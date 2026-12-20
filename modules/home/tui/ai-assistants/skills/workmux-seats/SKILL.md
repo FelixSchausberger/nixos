@@ -38,13 +38,17 @@ workmux add <task> --base main@origin --prompt-file <brief> --background
 The wrapper runs the pinned workmux with `WORKMUX_TEST=1`, resolves a missing
 `REX_BLOCK` from the live `rex-seat` claim for `OPENCODE_SESSION_ID` (failing
 closed without a live claim instead of falling back to tmux), and defaults
-`REX_SERVER` to `/run/user/<uid>/rex/server.sock`. Workmux creates the jj
-workspace and handle bookmark on the base commit; the `post_create` hook then
-moves that bookmark onto the seat working copy when `.jj` exists, so `jjpush`
-publishes the handle as the PR head. It also opens the Rex window `wm-<task>`
-with the default `native-worker` agent (`opencode-native-worker`, agent
-`worker`, brief queued on the shared server) plus a shell pane, and runs the
-declarative hooks.
+`REX_SERVER` to `/run/user/<uid>/rex/server.sock`. It also passes the invoking
+OpenCode session id into the worker agent pane as
+`OPENCODE_WORKMUX_ORCHESTRATOR_SESSION_ID`, which the patched status plugin
+reports with every status hook; the patched workmux stores it in the existing
+agent state and wakes it only on a worker working/waiting to done transition.
+Workmux creates the jj workspace and handle bookmark on the base commit; the
+`post_create` hook then moves that bookmark onto the seat working copy when
+`.jj` exists, so `jjpush` publishes the handle as the PR head. It also opens
+the Rex window `wm-<task>` with the default `native-worker` agent
+(`opencode-native-worker`, agent `worker`, brief queued on the shared server)
+plus a shell pane, and runs the declarative hooks.
 `workmux/setup.json` declines every agent and skill prompt, `nerdfont: true`
 and `auto_update_check: false` are managed, and the patched `workmux-status`
 plugin sits outside OpenCode's auto-discovered `plugins/` directory. The worker
@@ -69,12 +73,15 @@ creates a second workspace or worktree.
    It implements within the brief, validates with `nix fmt` and the heavy
    checks through the host's single slot, refreshes `REVIEW.md` with `/review`
    in the worktree root, writes its report at the brief's path, and stops
-   before push with status `next` - human review. Heavy validation takes the
-   host's one slot: `heavy nix flake check`, `heavy prek run --all-files`,
-   `heavy namaka check` and the package instantiation eval wait on
-   `nix-heavy.slot`, so several workers validate one at a time. `nix fmt`,
-   edits, reads and `jj` run outside it. A slot refusal exits 75; wait and
-   retry instead of running the command raw.
+   before push with status `next` - human review. Stopping transitions the
+   workmux agent status to done, which queues one completion prompt to the
+   owning orchestrator session through the shared server prompt API naming the
+   seat and worktree; the orchestrator wakes to read the report and
+   `REVIEW.md`. Heavy validation takes the host's one slot: `heavy nix flake
+   check`, `heavy prek run --all-files`, `heavy namaka check` and the package
+   instantiation eval wait on `nix-heavy.slot`, so several workers validate one
+   at a time. `nix fmt`, edits, reads and `jj` run outside it. A slot refusal
+   exits 75; wait and retry instead of running the command raw.
 
 3. Review. The human monitors with `workmux sidebar`, `workmux dashboard` and
    `workmux status`; in Rex, `ctrl+alt+w` toggles the workmux dashboard in a
@@ -83,8 +90,9 @@ creates a second workspace or worktree.
    `workmux list --json` and `workmux status --json`. The human reviews the diff
    in the worker window's shell pane with tuicr or the dashboard diff, reads
    `REVIEW.md` and the report, and conveys the decision in chat. There are no
-   review chords or report wake; the orchestrator never starts, focuses or
-   drives tuicr.
+   review chords; the completion wake is only a queued prompt to the owning
+   orchestrator naming the seat and worktree, and the orchestrator never
+   starts, focuses or drives tuicr.
 
 4. Land. On approval the orchestrator relays with
    `workmux send <handle> "the human approved; land it"`. The worker runs
@@ -134,6 +142,12 @@ quits.
 - One writer per worktree. The worker is the only writer in its seat; the
   orchestrator is read-only in the primary and does not spawn subagents. Do
   not create another workspace or worktree yourself.
+- Completion wake is fail-safe and bounded: only a workmux working/waiting to
+  done transition with a valid captured owner session id queues one prompt
+  through the shared server prompt API. An absent or invalid owner id, an
+  unavailable server or a gone session leaves status tracking intact and
+  queues nothing; the helper runs on the transition edge with a short timeout,
+  so one completion cannot loop or duplicate wakes.
 - Removal fails closed. `workmux remove` requires PR state `MERGED` for every
   PR found on the handle and the local bookmarks on the worktree working-copy
   commit; an empty list requires `WMSEAT_ALLOW_REMOVE=1` and is only for
@@ -179,3 +193,6 @@ prefix (`"<task>: ..."`). The worktree is
 - `jj workspace forget` never deletes work; commits stay in the repository.
 - `workmux` without a live Rex claim for `OPENCODE_SESSION_ID` refuses instead
   of falling back to tmux; open the conversation in the Rex TUI first.
+- A manual seat created outside an OpenCode orchestrator session has no owner
+  session id, so its done transition does not wake anything; status tracking
+  and the dashboard still work.

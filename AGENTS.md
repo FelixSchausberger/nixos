@@ -49,9 +49,10 @@ configs), `home/profiles/` (Home Manager profiles), `pkgs/` (custom packages),
 `tools/` (utilities).
 
 The handrail seat manager is `workmux` (`modules/home/tui/ai-assistants/workmux.nix`),
-with the generic `rex-seat` pane-claim bridge and patched `workmux-status`
-plugin in `modules/home/tui/ai-assistants/opencode/`. The seat lifecycle is
-covered by the `workmux-seats` skill.
+with the generic `rex-seat` pane-claim bridge, patched `workmux-status`
+plugin and completion-wake helper in `modules/home/tui/ai-assistants/opencode/`
+and `pkgs/workmux-completion-wake/`. The seat lifecycle is covered by the
+`workmux-seats` skill.
 
 ## Documentation Policy
 
@@ -116,7 +117,13 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   and stops before push with status `next` - human review. Keep status to
   `done | next | needs you`. Heavy checks are `heavy prek run --all-files`,
   `heavy namaka check`, `heavy nix flake check` and the package instantiation
-  eval; slot refusals exit 75 and wait/retry.
+  eval; slot refusals exit 75 and wait/retry. When workmux status transitions
+  the worker to done, the captured owning orchestrator session id queues one
+  completion prompt to that orchestrator through the shared server prompt API
+  naming the seat and worktree; the orchestrator reads the report and
+  `REVIEW.md` and continues. Missing or invalid owner ids, a stopped server or
+  a gone session leave status tracking untouched, and one done transition
+  queues at most one prompt.
 - The human monitors with `workmux sidebar`, `workmux dashboard` and
   `workmux status`; in Rex, `ctrl+alt+w` toggles the workmux dashboard in a
   floating layer over the focused pane's working directory, and the layer
@@ -124,7 +131,9 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   window's shell pane with tuicr or the dashboard diff, reads `REVIEW.md` and
   the report, and conveys the decision in chat. The orchestrator posts the
   review summary and never starts, focuses or drives tuicr; there are no review
-  chords or report wake, and `ctrl+alt+w` only opens the monitoring dashboard.
+  chords, and `ctrl+alt+w` only opens the monitoring dashboard. The completion
+  wake is only a queued prompt to the owning orchestrator naming the worker
+  seat and worktree, not a review decision.
 - On approval the orchestrator relays
   `workmux send <handle> "the human approved; land it"`. The worker runs
   `heavy prek run --all-files`, `jjpush` (PR + auto-merge), watches

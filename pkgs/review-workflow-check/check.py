@@ -326,6 +326,7 @@ def main():
         "workmux sidebar",
         "dashboard",
         "ctrl+alt+w",
+        "completion prompt",
         "printenv OPENCODE_SESSION_ID",
         "~/.local/state/opencode/orchestrator/<session-id>/plan.md",
         "Plan is ready and awaiting review; press ctrl+alt+p.",

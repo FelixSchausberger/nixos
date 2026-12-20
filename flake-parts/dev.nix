@@ -119,8 +119,9 @@
           };
 
         # The client-side workmux status plugin must report the OpenCode
-        # session id with its hooks and keep bridging REX_BLOCK to its child
-        # workmux calls so active server sessions survive pane closure.
+        # session id with its hooks, keep bridging REX_BLOCK to its child
+        # workmux calls so active server sessions survive pane closure, and
+        # carry the owning orchestrator session id for completion wakes.
         workmux-status-plugin = let
           plugin = inputs.self.nixosConfigurations.hp-probook-wsl.config.home-manager.users.${inputs.self.lib.user}.xdg.configFile."opencode/workmux-status".source;
         in
@@ -128,8 +129,69 @@
             nativeBuildInputs = [pkgs.gnugrep];
           } ''
             grep -q 'session_id: sessionID' ${plugin}/tui.ts
+            grep -q 'owner_session_id: owner' ${plugin}/tui.ts
+            grep -q 'OPENCODE_WORKMUX_ORCHESTRATOR_SESSION_ID' ${plugin}/tui.ts
             grep -q 'REX_BLOCK: process.env.OPENCODE_REX_BLOCK' ${plugin}/tui.ts
             grep -q 'currentSessionID()' ${plugin}/tui.ts
+            touch $out
+          '';
+
+        # The completion wake helper queues one prompt to the owning
+        # orchestrator session through the server prompt API and stays quiet
+        # for missing, malformed or self owner ids. A fake client records the
+        # calls, so the check never touches a live OpenCode session.
+        workmux-completion-wake = let
+          fakeOpenCode = pkgs.writeShellScriptBin "opencode" ''
+            set -euo pipefail
+            {
+              printf 'call:'
+              printf ' %s' "$@"
+              printf '\n'
+            } >> "$FAKE_OPENCODE_LOG"
+            case "''${FAKE_OPENCODE_MODE:-ok}" in
+              fail) exit 1 ;;
+              hang) sleep 5 ;;
+            esac
+          '';
+          wake = pkgs.callPackage ../pkgs/workmux-completion-wake {
+            opencode = fakeOpenCode;
+          };
+        in
+          pkgs.runCommand "workmux-completion-wake-check" {} ''
+            set -euo pipefail
+            export FAKE_OPENCODE_LOG="$TMPDIR/calls"
+            : > "$FAKE_OPENCODE_LOG"
+            wake=${wake}/bin/workmux-completion-wake
+
+            "$wake" ses_owner1 ses_worker1 /home/u/.local/share/wmseat/nixos/task-a wm-task-a
+            test "$(grep -c '^call:' "$FAKE_OPENCODE_LOG")" -eq 1
+            grep -q 'api post /api/session/ses_owner1/prompt -d' "$FAKE_OPENCODE_LOG"
+            grep -q '"delivery": "queue"' "$FAKE_OPENCODE_LOG"
+            grep -q 'Worker seat task-a reached done.' "$FAKE_OPENCODE_LOG"
+            grep -q 'REVIEW.md in /home/u/.local/share/wmseat/nixos/task-a' "$FAKE_OPENCODE_LOG"
+
+            "$wake" ses_owner1 "" "" wm-task-b
+            grep -q 'Worker seat task-b reached done.' "$FAKE_OPENCODE_LOG"
+
+            : > "$FAKE_OPENCODE_LOG"
+            "$wake" "" ses_worker1 /w wm-w
+            "$wake" not-a-session ses_worker1 /w wm-w
+            "$wake" ses_bad-id ses_worker1 /w wm-w
+            "$wake" ses_owner1 ses_owner1 /w wm-w
+            test ! -s "$FAKE_OPENCODE_LOG"
+
+            if FAKE_OPENCODE_MODE=fail "$wake" ses_owner1 ses_worker1 /w wm-w 2>/dev/null; then
+              echo 'FAIL: helper accepted a failed API call' >&2
+              exit 1
+            fi
+            : > "$FAKE_OPENCODE_LOG"
+            start=$(${pkgs.coreutils}/bin/date +%s)
+            if FAKE_OPENCODE_MODE=hang "$wake" ses_owner1 ses_worker1 /w wm-w 2>/dev/null; then
+              echo 'FAIL: helper accepted a timed-out API call' >&2
+              exit 1
+            fi
+            elapsed=$(( $(${pkgs.coreutils}/bin/date +%s) - start ))
+            test "$elapsed" -le 4
             touch $out
           '';
 

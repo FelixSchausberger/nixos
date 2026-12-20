@@ -22,12 +22,17 @@
   # that server session is active (and no live pane has replaced it), then
   # prunes it when the session stops; a failed or absent query falls back to
   # the pane-only reconcile.
+  #
+  # The third patch carries the owning orchestrator session id captured at
+  # `workmux add` into the worker agent pane and its status state, and invokes
+  # the completion-wake helper only on a working/waiting -> done transition.
   patchedWorkmux = upstreamWorkmux.overrideAttrs (old: {
     patches =
       (old.patches or [])
       ++ [
         ./workmux-post-quarantine.patch
         ./workmux-active-session-retention.patch
+        ./workmux-completion-wake.patch
       ];
     # Upstream state::store test writes a replacement within the same
     # filesystem timestamp tick in the build sandbox, so conditional
@@ -77,6 +82,14 @@
     '';
   };
 
+  # Queue a completion prompt to the owning orchestrator session on a worker
+  # done transition. The patched workmux invokes it from the status transition
+  # path with the owner id stored in agent state; it reuses the shared server
+  # prompt API through the fleet client and fails quietly when no owner exists.
+  completionWake = pkgs.callPackage ../../../../pkgs/workmux-completion-wake {
+    opencode = config.ai-assistants.opencode.package;
+  };
+
   # v0.1.287's first-run wizard filters status-tracking hooks by `declined`
   # but ignores `declined_skills` for bundled skills, so a first TTY
   # `workmux add` would prompt and write unmanaged files. WORKMUX_TEST=1 is
@@ -95,7 +108,9 @@
   # REX_SERVER, so they need the same default endpoint to record under the
   # instance the seat calls use. WORKMUX_AGENT_ACTIVITY_HELPER lets the patched
   # reconcile check whether a pane-less agent's shared server session is still
-  # active before keeping its last known state.
+  # active before keeping its last known state. WORKMUX_OWNER_SESSION_ID passes
+  # the invoking OpenCode session id into agent panes created by `add`, and
+  # WORKMUX_COMPLETION_WAKE_HELPER queues the completion prompt on worker done.
   workmux = pkgs.writeShellScriptBin "workmux" ''
     set -euo pipefail
     export WORKMUX_TEST=1
@@ -155,6 +170,21 @@
     fi
 
     export WORKMUX_AGENT_ACTIVITY_HELPER="${activeAgentSessions}/bin/workmux-active-sessions"
+    export WORKMUX_COMPLETION_WAKE_HELPER="${completionWake}/bin/workmux-completion-wake"
+
+    owner="''${OPENCODE_SESSION_ID:-}"
+    case "$owner" in
+      ses_*) ;;
+      *) owner="" ;;
+    esac
+    case "$owner" in
+      *[!A-Za-z0-9_]*) owner="" ;;
+    esac
+    if [ -n "$owner" ]; then
+      export WORKMUX_OWNER_SESSION_ID="$owner"
+    else
+      unset WORKMUX_OWNER_SESSION_ID
+    fi
 
     exec ${patchedWorkmux}/bin/workmux "$@"
   '';
@@ -421,12 +451,15 @@
   # REX_BLOCK it falls back to, must pass REX_BLOCK to the workmux child
   # because the JS host strips it from the plugin environment, and reports the
   # OpenCode session id with every hook so a closed pane's state can be
-  # checked against the shared server's active sessions.
+  # checked against the shared server's active sessions. It also reports the
+  # owning orchestrator session id carried in the worker pane environment so
+  # the status transition can wake that session on completion.
   workmuxStatusPlugin = pkgs.runCommand "opencode-workmux-status" {} ''
     cp -r ${inputs.workmux}/resources/opencode/v2/workmux-status $out
     chmod -R u+w $out
 
     ${pkgs.patch}/bin/patch -d $out -p1 < ${./workmux-status-active-session.patch}
+    ${pkgs.patch}/bin/patch -d $out -p1 < ${./workmux-status-owner-session.patch}
 
     substituteInPlace $out/tui.ts \
       --replace-fail \

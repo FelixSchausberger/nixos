@@ -134,7 +134,12 @@ handle as the PR head; it also opens the `wm-<task>` Rex window with the
 (managed `setup.json`, `nerdfont: true`, `auto_update_check: false`, patched
 `workmux-status` plugin outside `plugins/`). The `workmux` wrapper resolves a
 missing `REX_BLOCK` from the live `rex-seat` claim for the session and defaults
-`REX_SERVER`; without a claim it refuses rather than falling back to tmux.
+`REX_SERVER`; without a claim it refuses rather than falling back to tmux. It
+also carries the invoking orchestrator session id into the worker pane, and
+the patched workmux status transition queues one completion prompt to that
+orchestrator session through the shared server prompt API when the worker
+reaches done, naming the seat and worktree so the orchestrator reads the report
+and `REVIEW.md` and continues.
 When a plan is ready, the orchestrator writes
 `~/.local/state/opencode/orchestrator/<session-id>/plan.md` and announces it;
 `ctrl+alt+p` opens `plan.md` (other `.md` files in that directory appear in a
@@ -143,7 +148,8 @@ OpenCode session.
 
 The worker runs `jjwork` once in its worktree, implements the brief, validates
 with `nix fmt` and the heavy checks through the host's single slot, runs
-`/review` to write `REVIEW.md`, writes its report and stops before push. The
+`/review` to write `REVIEW.md`, writes its report and stops before push,
+which transitions the seat to done and wakes the owning orchestrator. The
 human monitors with `workmux sidebar`, `workmux dashboard` and `workmux status`
 (machine state: `workmux list --json`, `workmux status --json`); in Rex,
 `ctrl+alt+w` toggles the workmux dashboard in a floating layer over the focused

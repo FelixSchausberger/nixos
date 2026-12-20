@@ -118,6 +118,13 @@ in {
   workmux_wrapper_activity_helper =
     lib.hasInfix "WORKMUX_AGENT_ACTIVITY_HELPER" workmuxWrapperText
     && lib.hasInfix "workmux-active-sessions" workmuxWrapperText;
+  # The wrapper passes the invoking orchestrator session id into agent panes
+  # and points the patched status transition at the completion-wake helper.
+  workmux_wrapper_completion_wake =
+    lib.hasInfix "export WORKMUX_OWNER_SESSION_ID=\"$owner\"" workmuxWrapperText
+    && lib.hasInfix "OPENCODE_SESSION_ID" workmuxWrapperText
+    && lib.hasInfix "WORKMUX_COMPLETION_WAKE_HELPER" workmuxWrapperText
+    && lib.hasInfix "workmux-completion-wake" workmuxWrapperText;
   # workmux injects --prompt for an opencode agent. The wrapper creates the
   # session as the worker on the shared server, queues the brief, and opens the
   # TUI at that session instead of relying on the client's startup composer.
