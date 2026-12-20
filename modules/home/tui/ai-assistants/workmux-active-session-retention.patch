@@ -1,0 +1,108 @@
+--- a/src/state/store.rs
++++ b/src/state/store.rs
+@@ -1525,6 +1525,16 @@
+             HashSet::new()
+         };
+ 
++        let live_agent_sessions: HashSet<String> = all_agents
++            .iter()
++            .filter(|state| {
++                state.pane_key.backend == backend
++                    && state.pane_key.instance == instance
++                    && live_panes.contains_key(&state.pane_key.pane_id)
++            })
++            .filter_map(|state| state.agent_session_id.clone())
++            .collect();
++        let mut active_sessions: Option<HashSet<String>> = None;
+         let mut valid_agents = Vec::new();
+ 
+         for state in all_agents {
+@@ -1553,8 +1563,26 @@
+                     );
+                 }
+                 None => {
+-                    // Pane not in batched result - use backend-specific validation
+-                    if mux.validate_agent_alive(&state)? {
++                    // Pane not in batched result - use backend-specific validation.
++                    // A closed pane can outlive its terminal while the agent's
++                    // shared server session keeps working, so keep its last known
++                    // state while that session is active.
++                    let alive = mux.validate_agent_alive(&state)?;
++                    let active_session = !alive
++                        && state.agent_session_id.as_deref().is_some_and(|session_id| {
++                            !live_agent_sessions.contains(session_id)
++                                && active_sessions
++                                    .get_or_insert_with(query_active_agent_sessions)
++                                    .contains(session_id)
++                        });
++                    if alive || active_session {
++                        if active_session {
++                            trace!(
++                                pane_id,
++                                session_id = state.agent_session_id.as_deref().unwrap_or(""),
++                                "reconcile: keeping active server session after pane closed"
++                            );
++                        }
+                         let agent_pane = state.to_agent_pane(
+                             state.session_name.clone().unwrap_or_default(),
+                             state.window_name.clone().unwrap_or_default(),
+@@ -1679,6 +1707,33 @@
+             }))
+ }
+ 
++/// Parse the active session map returned by the OpenCode server's
++/// `/api/session/active` endpoint. Non-object or malformed responses retain
++/// nothing, so a failed query behaves like the previous pane-only reconcile.
++fn parse_active_agent_sessions(output: &[u8]) -> HashSet<String> {
++    let value: serde_json::Value = match serde_json::from_slice(output) {
++        Ok(value) => value,
++        Err(_) => return HashSet::new(),
++    };
++    value
++        .get("data")
++        .and_then(serde_json::Value::as_object)
++        .map(|data| data.keys().cloned().collect())
++        .unwrap_or_default()
++}
++
++/// Query the optional agent-server activity helper configured by the workmux
++/// wrapper. Absent or failing helpers report no active sessions.
++fn query_active_agent_sessions() -> HashSet<String> {
++    let Some(helper) = std::env::var_os("WORKMUX_AGENT_ACTIVITY_HELPER") else {
++        return HashSet::new();
++    };
++    match std::process::Command::new(helper).output() {
++        Ok(output) if output.status.success() => parse_active_agent_sessions(&output.stdout),
++        _ => HashSet::new(),
++    }
++}
++
+ fn server_lifecycle_changed(backend: &str, stored: Option<&str>, current: Option<&str>) -> bool {
+     stored.is_some_and(|stored| {
+         current.is_none_or(|current| !same_server_boot(backend, stored, current))
+@@ -1764,7 +1819,7 @@
+     use crate::state::test_support::{
+         default_pane_key as test_pane_key, temp_store as test_store, tmux_pane_key,
+     };
+-    use std::collections::HashMap;
++    use std::collections::{HashMap, HashSet};
+ 
+     fn test_agent_state(key: PaneKey) -> AgentState {
+         AgentState {
+@@ -1924,6 +1979,16 @@
+     }
+ 
+     #[test]
++    fn active_session_response_keeps_data_keys() {
++        assert_eq!(
++            parse_active_agent_sessions(br#"{"data":{"ses_one":{},"ses_two":{"running":true}}}"#),
++            HashSet::from(["ses_one".to_string(), "ses_two".to_string()])
++        );
++        assert!(parse_active_agent_sessions(b"not json").is_empty());
++        assert!(parse_active_agent_sessions(br#"{"data":[]}"#).is_empty());
++    }
++
++    #[test]
+     fn test_previous_server_lifecycle_requires_stored_boot_id() {
+         assert!(server_lifecycle_changed(
+             "tmux",

@@ -115,6 +115,9 @@ in {
   workmux_wrapper_rex_server =
     lib.hasInfix "export REX_SERVER=" workmuxWrapperText
     && lib.hasInfix "/rex/server.sock" workmuxWrapperText;
+  workmux_wrapper_activity_helper =
+    lib.hasInfix "WORKMUX_AGENT_ACTIVITY_HELPER" workmuxWrapperText
+    && lib.hasInfix "workmux-active-sessions" workmuxWrapperText;
   # workmux injects --prompt for an opencode agent. The wrapper creates the
   # session as the worker on the shared server, queues the brief, and opens the
   # TUI at that session instead of relying on the client's startup composer.

@@ -56,6 +56,7 @@
   workmux_worker_wrapper_prompt = true;
   workmux_worker_wrapper_session = true;
   workmux_worktree_dir = true;
+  workmux_wrapper_activity_helper = true;
   workmux_wrapper_execs_upstream = true;
   workmux_wrapper_guard = true;
   workmux_wrapper_rex_claim = true;
