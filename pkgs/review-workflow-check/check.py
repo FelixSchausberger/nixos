@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assert the plan gate picker wiring, Rex bindings, Annotate wiring and orchestrator workflow."""
+"""Assert plan gate wiring, workmux dashboard toggle, Rex bindings, Annotate wiring and orchestrator workflow."""
 import re
 import sys
 
@@ -42,13 +42,18 @@ def main():
             fail("key %r is bound more than once: %s" % (key, ", ".join(actions)))
     ok("no key has two bindings")
 
-    unbinds = set(re.findall(r'rex\.unbind\(\s*"([^"]+)"\s*\)', text))
     for key in ("ctrl+d", "cmd+d"):
-        if key not in unbinds:
-            fail("init.lua does not unbind %r" % key)
-        if key in binds or re.search(r'rex\.bind\(\s*"%s"' % re.escape(key), text):
-            fail("init.lua binds %r explicitly" % key)
-    ok("Ctrl+D and Cmd+D are unbound so the key reaches the focused TUI")
+        if binds.get(key) != ["pane.send_key"]:
+            fail("init.lua does not bind %s once to pane.send_key" % key)
+        if re.search(r'rex\.unbind\(\s*"%s"' % re.escape(key), text):
+            fail("init.lua unbinds %r; an unbind warns where the key has no default" % key)
+        if not re.search(
+            r'rex\.bind\(\s*"%s"\s*,\s*"pane\.send_key"\s*,\s*\{\s*key\s*=\s*"ctrl\+d"\s*\}\)'
+            % re.escape(key),
+            text,
+        ):
+            fail("init.lua does not send Ctrl+D to the focused terminal for %s" % key)
+    ok("Ctrl+D and Cmd+D send Ctrl+D to the focused TUI without unbinding unbound keys")
 
     for token in ("--block", "PLANNOTATOR_TUI_REX_BLOCK"):
         if token in text:
@@ -61,16 +66,17 @@ def main():
     for key, action in (
         ("ctrl+alt+j", "jj_overview"),
         ("ctrl+alt+k", "show_keys"),
+        ("ctrl+alt+w", "workmux_dashboard"),
         ("ctrl+alt+t", "client.tab.new"),
     ):
         if action not in binds.get(key, []):
             fail("%s is not bound to %s" % (key, action))
         ok("%s is bound to %s" % (key, action))
 
-    for name in ("jj_overview", "show_keys", "plan_review"):
+    for name in ("jj_overview", "show_keys", "plan_review", "workmux_dashboard"):
         if 'name = "%s"' % name not in text:
             fail("%s action is missing" % name)
-    ok("generic and plan-review Rex actions survive")
+    ok("generic, dashboard and plan-review Rex actions survive")
 
     annotate = dict(re.findall(r'(annotate_\w+)\s*=\s*"([^"]+)"', text))
     if annotate:
@@ -219,6 +225,39 @@ def main():
             fail("show_keys does not match %s for the keymap layer" % program)
     ok("every floating toggle identifies its layer by live process and cwd")
 
+    # The workmux dashboard shortcut toggles the dashboard in a floating layer
+    # over the focused pane's working directory, passes the focused block as
+    # REX_BLOCK so the workmux wrapper selects the Rex backend, finds workmux
+    # on the login shell's session-host PATH, and closes the layer when the
+    # dashboard quits (default exit behavior, no on_completion override).
+    dash_start = text.find('name = "workmux_dashboard"')
+    if dash_start < 0:
+        fail("workmux_dashboard is missing")
+    dash_end = text.find("rex.action{", dash_start)
+    dash_block = text[dash_start:] if dash_end < 0 else text[dash_start:dash_end]
+    for token in (
+        'find_floating_layer("workmux-dashboard", { "workmux" }',
+        "close_floating(open)",
+        "focused_root(ctx)",
+        'error(err or "No working directory in the focused pane", 0)',
+        "rex.session.new_layer",
+        "rex.layout.block",
+        "flavor = shell",
+        'label = "workmux-dashboard"',
+        "cwd = root",
+        '"env"',
+        '"REX_BLOCK=" .. ctx.block_id',
+        '"workmux"',
+        '"dashboard"',
+    ):
+        if token not in dash_block:
+            fail("workmux_dashboard is missing %r" % token)
+    if "on_completion" in dash_block:
+        fail("workmux_dashboard sets on_completion; the layer must close when the dashboard quits")
+    if "jjseat" in dash_block:
+        fail("workmux_dashboard still depends on jjseat")
+    ok("ctrl+alt+w toggles workmux dashboard over the focused pane with REX_BLOCK")
+
     # The Annotate module is vendored because upstream 0.21.1 forwards the raw
     # pane block into Rex's session position. Assert the deployed module keeps
     # the namespaced block, drops the redundant session, runs on the session
@@ -286,6 +325,7 @@ def main():
         "jj-tidy",
         "workmux sidebar",
         "dashboard",
+        "ctrl+alt+w",
         "printenv OPENCODE_SESSION_ID",
         "~/.local/state/opencode/orchestrator/<session-id>/plan.md",
         "Plan is ready and awaiting review; press ctrl+alt+p.",

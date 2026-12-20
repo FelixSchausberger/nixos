@@ -91,9 +91,12 @@ end
 
 -- Rex's Windows client default binds pane_split:right = super+d and Windows
 -- maps super to Ctrl, so Ctrl+D would split a pane instead of reaching the
--- focused TUI. The fleet splits with ctrl+b v/ctrl+b -.
-rex.unbind("ctrl+d")
-rex.unbind("cmd+d")
+-- focused TUI. Bind both spellings to send Ctrl+D to the focused terminal: a
+-- binding overrides the default without the "nothing is bound" warning an
+-- unbind gives on a client where that key has no default. The fleet splits
+-- with ctrl+b v/ctrl+b -.
+rex.bind("ctrl+d", "pane.send_key", { key = "ctrl+d" })
+rex.bind("cmd+d", "pane.send_key", { key = "ctrl+d" })
 
 -- Tabs and sessions
 bind("c", "client.tab.new")
@@ -471,6 +474,40 @@ rex.action{
   end,
 }
 
+-- The workmux dashboard shows all seats and worktrees. It runs in a floating
+-- layer over the focused pane's working directory so workmux uses that
+-- repository for its current-worktree highlight and diff view. The login
+-- shell supplies the session-host PATH where the home profile links workmux,
+-- and env sets REX_BLOCK for the workmux wrapper's Rex backend check. The
+-- default exit behavior closes the layer when the dashboard quits.
+rex.action{
+  name = "workmux_dashboard",
+  title = "workmux dashboard",
+  run = function(ctx)
+    local open = find_floating_layer("workmux-dashboard", { "workmux" }, nil)
+    if open ~= nil then
+      close_floating(open)
+      return
+    end
+    local root, err = focused_root(ctx)
+    if root == nil then error(err or "No working directory in the focused pane", 0) end
+    local layer, lerr = rex.session.new_layer{
+      bounds = { 0.04, 0.04, 0.92, 0.92 },
+      focus = true,
+      layout = rex.layout.block{
+        flavor = shell,
+        label = "workmux-dashboard",
+        options = {
+          cwd = root,
+          command = { "env", "REX_BLOCK=" .. ctx.block_id, "workmux", "dashboard" },
+        },
+      },
+    }
+    if layer == nil then error(lerr, 0) end
+    return layer
+  end,
+}
+
 -- The Windows client delivers these chords to the server (verified with
 -- rex-win32 0.1.1-preview.54), so no ctrl+b fallbacks are needed. On EurKey the
 -- ctrl+alt chords shadow AltGr characters; that is accepted for English and
@@ -507,6 +544,7 @@ rex.action{
 rex.bind("ctrl+alt+p", "plan_review")
 rex.bind("ctrl+alt+j", "jj_overview")
 rex.bind("ctrl+alt+k", "show_keys")
+rex.bind("ctrl+alt+w", "workmux_dashboard")
 
 -- Conversations start in the TUI; this opens a plain Rex shell in the current
 -- session for commands or a manual TUI.

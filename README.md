@@ -145,9 +145,11 @@ The worker runs `jjwork` once in its worktree, implements the brief, validates
 with `nix fmt` and the heavy checks through the host's single slot, runs
 `/review` to write `REVIEW.md`, writes its report and stops before push. The
 human monitors with `workmux sidebar`, `workmux dashboard` and `workmux status`
-(machine state: `workmux list --json`, `workmux status --json`), reviews the
-diff in the worker window's shell pane with tuicr or the dashboard diff, and
-conveys the decision in chat. On approval the orchestrator relays
+(machine state: `workmux list --json`, `workmux status --json`); in Rex,
+`ctrl+alt+w` toggles the workmux dashboard in a floating layer over the focused
+pane's working directory, closing the layer when the dashboard quits. The human
+reviews the diff in the worker window's shell pane with tuicr or the dashboard
+diff, and conveys the decision in chat. On approval the orchestrator relays
 `workmux send <handle> "the human approved; land it"`; the worker runs
 `heavy prek run --all-files`, `jjpush` (PR + auto-merge) and watches
 `gh pr checks`. After verifying the merge with `gh pr view`/`gh pr checks`, the

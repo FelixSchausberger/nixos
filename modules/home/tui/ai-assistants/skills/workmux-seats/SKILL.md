@@ -77,11 +77,14 @@ creates a second workspace or worktree.
    retry instead of running the command raw.
 
 3. Review. The human monitors with `workmux sidebar`, `workmux dashboard` and
-   `workmux status`; machine-readable state is `workmux list --json` and
-   `workmux status --json`. The human reviews the diff in the worker window's
-   shell pane with tuicr or the dashboard diff, reads `REVIEW.md` and the
-   report, and conveys the decision in chat. There are no review chords or
-   report wake; the orchestrator never starts, focuses or drives tuicr.
+   `workmux status`; in Rex, `ctrl+alt+w` toggles the workmux dashboard in a
+   floating layer over the focused pane's working directory, and the layer
+   closes when the dashboard quits. Machine-readable state is
+   `workmux list --json` and `workmux status --json`. The human reviews the diff
+   in the worker window's shell pane with tuicr or the dashboard diff, reads
+   `REVIEW.md` and the report, and conveys the decision in chat. There are no
+   review chords or report wake; the orchestrator never starts, focuses or
+   drives tuicr.
 
 4. Land. On approval the orchestrator relays with
    `workmux send <handle> "the human approved; land it"`. The worker runs
@@ -121,6 +124,10 @@ WMSEAT_ALLOW_REMOVE=1 workmux remove <handle>
                                       scratch/manual seat with empty PR list
 jj-tidy                               drop absorbed changes after removal
 ```
+
+In Rex, `ctrl+alt+w` toggles the workmux dashboard as a floating layer over
+the focused pane's working directory; the layer closes when the dashboard
+quits.
 
 ## Safety
 
