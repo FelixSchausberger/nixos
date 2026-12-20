@@ -68,6 +68,13 @@ jobs:
             sleep $((attempt * 15))
           done
 
+          # Run the repository formatter under the updated lock so a dependency
+          # bump that carries a new formatter version also carries that
+          # formatter's output; CI's prek clean-tree gate rejects any candidate
+          # file a formatter would rewrite. nix develop provides the formatter
+          # binaries that treefmt invokes.
+          nix develop --command treefmt
+
           if ! nix develop --command namaka check; then
             if [ -d tests/_snapshots/.pending ]; then
               find tests/_snapshots/.pending -type f ! -name '.gitignore' | while read -r file; do
@@ -108,15 +115,19 @@ jobs:
         id: classify
         run: |
           set -euo pipefail
-          # Package the lock/snapshot delta so the build and PR jobs reproduce
-          # the candidate tree without re-running `nix flake update`.
+          # Package the lock, snapshot and formatter delta so the build and PR
+          # jobs reproduce the candidate tree without re-running
+          # `nix flake update`. Snapshot files may be new, so -A adds untracked
+          # files under tests/_snapshots; -u stages tracked edits from the
+          # formatter without picking up untracked scratch files.
           git add -A -- flake.lock tests/_snapshots
-          if git diff --cached --quiet -- flake.lock tests/_snapshots; then
-            echo "No lock or snapshot changes; nothing to publish."
+          git add -u -- .
+          if git diff --cached --quiet; then
+            echo "No lock, snapshot or formatter changes; nothing to publish."
             echo "decision=skip" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git diff --cached --binary -- flake.lock tests/_snapshots > lock.patch
+          git diff --cached --binary > lock.patch
 
           # A dry-run lists derivations to *build* (uncached, potentially
           # expensive) versus paths to *fetch* (substitutable, cheap). Any
