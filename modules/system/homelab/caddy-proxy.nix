@@ -348,10 +348,10 @@ in {
                 header Strict-Transport-Security "max-age=15552000; includeSubDomains"
               ''
               + lib.concatStrings (lib.mapAttrsToList (_: s:
-                if s.path == null
-                then ""
-                else route s)
-              publicServices)
+                  if s.path == null
+                  then ""
+                  else route s)
+                publicServices)
               + lib.optionalString (hl.homepage.enable && hl.homepage.backgroundWallpaperDir != null) dynamicWallpaperRoute
               + lib.optionalString hl.homepage.enable wallpaperRoute
               # .well-known redirects win over the Immich catch-all below: Caddy
