@@ -2,6 +2,7 @@
   pkgs,
   worker,
   orchestrator,
+  designAuditor,
   config,
 }:
 pkgs.runCommand "opencode-permissions-check" {
@@ -9,6 +10,6 @@ pkgs.runCommand "opencode-permissions-check" {
     (pkgs.python3.withPackages (ps: [ps.pyyaml]))
   ];
 } ''
-  python3 ${./check.py} ${worker} ${orchestrator} ${config}
+  python3 ${./check.py} ${worker} ${orchestrator} ${designAuditor} ${config}
   mkdir -p "$out"
 ''

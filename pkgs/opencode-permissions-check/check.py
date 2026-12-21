@@ -41,6 +41,36 @@ def expect_rule(rules, action, resource, effect, label):
     ok("%s: %s %r %r" % (label, action, resource, effect))
 
 
+def rule_index(rules, action, resource, effect):
+    for index, item in enumerate(rules):
+        if (
+            item.get("action") == action
+            and item.get("resource") == resource
+            and item.get("effect") == effect
+        ):
+            return index
+    return -1
+
+
+def expect_rule_after(rules, action, resource, effect, earlier_action, earlier_resource, earlier_effect, label):
+    """Rules resolve by last match, so a narrower rule must follow its broad rule."""
+    earlier = rule_index(rules, earlier_action, earlier_resource, earlier_effect)
+    later = rule_index(rules, action, resource, effect)
+    if earlier < 0:
+        fail("%s: missing %s %r %r" % (label, earlier_action, earlier_resource, earlier_effect))
+    if later < 0:
+        fail("%s: missing %s %r %r" % (label, action, resource, effect))
+    if later <= earlier:
+        fail(
+            "%s: %s %r %r must follow %s %r %r"
+            % (label, action, resource, effect, earlier_action, earlier_resource, earlier_effect)
+        )
+    ok(
+        "%s: %s %r %r overrides %s %r %r"
+        % (label, action, resource, effect, earlier_action, earlier_resource, earlier_effect)
+    )
+
+
 def wildcard_match(pattern, text):
     regex = "".join(".*" if part == "*" else re.escape(part) for part in re.split(r"(\*)", pattern))
     return re.fullmatch(regex, text) is not None
@@ -66,12 +96,37 @@ def expect_command(rules, command, effect, label):
 
 
 def main():
-    worker_path, orchestrator_path, config_path = sys.argv[1:4]
-    worker = frontmatter(worker_path)["permissions"]
-    orchestrator = frontmatter(orchestrator_path)["permissions"]
+    worker_path, orchestrator_path, design_auditor_path, config_path = sys.argv[1:5]
+    worker_doc = frontmatter(worker_path)
+    orchestrator_doc = frontmatter(orchestrator_path)
+    design_auditor_doc = frontmatter(design_auditor_path)
+    worker = worker_doc["permissions"]
+    orchestrator = orchestrator_doc["permissions"]
+    design_auditor = design_auditor_doc["permissions"]
 
     expect_rule(worker, "subagent", "*", "deny", "worker")
     expect_rule(worker, "shell", "opencode *", "deny", "worker")
+    # The report bridge allows only the one prompt-queue endpoint on the
+    # orchestrator session, after the broad opencode deny so it wins by
+    # last-match ordering.
+    expect_rule_after(
+        worker,
+        "shell",
+        "opencode api post /api/session/*/prompt *",
+        "allow",
+        "shell",
+        "opencode *",
+        "deny",
+        "worker",
+    )
+    expect_command(
+        worker,
+        "opencode api post /api/session/ses_orchestrator/prompt -d '{\"text\":\"report ready\",\"delivery\":\"queue\"}'",
+        "allow",
+        "worker",
+    )
+    expect_command(worker, "opencode run task", "deny", "worker")
+    expect_command(worker, "opencode api post /api/session -d '{}'", "deny", "worker")
     # Workmux drives seats, so only the orchestrator may run it; the
     # client-side status plugin runs outside the agent permission model.
     expect_rule(worker, "shell", "workmux *", "deny", "worker")
@@ -102,16 +157,22 @@ def main():
     expect_rule(worker, "edit", "~/.local/state/opencode/orchestrator/*", "deny", "worker")
 
     # Workmux handles worker lifecycles. The worker's shell boundary allows
-    # only read-only review-comment listing, so it cannot manage seats, report
-    # or wake an orchestrator.
+    # only read-only review-comment listing and the one prompt-queue endpoint
+    # for reports, so it cannot manage seats or reach other opencode commands.
+    allowed_worker_shell = {
+        "tuicr review comments *",
+        "opencode api post /api/session/*/prompt *",
+    }
+    for resource in sorted(allowed_worker_shell):
+        expect_rule(worker, "shell", resource, "allow", "worker")
     for item in worker:
         if (
             item.get("action") == "shell"
             and item.get("effect") == "allow"
-            and item.get("resource") != "tuicr review comments *"
+            and item.get("resource") not in allowed_worker_shell
         ):
             fail("worker allows unexpected shell command %r" % item.get("resource"))
-    ok("worker shell allows only tuicr review comments")
+    ok("worker shell allows only tuicr review comments and the orchestrator prompt queue")
 
     if any(item.get("action") == "subagent" and item.get("effect") == "allow" for item in worker):
         fail("worker still has a subagent allow")
@@ -121,9 +182,24 @@ def main():
     expect_rule(orchestrator, "edit", "~/.local/state/opencode/orchestrator/*", "allow", "orchestrator")
     expect_rule(orchestrator, "execute", "*", "deny", "orchestrator")
     expect_rule(orchestrator, "subagent", "*", "deny", "orchestrator")
-    if any(item.get("action") == "subagent" and item.get("effect") == "allow" for item in orchestrator):
-        fail("orchestrator still has a subagent allow")
-    ok("orchestrator has no subagent allow")
+    expect_rule_after(
+        orchestrator,
+        "subagent",
+        "design-auditor",
+        "allow",
+        "subagent",
+        "*",
+        "deny",
+        "orchestrator",
+    )
+    for item in orchestrator:
+        if (
+            item.get("action") == "subagent"
+            and item.get("effect") == "allow"
+            and item.get("resource") != "design-auditor"
+        ):
+            fail("orchestrator allows unexpected subagent %r" % item.get("resource"))
+    ok("orchestrator allows only the design-auditor subagent")
     expect_rule(orchestrator, "shell", "*", "deny", "orchestrator")
     for resource in ("jj log *", "jj status *", "jj diff *", "jj show *", "jj file show *", "jj file list *", "jj file annotate *"):
         expect_rule(orchestrator, "shell", resource, "allow", "orchestrator")
@@ -199,6 +275,69 @@ def main():
     # No shell report wake or idle polling: completion wake comes from the
     # patched workmux status transition, never from an orchestrator allow rule
     # or a sleep loop.
+    # The design auditor is a read-only subagent that runs only the
+    # design-audit skill and read-only jj inspection; it cannot edit, execute,
+    # spawn children or widen its shell surface.
+    if design_auditor_doc.get("mode") != "subagent":
+        fail("design-auditor mode is %r, expected subagent" % design_auditor_doc.get("mode"))
+    if design_auditor_doc.get("model") != orchestrator_doc.get("model"):
+        fail(
+            "design-auditor model %r differs from orchestrator %r"
+            % (design_auditor_doc.get("model"), orchestrator_doc.get("model"))
+        )
+    ok("design-auditor is a subagent on the orchestrator model")
+    expect_rule(design_auditor, "edit", "*", "deny", "design-auditor")
+    expect_rule(design_auditor, "execute", "*", "deny", "design-auditor")
+    expect_rule(design_auditor, "subagent", "*", "deny", "design-auditor")
+    if any(item.get("action") == "subagent" and item.get("effect") == "allow" for item in design_auditor):
+        fail("design-auditor has a subagent allow")
+    ok("design-auditor cannot edit, execute or spawn subagents")
+    expect_rule(design_auditor, "skill", "*", "deny", "design-auditor")
+    expect_rule_after(
+        design_auditor,
+        "skill",
+        "design-audit",
+        "allow",
+        "skill",
+        "*",
+        "deny",
+        "design-auditor",
+    )
+    for item in design_auditor:
+        if (
+            item.get("action") == "skill"
+            and item.get("effect") == "allow"
+            and item.get("resource") != "design-audit"
+        ):
+            fail("design-auditor allows unexpected skill %r" % item.get("resource"))
+    ok("design-auditor allows only the design-audit skill")
+    expect_rule(design_auditor, "shell", "*", "deny", "design-auditor")
+    design_auditor_shell_allows = {
+        "jj log *",
+        "jj status *",
+        "jj diff *",
+        "jj show *",
+        "jj file show *",
+        "jj file list *",
+        "jj file annotate *",
+        "jj help *",
+    }
+    for resource in sorted(design_auditor_shell_allows):
+        expect_rule(design_auditor, "shell", resource, "allow", "design-auditor")
+    for item in design_auditor:
+        if (
+            item.get("action") == "shell"
+            and item.get("effect") == "allow"
+            and item.get("resource") not in design_auditor_shell_allows
+        ):
+            fail("design-auditor allows unexpected shell command %r" % item.get("resource"))
+    expect_command(design_auditor, "jj diff -r @-", "allow", "design-auditor")
+    expect_command(design_auditor, "jj file show README.md", "allow", "design-auditor")
+    expect_command(design_auditor, "jj help diff", "allow", "design-auditor")
+    expect_command(design_auditor, "jj file untrack README.md", "deny", "design-auditor")
+    expect_command(design_auditor, "jj git fetch", "deny", "design-auditor")
+    expect_command(design_auditor, "git status", "deny", "design-auditor")
+    ok("design-auditor shell allows only read-only jj inspection and help")
     if rule(orchestrator, "shell", "sleep *", "allow"):
         fail("orchestrator still allows sleep")
     ok("orchestrator cannot sleep")

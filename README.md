@@ -140,7 +140,8 @@ the patched workmux status transition queues one completion prompt to that
 orchestrator session through the shared server prompt API when the worker
 reaches done, naming the seat and worktree so the orchestrator reads the report
 and `REVIEW.md` and continues.
-When a plan is ready, the orchestrator writes
+When a plan is ready, the orchestrator audits it with the read-only
+`design-auditor` subagent (inline `design-audit` fallback), writes
 `~/.local/state/opencode/orchestrator/<session-id>/plan.md` and announces it;
 `ctrl+alt+p` opens `plan.md` (other `.md` files in that directory appear in a
 picker with `plan.md` first/default) and queues the decision to the same
@@ -149,13 +150,19 @@ OpenCode session.
 The worker runs `jjwork` once in its worktree, implements the brief, validates
 with `nix fmt` and the heavy checks through the host's single slot, runs
 `/review` to write `REVIEW.md`, writes its report and stops before push,
-which transitions the seat to done and wakes the owning orchestrator. The
+which transitions the seat to done and wakes the owning orchestrator. It also
+queues one concise prompt to the orchestrator session id from the brief
+(`opencode api post /api/session/<orchestrator-id>/prompt` with
+`delivery: "queue"`) when the report is ready, when blocked (`needs you`) and
+after landing with the merged PR URL; no polling or repeated messages. The
 human monitors with `workmux sidebar`, `workmux dashboard` and `workmux status`
 (machine state: `workmux list --json`, `workmux status --json`); in Rex,
 `ctrl+alt+w` toggles the workmux dashboard in a floating layer over the focused
-pane's working directory, closing the layer when the dashboard quits. The human
-reviews the diff in the worker window's shell pane with tuicr or the dashboard
-diff, and conveys the decision in chat. On approval the orchestrator relays
+pane's working directory, closing the layer when the dashboard quits. The
+queued report prompt wakes the orchestrator, which reads the report and
+`REVIEW.md`, posts the review summary and waits for the human's decision. The
+human reviews the diff in the worker window's shell pane with tuicr or the
+dashboard diff, and conveys the decision in chat. On approval the orchestrator relays
 `workmux send <handle> "the human approved; land it"`; the worker runs
 `heavy prek run --all-files`, `jjpush` (PR + auto-merge) and watches
 `gh pr checks`. After verifying the merge with `gh pr view`/`gh pr checks`, the

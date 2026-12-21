@@ -335,6 +335,11 @@ def main():
         "press ctrl+alt+p again.",
         "naming the reviewed file path",
         "Do not use plannotator's git code review.",
+        "design-auditor",
+        "Orchestrator session: <OPENCODE_SESSION_ID>",
+        "report prompt",
+        "poll or sleep",
+        "wait for",
     ):
         if token not in orchestrator:
             fail("the orchestrator prompt lost %r" % token)
