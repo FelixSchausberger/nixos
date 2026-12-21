@@ -1,0 +1,721 @@
+--- a/src/command/last_done.rs
++++ b/src/command/last_done.rs
+@@ -175,6 +175,7 @@
+             boot_id: None,
+             agent_kind: None,
+             agent_session_id: None,
++            owner_session_id: None,
+             prompt: None,
+             remote: None,
+             status_token: None,
+--- a/src/command/set_window_status.rs
++++ b/src/command/set_window_status.rs
+@@ -102,6 +102,7 @@
+             mux,
+             pane_id,
+             hook.as_ref().and_then(HookInput::session_id),
++            hook.as_ref().and_then(HookInput::owner_session_id),
+             hook.as_ref().and_then(HookInput::prompt),
+             owner,
+         )
+@@ -139,6 +140,9 @@
+             hook.as_ref()
+                 .and_then(HookInput::session_id)
+                 .map(str::to_string),
++            hook.as_ref()
++                .and_then(HookInput::owner_session_id)
++                .map(str::to_string),
+             prompt,
+             owner,
+         );
+@@ -284,6 +288,7 @@
+     mux: &dyn Multiplexer,
+     pane_id: &str,
+     agent_session_id: Option<&str>,
++    owner_session_id: Option<&str>,
+     prompt: Option<&str>,
+     owner: Option<AgentOwner>,
+ ) -> Result<()> {
+@@ -299,6 +304,7 @@
+         pane_id,
+         change,
+         agent_session_id,
++        owner_session_id,
+         prompt,
+         None,
+         owner,
+@@ -315,6 +321,7 @@
+     pane_id: &str,
+     status: Option<AgentStatus>,
+     agent_session_id: Option<&str>,
++    owner_session_id: Option<&str>,
+     prompt: Option<&str>,
+     remote: Option<RemoteUpdate>,
+     owner: Option<AgentOwner>,
+@@ -354,10 +361,12 @@
+                         Some(status),
+                         None,
+                         agent_session_id.map(str::to_string),
++                        owner_session_id.map(str::to_string),
+                         prompt,
+                         owner,
+                     ) {
+                         crate::notifications::schedule_status(&config.notifications, &transition);
++                        crate::completion_wake::notify_orchestrator(&transition);
+                     }
+                 }
+             }
+@@ -423,6 +432,9 @@
+     // parse that pane resolution depends on.
+     #[serde(default, deserialize_with = "lenient_string")]
+     prompt: Option<String>,
++    /// OpenCode session id of the orchestrator that created this worker seat.
++    #[serde(default, deserialize_with = "lenient_string")]
++    owner_session_id: Option<String>,
+     /// Set by Codex for subagent turns.
+     #[serde(default, deserialize_with = "lenient_string")]
+     agent_id: Option<String>,
+@@ -456,6 +468,13 @@
+         self.session_id.as_deref().filter(|value| !value.is_empty())
+     }
+ 
++    /// Only a well-formed OpenCode session id can own a completion wake.
++    fn owner_session_id(&self) -> Option<&str> {
++        self.owner_session_id
++            .as_deref()
++            .filter(|value| crate::completion_wake::valid_owner_session_id(value))
++    }
++
+     /// Prompt text submitted by the user to the top-level agent. Delegated
+     /// subagent turns carry the delegating agent's instructions instead.
+     fn prompt(&self) -> Option<&str> {
+@@ -941,6 +960,7 @@
+             boot_id: Some("boot-1".to_string()),
+             agent_kind: Some("claude".to_string()),
+             agent_session_id: Some(agent_session_id.to_string()),
++            owner_session_id: None,
+             prompt: None,
+             remote: None,
+             status_token: None,
+@@ -1195,6 +1215,25 @@
+     }
+ 
+     #[test]
++    fn owner_session_id_accepts_only_well_formed_opencode_ids() {
++        let hook = parse_hook_input(r#"{"owner_session_id":"ses_orchestrator_1"}"#).unwrap();
++        assert_eq!(hook.owner_session_id(), Some("ses_orchestrator_1"));
++
++        for bad in [
++            "",
++            "orchestrator",
++            "ses_",
++            "ses_has-dash",
++            "ses_has space",
++            "ses_has.",
++            "other_value",
++        ] {
++            let hook = parse_hook_input(&format!(r#"{{"owner_session_id":"{bad}"}}"#)).unwrap();
++            assert_eq!(hook.owner_session_id(), None, "accepted {bad:?}");
++        }
++    }
++
++    #[test]
+     fn prompts_normalize_to_one_line() {
+         assert_eq!(
+             normalize_prompt("  fix\nthe\t\tbug\u{1b}[31m  "),
+@@ -1487,6 +1526,7 @@
+             session_id: Some("session-new".to_string()),
+             transcript_path: Some(new_transcript.display().to_string()),
+             prompt: None,
++            owner_session_id: None,
+             agent_id: None,
+             subagent_type: None,
+             initial_prompt: None,
+@@ -1511,6 +1551,7 @@
+                     .to_string(),
+             ),
+             prompt: None,
++            owner_session_id: None,
+             agent_id: None,
+             subagent_type: None,
+             initial_prompt: None,
+--- a/src/command/sidebar/daemon/publish.rs
++++ b/src/command/sidebar/daemon/publish.rs
+@@ -738,6 +738,7 @@
+                 boot_id: None,
+                 agent_kind: None,
+                 agent_session_id: None,
++                owner_session_id: None,
+                 prompt: None,
+                 remote: None,
+                 status_token: None,
+--- a/src/completion_wake.rs
++++ b/src/completion_wake.rs
+@@ -0,0 +1,243 @@
++//! Completion wake for worker seats.
++//!
++//! A worker seat records the orchestrator session that created it; when the
++//! worker's status transitions from an active turn to done, the configured
++//! helper queues a prompt to that session through the shared server API.
++
++use std::ffi::OsString;
++use std::process::{Command, Stdio};
++
++use tracing::warn;
++
++use crate::multiplexer::agent::shell_quote;
++use crate::multiplexer::AgentStatus;
++use crate::state::StatusTransition;
++
++const OWNER_SESSION_ENV: &str = "WORKMUX_OWNER_SESSION_ID";
++const PANE_OWNER_ENV: &str = "OPENCODE_WORKMUX_ORCHESTRATOR_SESSION_ID";
++const WAKE_HELPER_ENV: &str = "WORKMUX_COMPLETION_WAKE_HELPER";
++
++pub fn valid_owner_session_id(value: &str) -> bool {
++    value.strip_prefix("ses_").is_some_and(|rest| {
++        !rest.is_empty()
++            && value.len() <= 256
++            && rest
++                .bytes()
++                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
++    })
++}
++
++/// Put the invoking orchestrator session into an agent pane's command line so
++/// the status plugin can report it with its hooks. Plain shell assignment
++/// syntax works in POSIX shells and fish, unlike a bare `env` command that
++/// fish's grc wrapper intercepts.
++pub fn agent_pane_command(command: String, is_agent_pane: bool) -> String {
++    let owner = std::env::var(OWNER_SESSION_ENV).ok();
++    agent_pane_command_with_owner(command, is_agent_pane, owner.as_deref())
++}
++
++fn agent_pane_command_with_owner(
++    command: String,
++    is_agent_pane: bool,
++    owner: Option<&str>,
++) -> String {
++    if !is_agent_pane {
++        return command;
++    }
++    let Some(owner) = owner.filter(|value| valid_owner_session_id(value)) else {
++        return command;
++    };
++    format!("{}={} {command}", PANE_OWNER_ENV, shell_quote(owner))
++}
++
++/// A worker completion is a transition from an active turn to done. A first
++/// done report is a baseline, and repeated done reports do not transition.
++pub fn completes_worker(previous: Option<AgentStatus>, status: AgentStatus) -> bool {
++    matches!(
++        (previous, status),
++        (
++            Some(AgentStatus::Working | AgentStatus::Waiting),
++            AgentStatus::Done
++        )
++    )
++}
++
++fn helper_args(transition: &StatusTransition) -> Option<Vec<OsString>> {
++    if !completes_worker(transition.previous, transition.status) {
++        return None;
++    }
++    let owner = transition.owner_session_id.as_deref()?;
++    if !valid_owner_session_id(owner) {
++        return None;
++    }
++    if transition.agent_session_id.as_deref() == Some(owner) {
++        return None;
++    }
++    Some(vec![
++        OsString::from(owner),
++        OsString::from(transition.agent_session_id.as_deref().unwrap_or_default()),
++        transition.workdir.clone().into_os_string(),
++        OsString::from(transition.window_name.as_deref().unwrap_or_default()),
++    ])
++}
++
++pub fn notify_orchestrator(transition: &StatusTransition) {
++    let Some(args) = helper_args(transition) else {
++        return;
++    };
++    let Some(helper) = std::env::var_os(WAKE_HELPER_ENV).filter(|value| !value.is_empty()) else {
++        return;
++    };
++    let status = Command::new(&helper)
++        .args(&args)
++        .stdin(Stdio::null())
++        .stdout(Stdio::null())
++        .stderr(Stdio::null())
++        .status();
++    match status {
++        Ok(status) if status.success() => {}
++        Ok(status) => warn!(
++            owner = %args[0].to_string_lossy(),
++            code = status.code(),
++            "completion wake helper failed"
++        ),
++        Err(error) => warn!(
++            owner = %args[0].to_string_lossy(),
++            %error,
++            "failed to run completion wake helper"
++        ),
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::path::PathBuf;
++
++    fn transition(
++        previous: Option<AgentStatus>,
++        status: AgentStatus,
++        owner: Option<&str>,
++        agent: Option<&str>,
++    ) -> StatusTransition {
++        StatusTransition {
++            pane_key: crate::state::PaneKey {
++                backend: "rex".to_string(),
++                instance: "/run/user/1000/rex/server.sock".to_string(),
++                pane_id: "block:1".to_string(),
++            },
++            previous,
++            status,
++            token: "token".to_string(),
++            owner_session_id: owner.map(str::to_string),
++            agent_session_id: agent.map(str::to_string),
++            workdir: PathBuf::from("/repo/seat"),
++            window_name: Some("wm-seat".to_string()),
++        }
++    }
++
++    #[test]
++    fn wake_requires_a_worker_done_edge_and_valid_owner() {
++        let args = helper_args(&transition(
++            Some(AgentStatus::Working),
++            AgentStatus::Done,
++            Some("ses_orchestrator"),
++            Some("ses_worker"),
++        ))
++        .unwrap();
++        assert_eq!(
++            args,
++            vec![
++                OsString::from("ses_orchestrator"),
++                OsString::from("ses_worker"),
++                OsString::from("/repo/seat"),
++                OsString::from("wm-seat"),
++            ]
++        );
++
++        assert!(helper_args(&transition(
++            Some(AgentStatus::Waiting),
++            AgentStatus::Done,
++            Some("ses_orchestrator"),
++            None,
++        ))
++        .is_some());
++        for (previous, status, owner, agent) in [
++            (
++                None,
++                AgentStatus::Done,
++                Some("ses_orchestrator"),
++                Some("ses_worker"),
++            ),
++            (
++                Some(AgentStatus::Working),
++                AgentStatus::Working,
++                Some("ses_orchestrator"),
++                Some("ses_worker"),
++            ),
++            (
++                Some(AgentStatus::Waiting),
++                AgentStatus::Waiting,
++                Some("ses_orchestrator"),
++                Some("ses_worker"),
++            ),
++            (
++                Some(AgentStatus::Done),
++                AgentStatus::Done,
++                Some("ses_orchestrator"),
++                Some("ses_worker"),
++            ),
++            (
++                Some(AgentStatus::Working),
++                AgentStatus::Done,
++                None,
++                Some("ses_worker"),
++            ),
++            (
++                Some(AgentStatus::Working),
++                AgentStatus::Done,
++                Some("not_a_session"),
++                Some("ses_worker"),
++            ),
++            (
++                Some(AgentStatus::Working),
++                AgentStatus::Done,
++                Some("ses_orchestrator"),
++                Some("ses_orchestrator"),
++            ),
++        ] {
++            assert!(
++                helper_args(&transition(previous, status, owner, agent)).is_none(),
++                "unexpected wake for {previous:?}->{status:?} owner={owner:?} agent={agent:?}"
++            );
++        }
++    }
++
++    #[test]
++    fn agent_pane_command_prefixes_only_agent_panes_with_valid_owner() {
++        assert_eq!(
++            agent_pane_command_with_owner(
++                "opencode-native-worker --prompt x".to_string(),
++                true,
++                Some("ses_orchestrator"),
++            ),
++            "OPENCODE_WORKMUX_ORCHESTRATOR_SESSION_ID=ses_orchestrator opencode-native-worker --prompt x"
++        );
++        assert_eq!(
++            agent_pane_command_with_owner("fish -l".to_string(), false, Some("ses_orchestrator")),
++            "fish -l"
++        );
++        assert_eq!(
++            agent_pane_command_with_owner(
++                "opencode-native-worker".to_string(),
++                true,
++                Some("invalid owner"),
++            ),
++            "opencode-native-worker"
++        );
++        assert_eq!(
++            agent_pane_command_with_owner("opencode-native-worker".to_string(), true, None),
++            "opencode-native-worker"
++        );
++    }
++}
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -8,6 +8,7 @@
+ mod cli;
+ mod cmd;
+ mod command;
++mod completion_wake;
+ mod config;
+ mod creation_time;
+ mod frozen_config;
+--- a/src/multiplexer/mod.rs
++++ b/src/multiplexer/mod.rs
+@@ -866,6 +866,9 @@
+                     resolved.render_command()
+                 };
+ 
++                let final_command =
++                    crate::completion_wake::agent_pane_command(final_command, is_agent_pane);
++
+                 let final_command = match options.path_prefix {
+                     Some(dir) => format!("{}; {final_command}", export_path_prefix(dir)),
+                     None => final_command,
+--- a/src/remote/attach.rs
++++ b/src/remote/attach.rs
+@@ -319,6 +319,7 @@
+                     &self.pane_id,
+                     agent.status,
+                     None,
++                    None,
+                     agent.prompt.as_deref(),
+                     Some(update.clone()),
+                     None,
+@@ -353,6 +354,7 @@
+                 None,
+                 None,
+                 None,
++                None,
+                 None,
+                 None,
+             ),
+--- a/src/sandbox/rpc.rs
++++ b/src/sandbox/rpc.rs
+@@ -651,6 +651,7 @@
+                 &*ctx.mux,
+                 &ctx.pane_id,
+                 None,
++                None,
+                 crate::command::set_window_status::prompt_update(
+                     config,
+                     AgentStatus::Working,
+@@ -696,11 +697,13 @@
+                     Some(agent_status),
+                     None,
+                     None,
++                    None,
+                     crate::command::set_window_status::prompt_update(config, agent_status, prompt),
+                     None,
+                 )
+             {
+                 crate::notifications::schedule_status(&config.notifications, &transition);
++                crate::completion_wake::notify_orchestrator(&transition);
+             }
+             crate::command::sidebar::request_refresh_for(&*ctx.mux);
+             RpcResponse::Ok
+@@ -721,6 +724,7 @@
+                 None,
+                 Some(title.to_string()),
+                 None,
++                None,
+                 crate::state::PromptUpdate::Keep,
+                 None,
+             );
+--- a/src/state/mod.rs
++++ b/src/state/mod.rs
+@@ -58,6 +58,14 @@
+     pub status: AgentStatus,
+     /// Token stored with the new status; see [`AgentState::status_token`].
+     pub token: String,
++    /// Owning orchestrator session captured for a worker seat.
++    pub owner_session_id: Option<String>,
++    /// Agent session id reported with the hook that committed the transition.
++    pub agent_session_id: Option<String>,
++    /// Working directory recorded for the pane.
++    pub workdir: std::path::PathBuf,
++    /// Window name recorded for the pane.
++    pub window_name: Option<String>,
+ }
+ 
+ /// Persist an agent state update to the StateStore.
+@@ -68,6 +76,7 @@
+ /// - If `title_override` is Some, uses it. If None, preserves existing stored title,
+ ///   falling back to the live pane title.
+ /// - If `agent_session_id` is Some, uses it. If None, preserves the existing binding.
++/// - If `owner_session_id` is Some, uses it. If None, preserves the existing owner.
+ /// - `prompt` keeps, replaces or removes the stored prompt.
+ ///
+ /// Logs warnings on failure without propagating errors (best-effort persistence).
+@@ -78,6 +87,7 @@
+     status: Option<AgentStatus>,
+     title_override: Option<String>,
+     agent_session_id: Option<String>,
++    owner_session_id: Option<String>,
+     prompt: PromptUpdate,
+     owner: Option<AgentOwner>,
+ ) -> Option<StatusTransition> {
+@@ -93,6 +103,7 @@
+         status,
+         title_override,
+         agent_session_id,
++        owner_session_id,
+         prompt,
+         true,
+         None,
+@@ -115,6 +126,7 @@
+         status,
+         None,
+         None,
++        None,
+         prompt,
+         true,
+         Some(update),
+@@ -130,6 +142,7 @@
+         None,
+         None,
+         None,
++        None,
+         PromptUpdate::Keep,
+         false,
+         Some(update),
+@@ -146,6 +159,7 @@
+     mux: &dyn Multiplexer,
+     pane_id: &str,
+     agent_session_id: Option<String>,
++    owner_session_id: Option<String>,
+     prompt: PromptUpdate,
+     owner: Option<AgentOwner>,
+ ) {
+@@ -155,6 +169,7 @@
+         None,
+         None,
+         agent_session_id,
++        owner_session_id,
+         prompt,
+         false,
+         None,
+@@ -232,6 +247,7 @@
+     status: Option<AgentStatus>,
+     title_override: Option<String>,
+     agent_session_id: Option<String>,
++    owner_session_id: Option<String>,
+     prompt: PromptUpdate,
+     preserve_existing: bool,
+     remote: Option<RemoteUpdate>,
+@@ -272,6 +288,7 @@
+                     status,
+                     title_override.clone(),
+                     agent_session_id.clone(),
++                    owner_session_id.clone(),
+                     prompt.clone(),
+                     preserve_existing,
+                     remote.clone(),
+@@ -298,6 +315,7 @@
+     status: Option<AgentStatus>,
+     title_override: Option<String>,
+     agent_session_id: Option<String>,
++    owner_session_id: Option<String>,
+     prompt: PromptUpdate,
+     preserve_existing: bool,
+     remote: Option<RemoteUpdate>,
+@@ -395,6 +413,11 @@
+             .as_ref()
+             .and_then(|state| state.agent_session_id.clone())
+     });
++    let owner_session_id = owner_session_id.or_else(|| {
++        existing
++            .as_ref()
++            .and_then(|state| state.owner_session_id.clone())
++    });
+ 
+     let prompt = resolve_prompt(prompt, existing.as_ref());
+     let owner = owner.or_else(|| existing.as_ref().and_then(|state| state.owner.clone()));
+@@ -455,6 +478,7 @@
+         boot_id,
+         agent_kind,
+         agent_session_id,
++        owner_session_id,
+         prompt,
+         remote,
+         status_token,
+@@ -465,11 +489,19 @@
+         warn!(%error, "failed to persist agent state");
+         return None;
+     }
++    let owner_session_id = state.owner_session_id.clone();
++    let agent_session_id = state.agent_session_id.clone();
++    let workdir = state.workdir.clone();
++    let window_name = state.window_name.clone();
+     Some(StatusTransition {
+         pane_key: state.pane_key,
+         previous: previous_status,
+         status: transition?,
+         token: state.status_token?,
++        owner_session_id,
++        agent_session_id,
++        workdir,
++        window_name,
+     })
+ }
+ 
+@@ -556,6 +588,7 @@
+             Some(status),
+             None,
+             None,
++            None,
+             PromptUpdate::Keep,
+             true,
+             None,
+@@ -593,6 +626,38 @@
+     }
+ 
+     #[test]
++    fn owner_session_is_persisted_with_transitions_until_recycled() {
++        let (store, _dir) = temp_store();
++        let report_owner = |pid, status, owner: Option<&str>| {
++            persist_agent_snapshot_locked(
++                &store,
++                default_pane_key(),
++                snapshot(pid),
++                Some(status),
++                None,
++                None,
++                owner.map(str::to_string),
++                PromptUpdate::Keep,
++                true,
++                None,
++                None,
++            )
++        };
++        report_owner(7, AgentStatus::Working, Some("ses_orchestrator"));
++        let done = report_owner(7, AgentStatus::Done, None).unwrap();
++        assert_eq!(done.previous, Some(AgentStatus::Working));
++        assert_eq!(done.owner_session_id.as_deref(), Some("ses_orchestrator"));
++        assert_eq!(done.workdir, std::path::PathBuf::from("/repo"));
++        assert_eq!(done.window_name.as_deref(), Some("wm-parser"));
++        // A repeated done does not commit another transition.
++        assert_eq!(report_owner(7, AgentStatus::Done, None), None);
++        // A recycled pane starts without the previous owner.
++        let recycled = report_owner(8, AgentStatus::Working, None).unwrap();
++        assert_eq!(recycled.previous, None);
++        assert_eq!(recycled.owner_session_id, None);
++    }
++
++    #[test]
+     fn owner_is_kept_until_the_pane_is_recycled() {
+         let (store, _dir) = temp_store();
+         let owner = crate::agent_owner::AgentOwner {
+@@ -607,6 +672,7 @@
+                 Some(AgentStatus::Working),
+                 None,
+                 None,
++                None,
+                 PromptUpdate::Keep,
+                 true,
+                 None,
+@@ -649,6 +715,7 @@
+             None,
+             Some("title".into()),
+             None,
++            None,
+             PromptUpdate::Keep,
+             true,
+             None,
+@@ -664,6 +731,7 @@
+             None,
+             None,
+             None,
++            None,
+             PromptUpdate::Clear,
+             false,
+             None,
+--- a/src/state/store.rs
++++ b/src/state/store.rs
+@@ -1837,6 +1837,7 @@
+             boot_id: None,
+             agent_kind: None,
+             agent_session_id: None,
++            owner_session_id: None,
+             prompt: None,
+             remote: None,
+             status_token: None,
+--- a/src/state/types.rs
++++ b/src/state/types.rs
+@@ -1,6 +1,6 @@
+ //! Core data structures for filesystem-based state storage.
+ 
+-use percent_encoding::{AsciiSet, CONTROLS, percent_decode_str, utf8_percent_encode};
++use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, CONTROLS};
+ use serde::{Deserialize, Serialize};
+ use std::path::PathBuf;
+ 
+@@ -140,6 +140,13 @@
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub agent_session_id: Option<String>,
+ 
++    /// Session id of the orchestrator that created this worker seat.
++    ///
++    /// Reported by the workmux status hook from the worker pane environment;
++    /// a transition to done queues a completion prompt to this session.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub owner_session_id: Option<String>,
++
+     /// Latest user prompt, normalized to one line. Stored only while the
+     /// configuration displays prompts.
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+--- a/src/workflow/resurrect.rs
++++ b/src/workflow/resurrect.rs
+@@ -325,6 +325,7 @@
+             boot_id: None,
+             agent_kind: agent_kind.map(|kind| kind.to_string()),
+             agent_session_id: None,
++            owner_session_id: None,
+             prompt: None,
+             remote: None,
+             status_token: None,

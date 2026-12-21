@@ -1,0 +1,30 @@
+--- a/tui.ts
++++ b/tui.ts
+@@ -24,15 +24,24 @@
+     && 'sessionID' in error && error.sessionID === sessionID;
+ }
+ 
++function ownerSessionID(): string | undefined {
++  const value = process.env.OPENCODE_WORKMUX_ORCHESTRATOR_SESSION_ID;
++  return value && /^ses_[A-Za-z0-9_]+$/.test(value) ? value : undefined;
++}
++
+ function workmux(args: string[], prompt?: string, sessionID?: string): Promise<boolean> {
+   return new Promise((resolve) => {
++    const owner = ownerSessionID();
+     // Workmux reads hook metadata until EOF; close stdin after sending its JSON.
+-    const input = prompt !== undefined || sessionID !== undefined;
++    const input = prompt !== undefined || sessionID !== undefined || owner !== undefined;
+     const child = spawn('workmux', args, { stdio: [input ? 'pipe' : 'ignore', 'ignore', 'ignore'], timeout: 3000 });
+     if (child.stdin) {
+-      const hook = sessionID === undefined ? { prompt } : { prompt, session_id: sessionID };
+       child.stdin.on('error', () => {});
+-      child.stdin.end(JSON.stringify(hook));
++      child.stdin.end(JSON.stringify({
++        prompt,
++        ...(sessionID === undefined ? {} : { session_id: sessionID }),
++        ...(owner === undefined ? {} : { owner_session_id: owner }),
++      }));
+     }
+     let spawnError: string | undefined;
+     child.on('error', (error: NodeJS.ErrnoException) => {

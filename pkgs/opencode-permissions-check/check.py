@@ -196,8 +196,9 @@ def main():
             fail("orchestrator still allows %r" % resource)
     ok("orchestrator neither opens nor annotates the review")
 
-    # No report wake or idle polling: the worker faces the human in chat and
-    # workmux status, not a sleep loop.
+    # No shell report wake or idle polling: completion wake comes from the
+    # patched workmux status transition, never from an orchestrator allow rule
+    # or a sleep loop.
     if rule(orchestrator, "shell", "sleep *", "allow"):
         fail("orchestrator still allows sleep")
     ok("orchestrator cannot sleep")
@@ -208,7 +209,7 @@ def main():
             and "tell-orchestrator" in (item.get("resource") or "")
         ):
             fail("orchestrator can wake itself")
-    ok("orchestrator cannot wake itself")
+    ok("orchestrator cannot wake itself from shell")
 
     config = json.load(open(config_path, encoding="utf-8"))
     if config.get("default_agent") != "orchestrator":

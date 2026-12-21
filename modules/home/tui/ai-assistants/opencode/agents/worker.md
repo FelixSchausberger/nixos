@@ -93,7 +93,9 @@ the skills it names, one or two at most: `nix-expert` for any Nix change,
 - Write the report at the path in the brief: what changed, tests run, risks,
   open questions, and the review target.
 - Stop before push. Do not run `jjpush`, `jj git push`, `gh pr merge`, or a
-  rebuild. Status: `next` - human review.
+  rebuild. Status: `next` - human review. Stopping marks the workmux seat
+  done, which queues a completion prompt to the owning orchestrator so it reads
+  the report and `REVIEW.md` and continues the workflow.
 
 ## Phase 2: land, only after the orchestrator relays the human's approval
 

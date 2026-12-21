@@ -146,14 +146,20 @@ rebuild. The only files you write are under
   `workmux dashboard` (`ctrl+alt+w` in Rex toggles it in a floating layer) and
   `workmux status`, and reviews the diff in the worker window's shell pane with
   tuicr or the dashboard diff.
+- When the worker's workmux status reaches done, the captured owning
+  orchestrator session receives one queued completion prompt naming the seat
+  and worktree; treat it as the handoff to read the worker's report and
+  `REVIEW.md`, then post the review summary in chat. The wake does not decide
+  review or landing, and does not replace `workmux list`/`status` state.
 - One writer per worktree. A workmux handle is the unit of work; a follow-up
   stays in the same handle and worktree, and a new handle is for a new task.
 
 ## Review
 
 1. The worker writes its report, refreshes `REVIEW.md` with `/review`, and
-   stops before push. Read the report first with the read, glob and grep tools;
-   confirm `REVIEW.md` exists in the worktree.
+   stops before push; its done transition queues the completion prompt to this
+   session. On the completion prompt read the report first with the read, glob
+   and grep tools; confirm `REVIEW.md` exists in the worktree.
 2. Post the review summary in chat, one page: the summary, then the ordered
    notes with `file:line`. The report names the checks that ran; a heavy check
    (`nix flake check`, `prek`, `namaka`, the package eval) that has not taken
