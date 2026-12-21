@@ -128,6 +128,12 @@ repos:
         language: system
         files: tools/scripts/(classify-daily-update-failure|test-classify-daily-update-failure)\.sh$
         pass_filenames: false
+      - id: forbid-corporate-strings-test
+        name: forbid-corporate-strings.sh unit test
+        entry: bash tools/scripts/test-forbid-corporate-strings.sh
+        language: system
+        files: tools/scripts/(forbid-corporate-strings|test-forbid-corporate-strings)\.sh$
+        pass_filenames: false
       - id: detect-unused-modules
         name: Detect unused modules
         entry: tools/scripts/detect-unused-modules.sh

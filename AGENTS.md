@@ -28,9 +28,11 @@ archived pull refs and cached views (ticket
   an input, URL or path pointing at it. The public tree carries only the two
   inert include lines (`~/.config/git/private.conf`,
   `~/.ssh/config.d/private.conf`).
-- The blocklist is `tools/scripts/forbid-corporate-strings.sh`. It scans the
-  tree (including `flake.lock`) and commit descriptions, and `jjpush` runs it
-  as a blocking gate; `prek run --all-files` and CI run the same script.
+- The blocklist is `tools/scripts/forbid-corporate-strings.sh`. It scans tree
+  contents and paths (including `flake.lock`), and `jjpush` additionally scans
+  commit descriptions, author and committer names and emails, and the pushed
+  bookmark name as a blocking gate; `prek run --all-files` and CI run the same
+  script over the tree.
 - Full incident context (restricted file, user-owned, never echoed into tool
   output): `~/.local/share/ocws/incident-notes.md`.
 - Remove this section only after the user reports the ticket closed.

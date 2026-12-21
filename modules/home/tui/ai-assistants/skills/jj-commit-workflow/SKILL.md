@@ -26,9 +26,10 @@ carries `tools/scripts/forbid-corporate-strings.sh` (this NixOS repo does).
 
 Project policies follow the session's Location, not the shell cwd. This
 repository's `.opencode/opencode.jsonc` denies direct `jj git push` and
-`git push`, so use `jjpush`: its pre-push blocklist scans the tree and the
-commit message before the branch becomes public, while CI runs the same scan
-only after the push. A `cd` into this repository from a session started
+`git push`, so use `jjpush`: its pre-push blocklist scans tree contents and
+paths, commit descriptions, author and committer names and emails, and the
+pushed bookmark name before the branch becomes public, while CI runs the same
+scan only after the push. A `cd` into this repository from a session started
 elsewhere does not load the policy; start the session here. For an input
 repository, start a session in that repository and use `jj git push` plus
 `gh pr create`; never move a NixOS session out and push from there.

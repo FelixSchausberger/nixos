@@ -85,23 +85,9 @@ writeShellApplication {
       exit 1
     fi
 
-    # The blocklist gates the push. This is the last point before jj makes a
-    # branch public, and CI only sees the content after it is already on the
-    # forge. jj has no hook support, so prek's pre-commit stage is advisory
-    # here; this call is the enforcement. Both the description and the tree
-    # are scanned: a hostname in a commit message is as public as one in a
-    # file, and the message becomes the PR body.
+    # A jj secondary workspace has no .git, so the workspace root is resolved
+    # through jj and the blocklist gate runs the tree scan from there.
     repo_root="$(jj root)"
-    blocklist="$repo_root/tools/scripts/forbid-corporate-strings.sh"
-    if [ ! -x "$blocklist" ]; then
-      echo "Error: $blocklist is missing; refusing to push unscanned work." >&2
-      exit 1
-    fi
-    message_file="$(mktemp)"
-    trap 'rm -f "$message_file"' EXIT
-    jj log --no-graph -r 'main@origin..@' -T 'description ++ "\n"' >"$message_file"
-    "$blocklist" --message "$message_file"
-    "$blocklist"
 
     # Prefer the feature bookmark on the change being pushed. Reusing the
     # nearest bookmarked ancestor silently re-pushed an unrelated PR when two
@@ -170,6 +156,25 @@ writeShellApplication {
       nix fmt || echo "warning: nix fmt reported an error" >&2
       prek run --all-files || echo "warning: prek reported findings; fix them before the PR can merge" >&2
     fi
+
+    # The blocklist gates the push. This is the last point before jj makes a
+    # branch public, and CI only sees the content after it is already on the
+    # forge. jj has no hook support, so prek's pre-commit stage is advisory
+    # here; this call is the enforcement. A filename, a commit description, an
+    # author or committer identity, and the pushed bookmark name are all as
+    # public as file contents once the push lands, so the tree (contents and
+    # paths), the commit metadata and the bookmark are all scanned.
+    blocklist="$repo_root/tools/scripts/forbid-corporate-strings.sh"
+    if [ ! -x "$blocklist" ]; then
+      echo "Error: $blocklist is missing; refusing to push unscanned work." >&2
+      exit 1
+    fi
+    text_file="$(mktemp)"
+    trap 'rm -f "$text_file"' EXIT
+    jj log --no-graph -r 'main@origin..@' -T 'description ++ "\n" ++ author.name() ++ "\n" ++ author.email() ++ "\n" ++ committer.name() ++ "\n" ++ committer.email() ++ "\n"' >"$text_file"
+    printf '%s\n' "$bookmark" >>"$text_file"
+    "$blocklist" --text "$text_file"
+    (cd "$repo_root" && "$blocklist")
 
     # Push changes (track the remote branch first if needed). Scoped to the
     # PR bookmark: the bare default (remote_bookmarks(remote)..@) also walks

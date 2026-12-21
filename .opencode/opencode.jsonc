@@ -1,9 +1,10 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "policies": [
-    // Direct pushes bypass jjpush, whose pre-push blocklist scans the tree and
-    // commit message before the branch becomes public. CI runs the same scan
-    // only after the push. The wildcard before the subcommand also covers jj
+    // Direct pushes bypass jjpush, whose pre-push blocklist scans tree contents
+    // and paths, commit metadata, and the pushed bookmark name before the branch
+    // becomes public. CI runs the same scan only after the push. The wildcard
+    // before the subcommand also covers jj
     // global options (jj --repository <path> git push), so the pattern matches
     // any command whose arguments contain the phrase. Keep this deny and use
     // jjpush instead.
