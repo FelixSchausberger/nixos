@@ -1,0 +1,591 @@
+--- a/src/workflow/cleanup.rs
++++ b/src/workflow/cleanup.rs
+@@ -113,6 +113,13 @@ fn prepare_destructive_cleanup(
+     Ok(())
+ }
+ 
++/// Stop sandbox containers once pre-remove hooks allow removal and before any
++/// target closes: tmux kill-window sends SIGHUP, which bypasses the
++/// supervisor's Drop handler.
++fn stop_containers_after_pre_remove(handle: &str) {
++    crate::sandbox::stop_containers_for_handle(handle);
++}
++
+ fn matching_target_regex(prefix: &str, target_name: &str) -> Regex {
+     let base_name = prefixed(prefix, target_name);
+     Regex::new(&format!(r"^{}(-\d+)?$", regex::escape(&base_name)))
+@@ -630,6 +637,7 @@ fn cleanup_impl(
+                 show_hook_output,
+             )?;
+         }
++        stop_containers_after_pre_remove(handle);
+         cleanup_prompt_files(branch_name);
+         let quarantine_identity = expected_identity
+             .as_ref()
+@@ -796,6 +804,25 @@ fn cleanup_impl(
+             "cleanup:running inside matching target, deferring destructive cleanup",
+         );
+ 
++        // Pre-remove hooks gate removal: a failure must leave the target and
++        // worktree untouched, so run them before killing duplicates or
++        // scheduling deferred cleanup.
++        prepare_destructive_cleanup(
++            context,
++            handle,
++            worktree_path,
++            branch_name,
++            no_hooks,
++            show_hook_output,
++        )?;
++
++        if missing_admin_identity.is_some() {
++            anyhow::bail!(
++                "Removal from inside the target requires intact linked-worktree admin state"
++            );
++        }
++        stop_containers_after_pre_remove(handle);
++
+         // Find and kill all OTHER matching windows (not the current one)
+         // Note: Sessions don't have duplicates like windows, so skip for session mode
+         if mux_running && !is_session_mode {
+@@ -844,20 +871,6 @@ fn cleanup_impl(
+             })
+         });
+ 
+-        prepare_destructive_cleanup(
+-            context,
+-            handle,
+-            worktree_path,
+-            branch_name,
+-            no_hooks,
+-            show_hook_output,
+-        )?;
+-
+-        if missing_admin_identity.is_some() {
+-            anyhow::bail!(
+-                "Removal from inside the target requires intact linked-worktree admin state"
+-            );
+-        }
+         if let Some(expected_identity) = expected_identity.clone() {
+             result.deferred_cleanup = Some(DeferredCleanup {
+                 worktree_path: worktree_path.to_path_buf(),
+@@ -876,7 +889,20 @@ fn cleanup_impl(
+             perform_fs_git_cleanup()?;
+         }
+     } else {
+-        // Not running inside any matching target, so kill it first
++        // Pre-remove hooks gate removal: a failure must leave the window and
++        // worktree untouched, so run them before killing targets or cleaning
++        // up any state.
++        prepare_destructive_cleanup(
++            context,
++            handle,
++            worktree_path,
++            branch_name,
++            no_hooks,
++            show_hook_output,
++        )?;
++        stop_containers_after_pre_remove(handle);
++
++        // Not running inside any matching target, so kill it now.
+         if mux_running {
+             if is_session_mode {
+                 // For session mode, kill the session directly
+@@ -932,15 +958,6 @@ fn cleanup_impl(
+                 }
+             }
+         }
+-        // Targets close before hooks so hook subprocesses cannot keep them alive.
+-        prepare_destructive_cleanup(
+-            context,
+-            handle,
+-            worktree_path,
+-            branch_name,
+-            no_hooks,
+-            show_hook_output,
+-        )?;
+         perform_fs_git_cleanup()?;
+     }
+ 
+@@ -1267,9 +1284,17 @@ pub fn navigate_to_target_and_close(
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    use crate::config::Config;
++    use crate::multiplexer::PaneHandshake;
++    use crate::multiplexer::types::{
++        CreateSessionParams, CreateWindowInSessionParams, CreateWindowParams, LivePaneInfo,
++        PaneSetupOptions, PaneSetupResult,
++    };
+     use crate::test_support;
+     use crate::workflow::types::WorktreeCleanupIdentity;
++    use std::collections::{HashMap, HashSet};
+     use std::path::PathBuf;
++    use std::sync::{Arc, Mutex};
+ 
+     fn shell_quote(value: &Path) -> String {
+         format!("'{}'", value.to_string_lossy().replace('\'', "'\\''"))
+@@ -1465,4 +1490,428 @@ mod tests {
+             assert_eq!(std::fs::read_dir(&pending_dir).unwrap().count(), 1);
+         }
+     }
++
++    struct RecordingMuxState {
++        windows: Mutex<HashSet<String>>,
++        kills: Mutex<Vec<String>>,
++        current_window: Option<String>,
++        hook_marker: PathBuf,
++        hook_seen_before_kill: Mutex<Vec<bool>>,
++    }
++
++    #[derive(Clone)]
++    struct RecordingMux {
++        state: Arc<RecordingMuxState>,
++    }
++
++    impl RecordingMux {
++        fn new(windows: &[&str], hook_marker: &Path, current_window: Option<&str>) -> Self {
++            Self {
++                state: Arc::new(RecordingMuxState {
++                    windows: Mutex::new(windows.iter().map(|name| (*name).to_string()).collect()),
++                    kills: Mutex::new(Vec::new()),
++                    current_window: current_window.map(str::to_string),
++                    hook_marker: hook_marker.to_path_buf(),
++                    hook_seen_before_kill: Mutex::new(Vec::new()),
++                }),
++            }
++        }
++
++        fn kills(&self) -> Vec<String> {
++            self.state.kills.lock().unwrap().clone()
++        }
++
++        fn windows(&self) -> HashSet<String> {
++            self.state.windows.lock().unwrap().clone()
++        }
++
++        fn hook_seen_before_kill(&self) -> Vec<bool> {
++            self.state.hook_seen_before_kill.lock().unwrap().clone()
++        }
++    }
++
++    impl Multiplexer for RecordingMux {
++        fn name(&self) -> &'static str {
++            "tmux"
++        }
++
++        fn is_running(&self) -> Result<bool> {
++            Ok(true)
++        }
++
++        fn current_pane_id(&self) -> Option<String> {
++            None
++        }
++
++        fn active_pane_id(&self) -> Option<String> {
++            None
++        }
++
++        fn get_client_active_pane_path(&self) -> Result<PathBuf> {
++            Ok(PathBuf::new())
++        }
++
++        fn create_window(&self, _params: CreateWindowParams) -> Result<String> {
++            Ok("pane-1".to_string())
++        }
++
++        fn create_session(&self, _params: CreateSessionParams) -> Result<String> {
++            Ok("pane-1".to_string())
++        }
++
++        fn create_window_in_session(&self, _params: CreateWindowInSessionParams) -> Result<String> {
++            Ok("pane-1".to_string())
++        }
++
++        fn switch_to_session(&self, _prefix: &str, _name: &str) -> Result<()> {
++            Ok(())
++        }
++
++        fn session_exists(&self, _full_name: &str) -> Result<bool> {
++            Ok(false)
++        }
++
++        fn kill_window(&self, full_name: &str) -> Result<()> {
++            self.state.kills.lock().unwrap().push(full_name.to_string());
++            self.state
++                .hook_seen_before_kill
++                .lock()
++                .unwrap()
++                .push(self.state.hook_marker.exists());
++            self.state.windows.lock().unwrap().remove(full_name);
++            Ok(())
++        }
++
++        fn schedule_window_close(&self, _full_name: &str, _delay: Duration) -> Result<()> {
++            Ok(())
++        }
++
++        fn schedule_session_close(&self, _full_name: &str, _delay: Duration) -> Result<()> {
++            Ok(())
++        }
++
++        fn run_deferred_script(&self, _script: &str) -> Result<()> {
++            Ok(())
++        }
++
++        fn shell_select_window_cmd(&self, _full_name: &str) -> Result<String> {
++            Ok(String::new())
++        }
++
++        fn shell_kill_window_cmd(&self, _full_name: &str) -> Result<String> {
++            Ok(String::new())
++        }
++
++        fn shell_switch_session_cmd(&self, _full_name: &str) -> Result<String> {
++            Ok(String::new())
++        }
++
++        fn shell_kill_session_cmd(&self, _full_name: &str) -> Result<String> {
++            Ok(String::new())
++        }
++
++        fn select_window(&self, _prefix: &str, _name: &str) -> Result<()> {
++            Ok(())
++        }
++
++        fn current_window_name(&self) -> Result<Option<String>> {
++            Ok(self.state.current_window.clone())
++        }
++
++        fn get_all_window_names(&self) -> Result<HashSet<String>> {
++            Ok(self.windows())
++        }
++
++        fn get_all_session_names(&self) -> Result<HashSet<String>> {
++            Ok(HashSet::new())
++        }
++
++        fn wait_until_session_closed(&self, _full_session_name: &str) -> Result<()> {
++            Ok(())
++        }
++
++        fn select_pane(&self, _pane_id: &str) -> Result<()> {
++            Ok(())
++        }
++
++        fn switch_to_pane(&self, _pane_id: &str, _window_hint: Option<&str>) -> Result<()> {
++            Ok(())
++        }
++
++        fn kill_pane(&self, _pane_id: &str) -> Result<()> {
++            Ok(())
++        }
++
++        fn respawn_pane(&self, pane_id: &str, _cwd: &Path, _cmd: Option<&str>) -> Result<String> {
++            Ok(pane_id.to_string())
++        }
++
++        fn capture_pane(&self, _pane_id: &str, _lines: u16) -> Option<String> {
++            None
++        }
++
++        fn send_text_fragment(&self, _pane_id: &str, _text: &str) -> Result<()> {
++            Ok(())
++        }
++
++        fn send_enter(&self, _pane_id: &str) -> Result<()> {
++            Ok(())
++        }
++
++        fn send_key(&self, _pane_id: &str, _key: &str) -> Result<()> {
++            Ok(())
++        }
++
++        fn paste_text(&self, _pane_id: &str, _content: &str) -> Result<()> {
++            Ok(())
++        }
++
++        fn get_default_shell(&self) -> Result<String> {
++            Ok("/bin/sh".to_string())
++        }
++
++        fn create_handshake(&self) -> Result<Box<dyn PaneHandshake>> {
++            Err(anyhow::anyhow!("not used"))
++        }
++
++        fn set_status(
++            &self,
++            _pane_id: &str,
++            _icon: &str,
++            _auto_clear_on_focus: bool,
++        ) -> Result<()> {
++            Ok(())
++        }
++
++        fn clear_status(&self, _pane_id: &str) -> Result<()> {
++            Ok(())
++        }
++
++        fn ensure_status_format(&self, _pane_id: &str) -> Result<()> {
++            Ok(())
++        }
++
++        fn split_pane(
++            &self,
++            _target_pane_id: &str,
++            _direction: &crate::config::SplitDirection,
++            _cwd: &Path,
++            _size: Option<u16>,
++            _percentage: Option<u8>,
++            _command: Option<&str>,
++        ) -> Result<String> {
++            Ok("pane-2".to_string())
++        }
++
++        fn setup_panes(
++            &self,
++            initial_pane_id: &str,
++            _panes: &[crate::config::PaneConfig],
++            _working_dir: &Path,
++            _options: PaneSetupOptions<'_>,
++            _config: &Config,
++            _task_agent: Option<&str>,
++        ) -> Result<PaneSetupResult> {
++            Ok(PaneSetupResult {
++                focus_pane_id: initial_pane_id.to_string(),
++                zoom_pane_id: None,
++            })
++        }
++
++        fn instance_id(&self) -> String {
++            "test".to_string()
++        }
++
++        fn get_live_pane_info(&self, _pane_id: &str) -> Result<Option<LivePaneInfo>> {
++            Ok(None)
++        }
++
++        fn get_all_live_pane_info(&self) -> Result<HashMap<String, LivePaneInfo>> {
++            Ok(HashMap::new())
++        }
++    }
++
++    fn pre_remove_config(hook: String) -> Config {
++        let mut config = Config::default();
++        config.window_prefix = Some("wm-".to_string());
++        config.hook_shell = Some(vec!["bash".to_string(), "-c".to_string()]);
++        config.pre_remove = Some(vec![hook]);
++        config
++    }
++
++    fn isolated_temp() -> PathBuf {
++        std::env::var_os("WM_TEST_TEMP")
++            .map(PathBuf::from)
++            .unwrap()
++            .canonicalize()
++            .unwrap()
++    }
++
++    #[test]
++    fn failing_pre_remove_preserves_window_and_worktree() {
++        const TEST_NAME: &str =
++            "workflow::cleanup::tests::failing_pre_remove_preserves_window_and_worktree";
++        if !test_support::is_isolated_child(TEST_NAME) {
++            let temp = tempfile::tempdir().unwrap();
++            let cwd = temp.path().join("cwd");
++            std::fs::create_dir_all(&cwd).unwrap();
++            test_support::run_isolated_test(
++                TEST_NAME,
++                &cwd,
++                &[
++                    ("WM_TEST_TEMP", temp.path()),
++                    ("XDG_STATE_HOME", &temp.path().join("state")),
++                ],
++            );
++            return;
++        }
++        println!("{}", test_support::ISOLATED_TEST_CANARY);
++        let temp = isolated_temp();
++        let (repo, worktree, _identity) = init_linked_worktree(&temp, "refuse");
++        let handle = worktree.file_name().unwrap().to_str().unwrap().to_string();
++        let window_name = format!("wm-{handle}");
++        let marker = temp.join("refuse-hook-ran");
++        let mux = RecordingMux::new(&[&window_name], &marker, None);
++        let context = WorkflowContext::new_in(
++            &repo,
++            pre_remove_config("exit 1".to_string()),
++            Arc::new(mux.clone()),
++            None,
++        )
++        .unwrap();
++        let error = match cleanup(
++            &context,
++            "branch-refuse",
++            &handle,
++            &worktree,
++            CleanupOptions {
++                force: true,
++                keep_branch: true,
++                no_hooks: false,
++                show_hook_output: false,
++            },
++        ) {
++            Err(error) => format!("{error:#}"),
++            Ok(_) => panic!("cleanup should fail when pre-remove refuses"),
++        };
++        assert!(error.contains("Failed to run pre-remove command"));
++        assert!(error.contains("exit code 1"));
++        assert!(worktree.exists());
++        assert!(worktree.join("ignored.txt").exists());
++        assert!(mux.kills().is_empty());
++        assert!(mux.windows().contains(&window_name));
++    }
++
++    #[test]
++    fn failing_pre_remove_preserves_duplicate_windows_from_inside_target() {
++        const TEST_NAME: &str = "workflow::cleanup::tests::failing_pre_remove_preserves_duplicate_windows_from_inside_target";
++        if !test_support::is_isolated_child(TEST_NAME) {
++            let temp = tempfile::tempdir().unwrap();
++            let cwd = temp.path().join("cwd");
++            std::fs::create_dir_all(&cwd).unwrap();
++            test_support::run_isolated_test(
++                TEST_NAME,
++                &cwd,
++                &[
++                    ("WM_TEST_TEMP", temp.path()),
++                    ("XDG_STATE_HOME", &temp.path().join("state")),
++                ],
++            );
++            return;
++        }
++        println!("{}", test_support::ISOLATED_TEST_CANARY);
++        let temp = isolated_temp();
++        let (repo, worktree, _identity) = init_linked_worktree(&temp, "inside-refuse");
++        let handle = worktree.file_name().unwrap().to_str().unwrap().to_string();
++        let window_name = format!("wm-{handle}");
++        let duplicate_name = format!("{window_name}-1");
++        let marker = temp.join("inside-refuse-hook-ran");
++        let mux = RecordingMux::new(
++            &[&window_name, &duplicate_name],
++            &marker,
++            Some(&window_name),
++        );
++        let context = WorkflowContext::new_in(
++            &repo,
++            pre_remove_config("exit 1".to_string()),
++            Arc::new(mux.clone()),
++            None,
++        )
++        .unwrap();
++        let error = match cleanup(
++            &context,
++            "branch-inside-refuse",
++            &handle,
++            &worktree,
++            CleanupOptions {
++                force: true,
++                keep_branch: true,
++                no_hooks: false,
++                show_hook_output: false,
++            },
++        ) {
++            Err(error) => format!("{error:#}"),
++            Ok(_) => panic!("cleanup should fail when pre-remove refuses"),
++        };
++        assert!(error.contains("Failed to run pre-remove command"));
++        assert!(worktree.exists());
++        assert!(mux.kills().is_empty());
++        let windows = mux.windows();
++        assert!(windows.contains(&window_name));
++        assert!(windows.contains(&duplicate_name));
++    }
++
++    #[test]
++    fn passing_pre_remove_kills_window_before_cleanup() {
++        const TEST_NAME: &str =
++            "workflow::cleanup::tests::passing_pre_remove_kills_window_before_cleanup";
++        if !test_support::is_isolated_child(TEST_NAME) {
++            let temp = tempfile::tempdir().unwrap();
++            let cwd = temp.path().join("cwd");
++            std::fs::create_dir_all(&cwd).unwrap();
++            test_support::run_isolated_test(
++                TEST_NAME,
++                &cwd,
++                &[
++                    ("WM_TEST_TEMP", temp.path()),
++                    ("XDG_STATE_HOME", &temp.path().join("state")),
++                ],
++            );
++            return;
++        }
++        println!("{}", test_support::ISOLATED_TEST_CANARY);
++        let temp = isolated_temp();
++        let (repo, worktree, _identity) = init_linked_worktree(&temp, "allow");
++        let handle = worktree.file_name().unwrap().to_str().unwrap().to_string();
++        let window_name = format!("wm-{handle}");
++        let marker = temp.join("allow-hook-ran");
++        let hook = format!("touch {}", shell_quote(&marker));
++        let mux = RecordingMux::new(&[&window_name], &marker, None);
++        let context = WorkflowContext::new_in(
++            &repo,
++            pre_remove_config(hook),
++            Arc::new(mux.clone()),
++            None,
++        )
++        .unwrap();
++        let result = cleanup(
++            &context,
++            "branch-allow",
++            &handle,
++            &worktree,
++            CleanupOptions {
++                force: true,
++                keep_branch: true,
++                no_hooks: false,
++                show_hook_output: false,
++            },
++        )
++        .unwrap();
++        assert!(result.tmux_window_killed);
++        assert!(marker.exists());
++        assert!(!worktree.exists());
++        assert_eq!(mux.kills(), vec![window_name]);
++        assert_eq!(mux.hook_seen_before_kill(), vec![true]);
++        assert!(mux.windows().is_empty());
++    }
+ }
+--- a/src/workflow/remove.rs
++++ b/src/workflow/remove.rs
+@@ -1,9 +1,8 @@
+-use anyhow::{Result, anyhow};
++use anyhow::{anyhow, Result};
+ use std::io::{self, Write};
+ use std::path::PathBuf;
+ 
+ use crate::git;
+-use crate::sandbox;
+ use tracing::{debug, info};
+ 
+ use super::cleanup;
+@@ -146,12 +145,6 @@ fn remove_with_hook_output(
+     // Note: Unmerged branch check removed - git branch -d/D handles this natively
+     // The CLI provides a user-friendly confirmation prompt before calling this function
+ 
+-    // Stop any running containers for this worktree before killing the window.
+-    // This is necessary because tmux kill-window sends SIGHUP which doesn't allow
+-    // the supervisor's Drop handler to run. We try unconditionally since sandbox
+-    // may have been enabled via --sandbox flag even if disabled in config.
+-    sandbox::stop_containers_for_handle(actual_handle);
+-
+     info!(branch = %branch_name, keep_branch, "remove:cleanup start");
+     let cleanup_result = cleanup::cleanup(
+         context,
+@@ -208,7 +201,7 @@ fn remove_with_hook_output(
+ mod tests {
+     use super::*;
+     use crate::config::Config;
+-    use crate::multiplexer::{BackendType, create_backend};
++    use crate::multiplexer::{create_backend, BackendType};
+     use crate::test_support;
+ 
+     #[test]

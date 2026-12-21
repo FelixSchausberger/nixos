@@ -127,14 +127,16 @@ creates a second workspace or worktree.
    every PR found to be `MERGED`, refuses an empty PR list unless
    `WMSEAT_ALLOW_REMOVE=1` is set (scratch/manual seats only, never OPEN or
    CLOSED), and refuses unreadable, malformed or unknown metadata and `gh`
-   output. `jj-tidy` keeps active workmux seat bookmarks until removal clears
-   the metadata, so the merged seat still passes workmux's jj cleanup check
-   without manual bookmark recreation, and the tidy after removal drops the
-   leftover merged bookmark. `--keep-branch` keeps jjpush the only landing
-   path; `workmux merge` is disabled by the `pre_merge` hook. After quarantine,
-   the `post_quarantine` hook moves the worktree trash into the RIP graveyard
-   instead of deleting it; restore with `rip -s` and `rip -u <graveyard path>`.
-   The window closes and the jj workspace is forgotten; no markers, timers or
+   output. The hook runs before any window close or destructive cleanup, so a
+   refusal leaves the window, agent pane and worktree alive. `jj-tidy` keeps
+   active workmux seat bookmarks until removal clears the metadata, so the
+   merged seat still passes workmux's jj cleanup check without manual bookmark
+   recreation, and the tidy after removal drops the leftover merged bookmark.
+   `--keep-branch` keeps jjpush the only landing path; `workmux merge` is
+   disabled by the `pre_merge` hook. After quarantine, the `post_quarantine`
+   hook moves the worktree trash into the RIP graveyard instead of deleting
+   it; restore with `rip -s` and `rip -u <graveyard path>`. On success the
+   window closes and the jj workspace is forgotten; no markers, timers or
    review chords are involved.
 
 ## Commands
