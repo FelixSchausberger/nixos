@@ -52,8 +52,10 @@ configs), `home/profiles/` (Home Manager profiles), `pkgs/` (custom packages),
 
 The handrail seat manager is `workmux` (`modules/home/tui/ai-assistants/workmux.nix`),
 with the generic `rex-seat` pane-claim bridge, patched `workmux-status`
-plugin and completion-wake helper in `modules/home/tui/ai-assistants/opencode/`
-and `pkgs/workmux-completion-wake/`. The seat lifecycle is covered by the
+plugin, server workflow plugin
+(`modules/home/tui/ai-assistants/opencode/workflow-plugin/`) and
+completion-wake helper in `modules/home/tui/ai-assistants/opencode/` and
+`pkgs/workmux-completion-wake/`. The seat lifecycle is covered by the
 `workmux-seats` skill.
 
 ## Documentation Policy
@@ -98,9 +100,15 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   `native-worker` agent pane plus a shell pane) and OpenCode conversation tabs
   are views, not the seat. Closing a tab or window never releases the jj
   workspace or an open PR. One writer per worktree.
-- The human opens a fresh orchestrator conversation at the primary in Rex
-  (`ctrl+alt+t` opens a plain Rex shell in the current session). The
-  orchestrator writes the brief under
+- The human opens the primary OpenCode TUI and starts a fresh orchestrator
+  session with `+ New session` (or another new session started in the primary;
+  `ctrl+alt+t` opens a plain Rex shell in the current session). Orchestrator
+  sessions belong in the primary: a `+` in a worker window is not a way to
+  start an orchestrator, and the server workflow plugin refuses an orchestrator
+  outside the primary canonical directory. The first prompt is admitted only
+  after the plugin verifies the primary checkout is a clean jj working copy and
+  refreshes it onto `main@origin`; `/sessions` titles carry `o:` for
+  orchestrators and `w:` for workers. The orchestrator writes the brief under
   `~/.local/state/opencode/orchestrator/<task>-<epoch>/` and creates the seat
   with
   `workmux add <task> --base main@origin --prompt-file <brief> --background`.

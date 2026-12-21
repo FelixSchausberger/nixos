@@ -122,8 +122,13 @@ jjpush
 ### Parallel Agent Workflow (workmux)
 
 Agents run in workmux seats (jj workspaces under
-`~/.local/share/wmseat/<project>/<handle>`). The human opens a fresh
-orchestrator conversation at the primary in Rex; the orchestrator is read-only
+`~/.local/share/wmseat/<project>/<handle>`). The human opens the primary
+OpenCode TUI and starts a fresh orchestrator with `+ New session`; orchestrator
+sessions belong in the primary (`+` in a worker window is not a way to start an
+orchestrator), and `/sessions` titles carry `o:` for orchestrators and `w:`
+for workers. The first prompt is admitted only after the server workflow plugin
+verifies the primary checkout is a clean jj working copy and refreshes it onto
+`main@origin`. The orchestrator is read-only
 in `/per/etc/nixos`, writes briefs under
 `~/.local/state/opencode/orchestrator/`, and creates a seat with
 `workmux add <task> --base main@origin --prompt-file <brief> --background`.

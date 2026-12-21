@@ -1,0 +1,11 @@
+{
+  "name": "opencode-fleet-workflow",
+  "version": "0.1.0",
+  "description": "Server-side OpenCode workflow plugin: prefixes root session titles with the session role (o:/w:) and guards the first orchestrator prompt against a dirty or stale primary checkout. Server-only; loaded from its immutable store directory by opencode.jsonc.",
+  "type": "module",
+  "exports": {
+    "./server": "./index.ts",
+    ".": "./index.ts"
+  },
+  "license": "MIT"
+}

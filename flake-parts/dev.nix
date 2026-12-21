@@ -137,6 +137,32 @@
             touch $out
           '';
 
+        # The server workflow plugin must keep the role-title subscription and
+        # sweep, and the prompt hook that guards a new orchestrator session
+        # against a dirty or stale primary checkout.
+        opencode-workflow-plugin = let
+          plugin = ../modules/home/tui/ai-assistants/opencode/workflow-plugin;
+        in
+          pkgs.runCommand "opencode-workflow-plugin-check" {
+            nativeBuildInputs = [pkgs.gnugrep];
+          } ''
+            grep -q '"exports"' ${plugin}/package.json
+            grep -q 'Plugin.define' ${plugin}/index.ts
+            grep -q 'id: "fleet.workflow"' ${plugin}/index.ts
+            grep -q 'session.hook("prompt"' ${plugin}/index.ts
+            grep -q 'session.created' ${plugin}/index.ts
+            grep -q 'session.agent.selected' ${plugin}/index.ts
+            grep -q 'session.renamed' ${plugin}/index.ts
+            grep -q '"o: "' ${plugin}/index.ts
+            grep -q '"w: "' ${plugin}/index.ts
+            grep -q 'parentID: null' ${plugin}/index.ts
+            grep -q 'ctx.options.jj' ${plugin}/index.ts
+            grep -q '"git", "fetch"' ${plugin}/index.ts
+            grep -q '"new", "main@origin"' ${plugin}/index.ts
+            grep -q 'main@origin..@-' ${plugin}/index.ts
+            touch $out
+          '';
+
         # The completion wake helper queues one prompt to the owning
         # orchestrator session through the server prompt API and stays quiet
         # for missing, malformed or self owner ids. A fake client records the

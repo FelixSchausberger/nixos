@@ -47,6 +47,26 @@
   opencodePackage = homeConfig.ai-assistants.opencode.package;
   opencodeNativeBin =
     builtins.unsafeDiscardStringContext "${opencodePackage}/bin/opencode-native";
+  cliPlugins =
+    (builtins.fromJSON (
+      builtins.unsafeDiscardStringContext homeConfig.xdg.configFile."opencode/cli.json".text
+    )).plugins
+    or [
+    ];
+  opencodePlugins =
+    (builtins.fromJSON (
+      builtins.unsafeDiscardStringContext homeConfig.xdg.configFile."opencode/opencode.jsonc".text
+    )).plugins
+    or [
+    ];
+  workflowPlugin =
+    lib.findFirst (
+      entry:
+        lib.isAttrs entry
+        && lib.hasSuffix "-workflow-plugin" (entry.package or "")
+    )
+    null
+    opencodePlugins;
 in {
   # Test: MCP server definitions exist
   has_mcp_servers = builtins.length (builtins.attrNames mcpServers) > 0;
@@ -167,4 +187,23 @@ in {
     workmuxAgentSetMatches (workmuxSetupState.declined_skills or []);
   workmux_wrapper_guard = lib.hasInfix "export WORKMUX_TEST=1" workmuxWrapperText;
   workmux_wrapper_execs_upstream = lib.hasInfix "/bin/workmux \"$@\"" workmuxWrapperText;
+
+  # Test: the server workflow plugin is configured with its jj binary, and the
+  # client plugin entries in cli.json point at immutable store directories
+  # instead of the ~/.config/opencode symlinks that break across activation.
+  opencode_workflow_plugin =
+    workflowPlugin
+    != null
+    && lib.hasPrefix "/nix/store/" (workflowPlugin.package or "")
+    && lib.hasInfix "/bin/jj" (workflowPlugin.options.jj or "");
+  cli_plugin_paths_immutable =
+    builtins.length cliPlugins
+    > 0
+    && builtins.all (
+      path:
+        builtins.isString path
+        && lib.hasPrefix "/nix/store/" path
+        && !(lib.hasInfix "/.config/opencode/" path)
+    )
+    cliPlugins;
 }
