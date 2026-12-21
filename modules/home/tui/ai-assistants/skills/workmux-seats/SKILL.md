@@ -46,7 +46,11 @@ reports with every status hook; the patched workmux stores it in the existing
 agent state and wakes it only on a worker working/waiting to done transition.
 Workmux creates the jj workspace and handle bookmark on the base commit; the
 `post_create` hook then moves that bookmark onto the seat working copy when
-`.jj` exists, so `jjpush` publishes the handle as the PR head. It also opens
+`.jj` exists, so `jjpush` publishes the handle as the PR head. `jj-tidy` keeps
+active workmux seat bookmarks (the handle bookmark and the recorded PR head
+from `workmux.worktree.<handle>.pr-head` metadata) until `workmux remove`
+clears the metadata, and `jjpush` restores a missing handle bookmark from that
+metadata before falling back to a description-derived name. It also opens
 the Rex window `wm-<task>` with the default `native-worker` agent
 (`opencode-native-worker`, agent `worker`, brief queued on the shared server)
 plus a shell pane, and runs the declarative hooks.
@@ -117,17 +121,21 @@ creates a second workspace or worktree.
 5. Cleanup. The orchestrator verifies the merge with `gh pr view`/`gh pr
    checks`, then runs `workmux remove <handle> --keep-branch` from the primary
    and `jj-tidy`. The `pre_remove` hook (`wmseat-policy pre-remove`) is
-   fail-closed: it queries the handle and local bookmarks on the worktree
-   working-copy commit `@` (covering seats created before the `post_create`
-   bookmark hook), requires every PR found to be `MERGED`, refuses an empty
-   PR list unless `WMSEAT_ALLOW_REMOVE=1` is set (scratch/manual seats only,
-   never OPEN or CLOSED), and refuses unreadable or unknown `gh` output.
-   `--keep-branch` keeps jjpush the only landing path; `workmux merge` is
-   disabled by the `pre_merge` hook. After quarantine, the `post_quarantine`
-   hook moves the worktree trash into the RIP graveyard instead of deleting
-   it; restore with `rip -s` and `rip -u <graveyard path>`. The window closes
-   and the jj workspace is forgotten; no markers, timers or review chords are
-   involved.
+   fail-closed: it queries the handle, the PR head recorded in workmux worktree
+   metadata, and local bookmarks on the worktree working-copy commit `@`
+   (covering seats created before the `post_create` bookmark hook), requires
+   every PR found to be `MERGED`, refuses an empty PR list unless
+   `WMSEAT_ALLOW_REMOVE=1` is set (scratch/manual seats only, never OPEN or
+   CLOSED), and refuses unreadable, malformed or unknown metadata and `gh`
+   output. `jj-tidy` keeps active workmux seat bookmarks until removal clears
+   the metadata, so the merged seat still passes workmux's jj cleanup check
+   without manual bookmark recreation, and the tidy after removal drops the
+   leftover merged bookmark. `--keep-branch` keeps jjpush the only landing
+   path; `workmux merge` is disabled by the `pre_merge` hook. After quarantine,
+   the `post_quarantine` hook moves the worktree trash into the RIP graveyard
+   instead of deleting it; restore with `rip -s` and `rip -u <graveyard path>`.
+   The window closes and the jj workspace is forgotten; no markers, timers or
+   review chords are involved.
 
 ## Commands
 
@@ -142,7 +150,7 @@ workmux sidebar | dashboard           human monitoring surfaces
 workmux remove <handle> --keep-branch remove a merged seat, keep branch
 WMSEAT_ALLOW_REMOVE=1 workmux remove <handle>
                                       scratch/manual seat with empty PR list
-jj-tidy                               drop absorbed changes after removal
+jj-tidy                               drop merged seat bookmarks and absorbed changes after removal
 ```
 
 In Rex, `ctrl+alt+w` toggles the workmux dashboard as a floating layer over
@@ -163,11 +171,11 @@ quits.
   queues nothing; the helper runs on the transition edge with a short timeout,
   so one completion cannot loop or duplicate wakes.
 - Removal fails closed. `workmux remove` requires PR state `MERGED` for every
-  PR found on the handle and the local bookmarks on the worktree working-copy
-  commit; an empty list requires `WMSEAT_ALLOW_REMOVE=1` and is only for
-  scratch/manual seats; OPEN, CLOSED, unknown or a `gh` failure refuses.
-  `workmux merge` stays disabled and removal never lands work; `jjpush` is the
-  only landing path.
+  PR found on the handle, the recorded workmux PR head metadata and the local
+  bookmarks on the worktree working-copy commit; an empty list requires
+  `WMSEAT_ALLOW_REMOVE=1` and is only for scratch/manual seats; OPEN, CLOSED,
+  unknown, malformed or a `gh` failure refuses. `workmux merge` stays disabled
+  and removal never lands work; `jjpush` is the only landing path.
 - Worktree cleanup goes to the shared RIP graveyard through the
   `post_quarantine` hook. `rip -s` lists graveyard entries; restore with
   `rip -u <graveyard path>`. `rip -d` destroys the whole graveyard, never pass

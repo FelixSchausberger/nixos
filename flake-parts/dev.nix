@@ -196,6 +196,31 @@
             touch $out
           '';
 
+        # wmseat-policy pre-remove stays fail-closed across handle, recorded
+        # workmux PR head metadata and @ bookmark candidates with a fake gh.
+        wmseat-policy = let
+          fakeGh = pkgs.callPackage ../pkgs/seat-lifecycle-check/fake-gh.nix {};
+        in
+          pkgs.callPackage ../pkgs/wmseat-policy/check.nix {
+            wmseatPolicy = pkgs.callPackage ../pkgs/wmseat-policy {gh = fakeGh;};
+          };
+
+        # The workmux seat lifecycle keeps the active handle bookmark across
+        # jj-tidy, restores it on jjpush, records the PR head metadata and lets
+        # the fail-closed policy verify the merged PR after bookmark cleanup.
+        workmux-seat-lifecycle = let
+          fakeGh = pkgs.callPackage ../pkgs/seat-lifecycle-check/fake-gh.nix {};
+          jj-slug = pkgs.callPackage ../pkgs/jj-slug {};
+        in
+          pkgs.callPackage ../pkgs/seat-lifecycle-check {
+            wmseatPolicy = pkgs.callPackage ../pkgs/wmseat-policy {gh = fakeGh;};
+            jjpush = pkgs.callPackage ../pkgs/jj-tools/jjpush.nix {
+              inherit jj-slug;
+              gh = fakeGh;
+            };
+            jjTidy = pkgs.callPackage ../pkgs/jj-tools/jj-tidy.nix {};
+          };
+
         # The plan gate is the human approval handoff; assert the headless
         # approve/dismiss/bad-flag contract without a live Rex block.
         plannotator-gate = pkgs.callPackage ../pkgs/plannotator-tui/tests/gate.nix {

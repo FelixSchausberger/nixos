@@ -1,21 +1,60 @@
 # Repository tidy janitor, split out of jjwork: drops merged leftover
-# bookmarks and abandons stale off-main revisions. Pure jj, so it runs from
-# any workspace - a secondary workspace has no .git, and the absorption test
-# below must work there too. Named jj-tidy to avoid colliding with the
-# interactive `just jj-hygiene` review recipe. Run it on demand with
-# `just jj-hygiene` or `JJWORK_CLEANUP=1 jjwork`; a session start stays a bare
-# fetch+rebase.
+# bookmarks and abandons stale off-main revisions. It reads workmux worktree
+# metadata from the shared repository Git config, otherwise pure jj, and the
+# absorption test below must work from any workspace. Named jj-tidy to avoid
+# colliding with the interactive `just jj-hygiene` review recipe. Run it on
+# demand with `just jj-hygiene` or `JJWORK_CLEANUP=1 jjwork`; a session start
+# stays a bare fetch+rebase.
 {
   writeShellApplication,
+  git,
   jujutsu,
 }:
 writeShellApplication {
   name = "jj-tidy";
   runtimeInputs = [
+    git
     jujutsu
   ];
   text = ''
     set -euo pipefail
+
+    # Active workmux seats record their handle bookmark and the PR head
+    # jjpush published in existing git worktree metadata
+    # (workmux.worktree.<handle>.bookmark and .pr-head). Keep both while the
+    # seat exists: an empty new seat's bookmark matches main@origin and must
+    # survive until the worker pushes, and a merged seat's bookmark proves
+    # workspace integration for `workmux remove --keep-branch`. `workmux
+    # remove` clears the metadata, so the tidy after removal drops the
+    # leftover bookmark.
+    seat_bookmarks=""
+    common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+    if [ -n "$common_dir" ] && [ -f "$common_dir/config" ]; then
+      seat_bookmarks="$(
+        {
+          git config --file "$common_dir/config" --get-regexp '^workmux\.worktree\..*\.bookmark$' 2>/dev/null || true
+          git config --file "$common_dir/config" --get-regexp '^workmux\.worktree\..*\.pr-head$' 2>/dev/null || true
+        }
+      )"
+    else
+      seat_bookmarks="$(
+        {
+          git config --local --get-regexp '^workmux\.worktree\..*\.bookmark$' 2>/dev/null || true
+          git config --local --get-regexp '^workmux\.worktree\..*\.pr-head$' 2>/dev/null || true
+        }
+      )"
+    fi
+    is_seat_bookmark() {
+      local bookmark="$1"
+      local key value
+      while read -r key value; do
+        [ -n "$key" ] || continue
+        if [ "$value" = "$bookmark" ]; then
+          return 0
+        fi
+      done <<<"$seat_bookmarks"
+      return 1
+    }
 
     # Garbage-collect leftover bookmarks whose remote branch no longer exists
     # on origin. With GitHub "automatically delete head branches" + auto-merge,
@@ -26,8 +65,10 @@ writeShellApplication {
     #
     # A bookmark is only deleted when its content is provably merged into
     # main@origin (target is an ancestor of main@origin, or it introduces no
-    # diff on top of it) - so the working copy's own bookmark is cleaned up
-    # once its PR merges. Unmerged work and main are always kept.
+    # diff on top of it) - active workmux seat bookmarks are kept until their
+    # seat metadata is removed; other merged bookmarks, including the working
+    # copy's own, are cleaned up after removal. Unmerged work and main are
+    # always kept.
     #
     # Invariant: origin auto-deletes head branches on merge; jj-tidy drops the
     # local bookmark (and exported git branch) once @origin is gone. jj's own
@@ -42,6 +83,11 @@ writeShellApplication {
       # marks a finished seat; its content is merged by definition, so without
       # this guard the next tidy would delete the tag.
       case "$bm" in audit/* | done/*) continue ;; esac
+
+      if is_seat_bookmark "$bm"; then
+        echo "  keeping active workmux seat bookmark: $bm" >&2
+        continue
+      fi
 
       # Remote branch still exists on origin -> active work, keep it.
       # With fetch.prune enabled, a remote-only deletion also lands here as a

@@ -112,7 +112,7 @@ jjdescribe
 
 # Push and create PR with auto-merge
 jjpush
-# → Auto-creates a bookmark from the commit description
+# → Uses the workmux seat bookmark or creates one from the commit description
 # → Pushes changes
 # → Creates PR with auto-merge label
 # → CI runs automatically
@@ -129,8 +129,11 @@ in `/per/etc/nixos`, writes briefs under
 `workmux add <task> --base main@origin --prompt-file <brief> --background`.
 Workmux creates the jj workspace and handle bookmark, then the `post_create`
 hook moves the bookmark onto the seat working copy so `jjpush` publishes the
-handle as the PR head; it also opens the `wm-<task>` Rex window with the
-`native-worker` agent pane and a shell pane, and runs the declarative hooks
+handle as the PR head. `jj-tidy` keeps active workmux seat bookmarks, and
+`jjpush` restores a missing handle bookmark and records the pushed PR head in
+existing workmux worktree metadata (`workmux.worktree.<handle>.pr-head`); it
+also opens the `wm-<task>` Rex window with the `native-worker` agent pane and
+a shell pane, and runs the declarative hooks
 (managed `setup.json`, `nerdfont: true`, `auto_update_check: false`, patched
 `workmux-status` plugin outside `plugins/`). The `workmux` wrapper resolves a
 missing `REX_BLOCK` from the live `rex-seat` claim for the session and defaults
@@ -167,9 +170,10 @@ dashboard diff, and conveys the decision in chat. On approval the orchestrator r
 `heavy prek run --all-files`, `jjpush` (PR + auto-merge) and watches
 `gh pr checks`. After verifying the merge with `gh pr view`/`gh pr checks`, the
 orchestrator runs `workmux remove <handle> --keep-branch` and `jj-tidy`; the
-fail-closed `pre_remove` hook queries the handle and local bookmarks on the
-worktree working-copy commit `@` and requires every PR found to be `MERGED`,
-and the W1 `post_quarantine` hook moves worktree trash into the RIP graveyard.
+fail-closed `pre_remove` hook queries the handle, the PR head recorded in
+workmux worktree metadata, and local bookmarks on the worktree working-copy
+commit `@`, requires every PR found to be `MERGED`, and the W1
+`post_quarantine` hook moves worktree trash into the RIP graveyard.
 Scratch or manual seats use `WMSEAT_ALLOW_REMOVE=1 workmux remove <handle>`
 only on an empty PR list; `workmux merge` stays disabled. `rex-seat` is the
 generic pane-claim bridge for the workmux wrapper. Full lifecycle and safety
@@ -214,8 +218,8 @@ jj log -r 'divergent() & ~::main@origin'
 
 Git is present because the repository is colocated and some tooling expects
 it, but the workflow is jj-only. Agents are denied `git commit`, `git rebase`,
-`git stash` and `git push`; bookmarks are created by `jjpush` from the change
-description. Do not push a named branch by hand.
+`git stash` and `git push`; bookmarks are created by `jjpush` from the workmux
+seat handle or the change description. Do not push a named branch by hand.
 
 ## Conventions
 
