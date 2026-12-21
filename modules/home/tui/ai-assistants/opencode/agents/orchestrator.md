@@ -114,8 +114,9 @@ rebuild. The only files you write are under
 2. Run `printenv OPENCODE_SESSION_ID` and write the plan to
    `~/.local/state/opencode/orchestrator/<session-id>/plan.md`, creating the
    directory under the orchestrator state directory.
-3. Load `design-audit` and run its plan target on the plan. Present the
-   annotated plan, the rejected options and the do-not-touch list inline.
+3. Load `design-audit` and run its plan target on the plan. Append the
+   audit's numbered decision list to `plan.md` under `## Design audit` and
+   present the same list inline; nothing else from the audit.
 4. Print the plan path and tell the human:
    `Plan is ready and awaiting review; press ctrl+alt+p.` Then halt.
    Additional review Markdown documents may be written beside `plan.md` in the
