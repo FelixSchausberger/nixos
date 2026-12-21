@@ -309,7 +309,7 @@ jobs:
         # The branch push behind this step has failed with a transient
         # GitHub 500 (observed 2026-09-21); continue so the retry below runs.
         continue-on-error: true
-        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           # A PAT is mandatory here: PRs created with GITHUB_TOKEN do not
           # trigger pull_request workflows (GitHub anti-recursion rule), so
@@ -328,7 +328,7 @@ jobs:
         # differs from the branch tip, so a retry after a failed push cannot
         # duplicate commits or PRs.
         if: steps.create-pr.outcome == 'failure'
-        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           token: ${{ secrets.LOCKS_UPDATE_PAT }}
           branch: daily-updates
