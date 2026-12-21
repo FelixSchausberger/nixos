@@ -106,8 +106,11 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   `workmux add <task> --base main@origin --prompt-file <brief> --background`.
   Workmux creates the jj workspace and handle bookmark, then the `post_create`
   hook moves the bookmark onto the seat working copy so `jjpush` publishes the
-  handle as the PR head; it also opens the `wm-<task>` Rex window and runs the
-  declarative hooks; the report lives outside the orchestrator state
+  handle as the PR head; `jj-tidy` keeps active workmux seat bookmarks and
+  `jjpush` restores a missing handle bookmark and records the pushed PR head in
+  existing workmux worktree metadata (`workmux.worktree.<handle>.pr-head`); it
+  also opens the `wm-<task>` Rex window and runs the declarative hooks; the
+  report lives outside the orchestrator state
   directory (for example `~/.local/state/opencode/workers/<task>.md`) because
   the worker may not edit that directory, and the brief carries
   `Orchestrator session: <OPENCODE_SESSION_ID>` as the prompt-queue target for
@@ -159,9 +162,13 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
 - The orchestrator verifies the merge with `gh pr view`/`gh pr checks`, then
   runs `workmux remove <handle> --keep-branch` from the primary and `jj-tidy`.
   The fail-closed `pre_remove` policy (`wmseat-policy pre-remove`) queries the
-  handle and local bookmarks on the worktree working-copy commit `@`, and
-  allows removal only when every PR found is `MERGED`; unknown, unreadable or
-  `gh` failures refuse. A scratch or manual seat with no PR at all uses
+  handle, the PR head recorded in workmux worktree metadata, and local
+  bookmarks on the worktree working-copy commit `@`, and allows removal only
+  when every PR found is `MERGED`; unknown, unreadable or `gh` failures refuse.
+  `jj-tidy` keeps active workmux seat bookmarks until `workmux remove` clears
+  the metadata, so the merged seat checkout still satisfies the jj cleanup
+  check without manual bookmark recreation. A scratch or manual seat with no
+  PR at all uses
   `WMSEAT_ALLOW_REMOVE=1 workmux remove <handle>` only on an empty PR list;
   OPEN, CLOSED and unknown stay refused. `workmux merge` stays disabled by the
   `pre_merge` hook. The W1 `post_quarantine` hook moves the worktree trash into
@@ -190,8 +197,8 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
 - `jjpush` only pushes changes descended from `main`. If it refuses, run
   `jjwork` first.
 - One long-lived branch: `main`. Every other branch is ephemeral and
-  auto-created by `jjpush` from the commit description; never push a named
-  branch by hand.
+  auto-created by `jjpush` from the workmux seat handle or the commit
+  description; never push a named branch by hand.
 - One concern per change and per PR. Squash-merge collapses a PR to one commit,
   so split with `jj split`, fold follow-up fixes with `jj absorb`, and turn
   accidentally-stacked changes into siblings with `jj parallelize`.

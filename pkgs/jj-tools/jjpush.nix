@@ -1,13 +1,15 @@
 # Push the current change and open a PR with the auto-merge label. Guards
 # against pushing work that is not descended from main@origin, drops the
 # empty undescribed commits a parallel session can leave between
-# main@origin and @, derives the bookmark from the commit description via
-# jj-slug, optionally runs the repo quality checks with JJPUSH_CHECKS=1, then
-# pushes and creates the PR.
+# main@origin and @, prefers the workmux seat bookmark when no feature bookmark
+# is on @ and otherwise derives one from the commit description via jj-slug,
+# records the pushed head in workmux worktree metadata, optionally runs the
+# repo quality checks with JJPUSH_CHECKS=1, then pushes and creates the PR.
 {
   writeShellApplication,
   jujutsu,
   gh,
+  git,
   coreutils,
   gnugrep,
   gnused,
@@ -19,6 +21,7 @@ writeShellApplication {
   runtimeInputs = [
     jujutsu
     gh
+    git
     coreutils
     gnugrep
     gnused
@@ -85,9 +88,34 @@ writeShellApplication {
       exit 1
     fi
 
-    # A jj secondary workspace has no .git, so the workspace root is resolved
-    # through jj and the blocklist gate runs the tree scan from there.
+    # Resolve the workspace root through jj for the blocklist tree scan and
+    # the shared workmux metadata config.
     repo_root="$(jj root)"
+
+    # Workmux seats record their handle bookmark and published PR head in the
+    # shared repository config file (workmux.worktree.<handle>.bookmark and
+    # .pr-head). Read that file directly because a linked worktree's --local
+    # config scope can be worktree-specific. Keep the handle bookmark as the
+    # fallback PR head when @ has no feature bookmark, so a seat whose handle
+    # bookmark was cleaned while empty still publishes the handle instead of
+    # deriving a new name from the description. Non-colocated jj repositories
+    # have no common Git config and skip this.
+    handle="$(basename "$repo_root")"
+    workmux_config=""
+    common_dir="$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+    if [ -n "$common_dir" ] && [ -f "$common_dir/config" ]; then
+      workmux_config="$common_dir/config"
+    fi
+    seat_bookmark=""
+    if [ -n "$workmux_config" ] && git config --file "$workmux_config" --get "workmux.worktree.$handle.bookmark" >/dev/null 2>&1; then
+      seat_bookmark="$(git config --file "$workmux_config" --get "workmux.worktree.$handle.bookmark" 2>/dev/null || true)"
+      if [ -n "$seat_bookmark" ] && ! printf '%s' "$seat_bookmark" | grep -qE '^[a-zA-Z0-9][a-zA-Z0-9/._-]*$'; then
+        seat_bookmark=""
+      fi
+      case "$seat_bookmark" in
+        main | testing-* | done/*) seat_bookmark="" ;;
+      esac
+    fi
 
     # Prefer the feature bookmark on the change being pushed. Reusing the
     # nearest bookmarked ancestor silently re-pushed an unrelated PR when two
@@ -107,11 +135,22 @@ writeShellApplication {
     # separator `head -1` takes their concatenation. That showed up as a
     # doubled bookmark name which matched nothing, so a re-push after a
     # rewrite (the normal amend-and-push cycle) failed in the push step.
+    wc_empty="$(jj log --no-graph -r '@' -T 'if(empty, "true", "false")' 2>/dev/null | tr -d '[:space:]')"
     bookmark="$(jj bookmark list -r '@ & bookmarks() & ~bookmarks("main") & ~bookmarks("testing-*") & ~bookmarks("done/*")' -T 'name ++ "\n"' 2>/dev/null | head -1 | tr -d '[:space:]')"
-    if [ -z "$bookmark" ] && [ "$(jj log --no-graph -r '@' -T 'if(empty, "true", "false")' 2>/dev/null | tr -d '[:space:]')" = "true" ]; then
+    if [ -z "$bookmark" ] && [ "$wc_empty" = "true" ]; then
       bookmark="$(jj bookmark list -r '@- & bookmarks() & ~bookmarks("main") & ~bookmarks("testing-*") & ~bookmarks("done/*")' -T 'name ++ "\n"' 2>/dev/null | head -1 | tr -d '[:space:]')"
       if [ -n "$bookmark" ]; then
         jj squash 2>/dev/null || true
+      fi
+    fi
+
+    if [ -z "$bookmark" ] && [ "$wc_empty" = "false" ] && [ -n "$seat_bookmark" ]; then
+      # Only move or create the seat bookmark when it is absent or already on
+      # @'s history; an unrelated bookmark is left untouched.
+      if [ -z "$(jj log --no-graph -r "bookmarks(exact:\"$seat_bookmark\") & ~::@" -T 'commit_id ++ "\n"' 2>/dev/null)" ]; then
+        jj bookmark set "$seat_bookmark" -r @
+        bookmark="$seat_bookmark"
+        echo "Using workmux seat bookmark: $seat_bookmark"
       fi
     fi
 
@@ -190,6 +229,16 @@ writeShellApplication {
     if ! jj git push --bookmark "$bookmark"; then
       echo "Failed to push changes" >&2
       exit 1
+    fi
+
+    # Persist the published PR head in workmux's existing worktree metadata so
+    # wmseat-policy can still verify the merged PR after local bookmark
+    # cleanup. Plain repositories have no workmux metadata and skip this.
+    if [ -n "$workmux_config" ] && git config --file "$workmux_config" --get "workmux.worktree.$handle.bookmark" >/dev/null 2>&1; then
+      if ! git config --file "$workmux_config" "workmux.worktree.$handle.pr-head" "$bookmark"; then
+        echo "Failed to record workmux PR head metadata for seat '$handle'" >&2
+        exit 1
+      fi
     fi
 
     # Create PR with auto-merge label. Title/body come from the bookmarked

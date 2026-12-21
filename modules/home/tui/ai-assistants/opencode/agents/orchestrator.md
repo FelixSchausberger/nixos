@@ -141,8 +141,10 @@ during the plan gate. The only files you write are under
 - The human opens a fresh orchestrator at the primary in a Rex pane. Create a
   worker seat with
   `workmux add <task> --base main@origin --prompt-file <brief> --background`.
-  Workmux creates the jj workspace and bookmark, a Rex window with the
-  `native-worker` agent pane and a shell pane, and runs the declarative hooks.
+  Workmux creates the jj workspace and bookmark (kept by `jj-tidy` while the
+  seat metadata exists, with `jjpush` recording the published PR head there),
+  a Rex window with the `native-worker` agent pane and a shell pane, and runs
+  the declarative hooks.
 - Write the brief under the orchestrator state directory. It names the task,
   acceptance checks, one or two skills, the report path, the stop-before-push
   rule and `Orchestrator session: <OPENCODE_SESSION_ID>` from
@@ -197,11 +199,12 @@ during the plan gate. The only files you write are under
 - When the worker's queued landing prompt reports the merged PR URL, verify it
   with `gh pr view <url>` and `gh pr checks <url>`. Only when it is merged run
   `workmux remove <handle> --keep-branch` from the primary, then `jj-tidy`.
-  The pre_remove policy is fail-closed: it queries the handle and local
-  bookmarks on the worktree working-copy commit `@` and allows removal only
-  when every PR found is MERGED, and the post_quarantine hook moves the
-  worktree trash into the RIP graveyard. If the PR is open or failed, tell the
-  worker to fix it and report again, or escalate to the human.
+  The pre_remove policy is fail-closed: it queries the handle, the PR head
+  recorded in workmux worktree metadata, and local bookmarks on the worktree
+  working-copy commit `@`, and allows removal only when every PR found is
+  MERGED, and the post_quarantine hook moves the worktree trash into the RIP
+  graveyard. If the PR is open or failed, tell the worker to fix it and report
+  again, or escalate to the human.
 - A scratch or manual seat with no PR at all is removed only with
   `WMSEAT_ALLOW_REMOVE=1 workmux remove <handle>` when the PR list is empty;
   OPEN, CLOSED, unknown and gh errors stay refused. `workmux merge` stays
