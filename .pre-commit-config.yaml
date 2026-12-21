@@ -120,7 +120,7 @@ repos:
         name: detect-downgrades.sh unit test
         entry: bash tools/scripts/test-detect-downgrades.sh
         language: system
-        files: tools/scripts/(detect-downgrades|test-detect-downgrades)\.sh$
+        files: tools/scripts/(detect-downgrades|lib-downgrade-compare|test-detect-downgrades)\.sh$
         pass_filenames: false
       - id: classify-daily-update-test
         name: classify-daily-update-failure.sh unit test
