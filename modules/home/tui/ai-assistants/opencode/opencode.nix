@@ -419,12 +419,14 @@ in {
       "${configDir}/AGENTS.md".text = shared.combinedRules;
       "${configDir}/agents/code-simplifier.md".text = shared.codeSimplifierAgent;
       # The orchestrator is the read-only primary; the worker is the only
-      # writer in a workmux worktree. The reviewer is a read-only subagent.
-      # Markdown agents are auto-discovered, so they are not duplicated in the
-      # opencodeConfig.agents attrset.
+      # writer in a workmux worktree. The reviewer and design-auditor are
+      # read-only subagents; only the orchestrator may delegate, and only to
+      # design-auditor. Markdown agents are auto-discovered, so they are not
+      # duplicated in the opencodeConfig.agents attrset.
       "${configDir}/agents/orchestrator.md".source = ./agents/orchestrator.md;
       "${configDir}/agents/worker.md".source = ./agents/worker.md;
       "${configDir}/agents/reviewer.md".source = ./agents/reviewer.md;
+      "${configDir}/agents/design-auditor.md".source = ./agents/design-auditor.md;
       "${configDir}/commands/review.md".source = ./commands/review.md;
       "${configDir}/commands/walkthrough.md".source = ./commands/walkthrough.md;
       # V2 custom theme: transparent canvas so the Rex glass shows through,

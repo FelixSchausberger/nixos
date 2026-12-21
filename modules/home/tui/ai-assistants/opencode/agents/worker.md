@@ -66,6 +66,11 @@ permissions:
   - action: shell
     resource: "opencode *"
     effect: deny
+  # The report bridge queues one prompt on the orchestrator session through the
+  # shared server API; this is not general opencode CLI access.
+  - action: shell
+    resource: "opencode api post /api/session/*/prompt *"
+    effect: allow
   - action: shell
     resource: "sudo *"
     effect: deny
@@ -92,6 +97,11 @@ the skills it names, one or two at most: `nix-expert` for any Nix change,
 - Run `/review` to refresh `REVIEW.md` in the worktree root.
 - Write the report at the path in the brief: what changed, tests run, risks,
   open questions, and the review target.
+- Queue one concise prompt to the orchestrator session id from the brief with
+  `opencode api post /api/session/<orchestrator-id>/prompt -d
+  '{"text":"<workspace> report ready at <path>: next - human review","delivery":"queue"}'`.
+  When blocked (`needs you`), queue one prompt with the status and the
+  question. Do not poll, sleep or send repeated messages.
 - Stop before push. Do not run `jjpush`, `jj git push`, `gh pr merge`, or a
   rebuild. Status: `next` - human review. Stopping marks the workmux seat
   done, which queues a completion prompt to the owning orchestrator so it reads
@@ -102,18 +112,20 @@ the skills it names, one or two at most: `nix-expert` for any Nix change,
 - Run `heavy prek run --all-files` before the push.
 - Load `jj-commit-workflow`; run `jjpush` (PR + auto-merge).
 - Watch `gh pr checks`; fix mechanical or CI-only failures with another
-  `jjpush`. If a failure needs a behavior change, stop and report for
+  `jjpush`. If a failure needs a behavior change, stop, queue one prompt for
   re-review; do not push a behavior change.
 - Verify the PR merged. Update the report with the PR URL, the final state
-  (merged, open, failed) and the commands run, then stop. Never remove the
-  worktree or run `workmux` yourself.
+  (merged, open, failed) and the commands run, then queue one concise prompt
+  with the merged PR URL and stop. Never remove the worktree or run `workmux`
+  yourself.
 - No force-push, no manual merge, no second writer.
 
 ## Manual seat
 
 If there is no orchestrator brief, you are the person's writer in a workmux
 worktree: work normally, validate, stop before push, and let the person decide
-when to land. The orchestrator or the person removes the worktree with
+when to land. There is no orchestrator session id to queue a report prompt to.
+The orchestrator or the person removes the worktree with
 `workmux remove <handle> --keep-branch` and `jj-tidy` after the PR merges.
 
 Keep status to `done | next | needs you`; never paste transcripts. Do not start

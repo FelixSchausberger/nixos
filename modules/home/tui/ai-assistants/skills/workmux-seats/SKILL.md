@@ -28,7 +28,8 @@ The handrail runs agents inside Rex. Three layers do not map onto the seat:
 A seat is a workmux handle with its jj workspace, branch and bookmark, not the
 window or an OpenCode tab. The human opens a fresh orchestrator conversation at
 the primary in a Rex pane; the orchestrator is read-only and uses read, glob
-and grep for checks, does not edit the repository and does not spawn
+and grep for checks, does not edit the repository and may dispatch only the
+read-only `design-auditor` subagent during the plan gate; workers do not spawn
 subagents. The orchestrator creates a worker seat:
 
 ```bash
@@ -65,9 +66,10 @@ creates a second workspace or worktree.
    `workmux add <task> --base main@origin --prompt-file <brief> --background`.
    The brief names the task, acceptance checks, one or two skills, the report
    path outside the orchestrator state directory (for example
-   `~/.local/state/opencode/workers/<task>.md`), and the stop-before-push
-   rule. No wizard runs: `WORKMUX_TEST=1`, declined setup entries and
-   `nerdfont: true` keep first-run prompts off.
+   `~/.local/state/opencode/workers/<task>.md`), the stop-before-push rule and
+   `Orchestrator session: <OPENCODE_SESSION_ID>` as the prompt-queue target for
+   the worker's report. No wizard runs: `WORKMUX_TEST=1`, declined setup
+   entries and `nerdfont: true` keep first-run prompts off.
 
 2. Work. The worker starts in the workmux worktree and runs `jjwork` once.
    It implements within the brief, validates with `nix fmt` and the heavy
@@ -77,30 +79,40 @@ creates a second workspace or worktree.
    workmux agent status to done, which queues one completion prompt to the
    owning orchestrator session through the shared server prompt API naming the
    seat and worktree; the orchestrator wakes to read the report and
-   `REVIEW.md`. Heavy validation takes the host's one slot: `heavy nix flake
-   check`, `heavy prek run --all-files`, `heavy namaka check` and the package
-   instantiation eval wait on `nix-heavy.slot`, so several workers validate one
-   at a time. `nix fmt`, edits, reads and `jj` run outside it. A slot refusal
-   exits 75; wait and retry instead of running the command raw.
+   `REVIEW.md`. It also queues one concise report prompt to the orchestrator
+   session id from its brief with
+   `opencode api post /api/session/<orchestrator-id>/prompt -d
+   '{"text":"...","delivery":"queue"}'`; a blocked worker queues one
+   `needs you` prompt and a landed worker queues one prompt with the merged PR
+   URL. No polling, sleeping or repeated messages. Heavy validation takes the
+   host's one slot: `heavy nix flake check`, `heavy prek run --all-files`,
+   `heavy namaka check` and the package instantiation eval wait on
+   `nix-heavy.slot`, so several workers validate one at a time. `nix fmt`,
+   edits, reads and `jj` run outside it. A slot refusal exits 75; wait and
+   retry instead of running the command raw.
 
 3. Review. The human monitors with `workmux sidebar`, `workmux dashboard` and
    `workmux status`; in Rex, `ctrl+alt+w` toggles the workmux dashboard in a
    floating layer over the focused pane's working directory, and the layer
    closes when the dashboard quits. Machine-readable state is
-   `workmux list --json` and `workmux status --json`. The human reviews the diff
-   in the worker window's shell pane with tuicr or the dashboard diff, reads
-   `REVIEW.md` and the report, and conveys the decision in chat. There are no
-   review chords; the completion wake is only a queued prompt to the owning
-   orchestrator naming the seat and worktree, and the orchestrator never
-   starts, focuses or drives tuicr.
+   `workmux list --json` and `workmux status --json`. The worker's queued
+   report prompt and the completion prompt wake the orchestrator, which reads
+   the report and `REVIEW.md`, posts the review summary and waits for the
+   human's decision without polling. The human reviews the diff in the worker
+   window's shell pane with tuicr or the dashboard diff, reads `REVIEW.md` and
+   the report, and conveys the decision in chat. There are no review chords;
+   the completion wake is only a queued prompt to the owning orchestrator
+   naming the seat and worktree, and the orchestrator never starts, focuses or
+   drives tuicr.
 
 4. Land. On approval the orchestrator relays with
    `workmux send <handle> "the human approved; land it"`. The worker runs
    `heavy prek run --all-files`, `jjpush` (PR + auto-merge), watches
    `gh pr checks`, fixes mechanical or CI-only failures, updates the report
-   with the PR URL and merged state, and stops. Behavior changes return to the
-   human for re-review before landing; no force, no manual merge, no second
-   writer. A follow-up stays in the same handle and worktree.
+   with the PR URL and merged state, queues one prompt with the merged PR URL,
+   and stops. Behavior changes return to the human for re-review before
+   landing; no force, no manual merge, no second writer. A follow-up stays in
+   the same handle and worktree.
 
 5. Cleanup. The orchestrator verifies the merge with `gh pr view`/`gh pr
    checks`, then runs `workmux remove <handle> --keep-branch` from the primary
@@ -140,8 +152,10 @@ quits.
 ## Safety
 
 - One writer per worktree. The worker is the only writer in its seat; the
-  orchestrator is read-only in the primary and does not spawn subagents. Do
-  not create another workspace or worktree yourself.
+- One writer per worktree. The worker is the only writer in its seat; the
+  orchestrator is read-only in the primary and may dispatch only the read-only
+  `design-auditor` subagent. Workers do not spawn subagents. Do not create
+  another workspace or worktree yourself.
 - Completion wake is fail-safe and bounded: only a workmux working/waiting to
   done transition with a valid captured owner session id queues one prompt
   through the shared server prompt API. An absent or invalid owner id, an

@@ -107,14 +107,15 @@
       })
       // {
         # The agent rules are the highest-risk config surface: assert the
-        # rendered worker/orchestrator policies for the workmux workflow, not
-        # just the source text.
+        # rendered worker/orchestrator/design-auditor policies for the workmux
+        # workflow, not just the source text.
         opencode-permissions = let
           home = inputs.self.nixosConfigurations.desktop.config.home-manager.users.${inputs.self.lib.user};
         in
           pkgs.callPackage ../pkgs/opencode-permissions-check {
             worker = home.xdg.configFile."opencode/agents/worker.md".source;
             orchestrator = home.xdg.configFile."opencode/agents/orchestrator.md".source;
+            designAuditor = home.xdg.configFile."opencode/agents/design-auditor.md".source;
             config = home.xdg.configFile."opencode/opencode.jsonc".source;
           };
 
