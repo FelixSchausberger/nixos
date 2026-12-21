@@ -26,6 +26,13 @@
   # The third patch carries the owning orchestrator session id captured at
   # `workmux add` into the worker agent pane and its status state, and invokes
   # the completion-wake helper only on a working/waiting -> done transition.
+  #
+  # Pinned workmux kills the target window before running pre_remove hooks, so
+  # a fail-closed refusal loses the window and agent pane even though the
+  # worktree survives. The fourth patch runs pre_remove hooks before any
+  # window kill, duplicate-window kill, container stop or prompt cleanup; a
+  # refusal leaves the window and worktree untouched, and a passing hook still
+  # closes targets and performs the normal cleanup.
   patchedWorkmux = upstreamWorkmux.overrideAttrs (old: {
     patches =
       (old.patches or [])
@@ -33,6 +40,7 @@
         ./workmux-post-quarantine.patch
         ./workmux-active-session-retention.patch
         ./workmux-completion-wake.patch
+        ./workmux-pre-remove-order.patch
       ];
     # Upstream state::store test writes a replacement within the same
     # filesystem timestamp tick in the build sandbox, so conditional
@@ -276,9 +284,10 @@
     "omp"
   ];
 
-  # Removal gate in front of workmux's worktree delete. See
-  # pkgs/wmseat-policy for the handle, metadata PR head and @ bookmark lookup
-  # that keeps removal fail-closed after local bookmark cleanup.
+  # Removal gate in front of workmux's destructive cleanup (window close,
+  # container stop and worktree delete). See pkgs/wmseat-policy for the handle,
+  # metadata PR head and @ bookmark lookup that keeps removal fail-closed after
+  # local bookmark cleanup.
   wmseatPolicy = pkgs.callPackage ../../../../pkgs/wmseat-policy {};
 
   # Post-quarantine hook for workmux removal. The worktree has already been
