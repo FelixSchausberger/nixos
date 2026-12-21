@@ -148,9 +148,10 @@ writeShellApplication {
     rm -f "$commit_msg"
 
     # The full quality pass is opt-in: a jj secondary workspace has no .git
-    # for prek to read, CI enforces both checks, and the blocklist plus the
-    # commit-message validation above are the gates that must run before the
-    # branch becomes public. JJPUSH_CHECKS=1 runs the local pass as well.
+    # for prek to read, CI enforces both checks, and the commit-message
+    # validation above plus the blocklist gate below are the gates that must
+    # run before the branch becomes public. JJPUSH_CHECKS=1 runs the local
+    # pass as well.
     if [ "''${JJPUSH_CHECKS:-0}" = "1" ]; then
       echo "Running pre-push quality checks (JJPUSH_CHECKS=1; CI enforces)..."
       nix fmt || echo "warning: nix fmt reported an error" >&2

@@ -50,7 +50,9 @@ mkdir -p \
 	"$tmp/path/$probe" \
 	"$tmp/canary" \
 	"$tmp/secretstree/secrets" \
-	"$tmp/stub-bin"
+	"$tmp/stub-bin" \
+	"$tmp/stub-files-fail" \
+	"$tmp/stub-stdin-fail"
 
 printf 'benign content\n' >"$tmp/clean/readme.txt"
 printf 'reveal %s here\n' "$probe" >"$tmp/content/leak.txt"
@@ -144,6 +146,50 @@ if [[ $rc -eq 2 ]]; then
 	ok "failing rg exits 2"
 else
 	fail "failing rg exits 2 (rc=$rc)"
+fi
+
+# Content scan succeeds with no match; the path-listing call fails.
+cat >"$tmp/stub-files-fail/rg" <<STUB
+#!$bash_bin
+for arg in "\$@"; do
+	if [[ "\$arg" == --files ]]; then
+		exit 2
+	fi
+done
+exit 1
+STUB
+chmod +x "$tmp/stub-files-fail/rg"
+
+run_guard_with_path "$tmp/clean" "$tmp/stub-files-fail:$PATH"
+if [[ $rc -eq 2 ]]; then
+	ok "failing --files rg exits 2"
+else
+	fail "failing --files rg exits 2 (rc=$rc)"
+fi
+
+# Content scan and path listing succeed; the stdin path-filter call fails.
+cat >"$tmp/stub-stdin-fail/rg" <<STUB
+#!$bash_bin
+for arg in "\$@"; do
+	if [[ "\$arg" == --files ]]; then
+		echo ./readme.txt
+		exit 0
+	fi
+done
+for arg in "\$@"; do
+	if [[ "\$arg" == -l ]]; then
+		exit 1
+	fi
+done
+exit 2
+STUB
+chmod +x "$tmp/stub-stdin-fail/rg"
+
+run_guard_with_path "$tmp/clean" "$tmp/stub-stdin-fail:$PATH"
+if [[ $rc -eq 2 ]]; then
+	ok "failing stdin path-filter rg exits 2"
+else
+	fail "failing stdin path-filter rg exits 2 (rc=$rc)"
 fi
 
 run_guard "$tmp/clean" --text "$tmp/missing-text-file"
