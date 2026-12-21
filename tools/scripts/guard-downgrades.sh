@@ -41,8 +41,8 @@ if [[ -n "${ALLOW_DOWNGRADES:-}" ]]; then
 	IFS=' ' read -r -a allowed <<<"$ALLOW_DOWNGRADES"
 fi
 
-# Git-rev-versioned packages need no exemption here: the shared predicate
-# skips rev-shaped versions generically.
+# Opaque version suffixes (git revs, date-pinned snapshots, systemd unit
+# types) need no exemption here: the shared predicate recognizes them.
 
 in_allowed() {
 	local pkg="$1"

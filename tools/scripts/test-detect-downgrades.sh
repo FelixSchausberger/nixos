@@ -4,8 +4,9 @@
 # Runs the detector against fixture generation links with a stubbed
 # `nix store diff-closures`. Verifies that only version-to-version
 # regressions are reported: package additions ("∅ → v"), removals
-# ("v → ε"), and upgrades must stay silent. Also verifies repeat
-# suppression against a shared state file: an unchanged downgrade alerts
+# ("v → ε"), opaque suffixes (git revs, date pins, systemd unit types)
+# and upgrades must stay silent. Also verifies repeat suppression
+# against a shared state file: an unchanged downgrade alerts
 # once, healing clears the memory, and a re-appearance alerts again.
 #
 # Exit codes: 0 = all scenarios passed, 1 = assertion failed
@@ -143,6 +144,39 @@ expect_report \
 	$'openssl: 20250101 → 20240101, -5 KiB\n' \
 	"openssl: 20250101 → 20240101" \
 	"pure-decimal versions still compared as versions"
+
+# Systemd unit-type changes are the same generated unit under another unit
+# type, not a version regression; an actual version regression under a
+# changing suffix must still report.
+expect_silent \
+	$'unit-acme-account: 5a8810a3d1194e9490bf.target → 5a8810a3d1194e9490bf.service\n' \
+	"systemd unit-type change stays silent"
+
+expect_report \
+	$'unit-acme-account: 1.2.3.target → 1.2.2.service, -10 KiB\n' \
+	"unit-acme-account: 1.2.3.target → 1.2.2.service" \
+	"version regression under changing unit type still reported"
+
+# Date-based snapshots append an opaque commit pin; comparing the pin
+# lexically with sort -V flags a forward bump as a regression. An older date
+# remains a genuine regression, and a non-pin suffix stays comparable.
+expect_silent \
+	$'niri-unstable: 2026-12-20-d9656a7 → 2026-12-20-a5920c9, -20 KiB\n' \
+	"same-date commit pin bump stays silent"
+
+expect_report \
+	$'niri-unstable: 2026-12-20-d9656a7 → 2026-12-19-a5920c9, -20 KiB\n' \
+	"niri-unstable: 2026-12-20-d9656a7 → 2026-12-19-a5920c9" \
+	"older date-based snapshot still reported"
+
+expect_silent \
+	$'niri-unstable: 2026-12-19-d9656a7 → 2026-12-20-a5920c9, +20 KiB\n' \
+	"newer date-based snapshot stays silent"
+
+expect_report \
+	$'snapshot: 2026-12-20-2 → 2026-12-20-1, -1 KiB\n' \
+	"snapshot: 2026-12-20-2 → 2026-12-20-1" \
+	"non-pin date suffix regression still reported"
 
 # A closure can carry several builds of one name (Nextcloud's plain and
 # -with-apps outputs); diff-closures lists them comma-separated and the

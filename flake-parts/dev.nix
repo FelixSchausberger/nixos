@@ -295,7 +295,8 @@
           '';
 
         # Unit test for the comin post-deploy downgrade detector; also runs as
-        # a prek hook on changes to tools/scripts/detect-downgrades.sh.
+        # a prek hook on changes to tools/scripts/detect-downgrades.sh, its
+        # shared predicate, or the test itself.
         detect-downgrades = pkgs.runCommand "detect-downgrades-unit-test" {} ''
           mkdir scripts
           cp ${../tools/scripts/detect-downgrades.sh} scripts/detect-downgrades.sh
