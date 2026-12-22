@@ -96,10 +96,12 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   orchestrator to create a workmux seat. Do not create a workspace or worktree
   yourself. Never run a second writer in one worktree.
 - A seat is a workmux handle with a jj workspace and bookmark under
-  `worktree_dir: ~/.local/share/wmseat/{project}`; the Rex window (the
-  `native-worker` agent pane plus a shell pane) and OpenCode conversation tabs
-  are views, not the seat. Closing a tab or window never releases the jj
-  workspace or an open PR. One writer per worktree.
+  `worktree_dir: ~/.local/share/wmseat/{project}`; a background seat has no
+  Rex window at spawn, and the optional Rex window (opened on demand from the
+  dashboard Worktrees view, with the `native-worker` agent pane plus a shell
+  pane) and OpenCode conversation tabs are views, not the seat. Closing a tab
+  or window never releases the jj workspace or an open PR. One writer per
+  worktree.
 - The human opens the primary OpenCode TUI and starts a fresh orchestrator
   session with `+ New session` (or another new session started in the primary;
   `ctrl+alt+t` opens a plain Rex shell in the current session). Orchestrator
@@ -110,20 +112,22 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   refreshes it onto `main@origin`; `/sessions` titles carry `o:` for
   orchestrators and `w:` for workers. The orchestrator writes the brief under
   `~/.local/state/opencode/orchestrator/<task>-<epoch>/` and creates the seat
-  with
-  `workmux add <task> --base main@origin --prompt-file <brief> --background`.
-  Workmux creates the jj workspace and handle bookmark, then the `post_create`
-  hook moves the bookmark onto the seat working copy so `jjpush` publishes the
-  handle as the PR head; `jj-tidy` keeps active workmux seat bookmarks and
-  `jjpush` restores a missing handle bookmark and records the pushed PR head in
-  existing workmux worktree metadata (`workmux.worktree.<handle>.pr-head`); it
-  also opens the `wm-<task>` Rex window and runs the declarative hooks; the
-  report lives outside the orchestrator state
-  directory (for example `~/.local/state/opencode/workers/<task>.md`) because
-  the worker may not edit that directory, and the brief carries
-  `Orchestrator session: <OPENCODE_SESSION_ID>` as the prompt-queue target for
-  the worker's report. Machine state is `workmux list --json` and
-  `workmux status --json`; do not poll or sleep.
+  with `workmux spawn <task> --base main@origin --prompt-file <brief>`. The
+  wrapper provisions the headless jj workspace and handle bookmark with the
+  patched workmux `add --headless --json`, creates the worker session on the
+  shared OpenCode server with the worker agent, `title` set to the handle and
+  `metadata.workmux` owner/handle, and queues the brief; no Rex window or shell
+  split opens at spawn. The `post_create` hook moves the bookmark onto the seat
+  working copy so `jjpush` publishes the handle as the PR head; `jj-tidy` keeps
+  active workmux seat bookmarks and `jjpush` restores a missing handle bookmark
+  and records the pushed PR head in existing workmux worktree metadata
+  (`workmux.worktree.<handle>.pr-head`); the report lives outside the
+  orchestrator state directory (for example
+  `~/.local/state/opencode/workers/<task>.md`) because the worker may not edit
+  that directory, and the brief carries `Orchestrator session:
+  <OPENCODE_SESSION_ID>` as the prompt-queue target for the worker's report.
+  Machine state is `workmux list --json` and `workmux status --json`; do not
+  poll or sleep.
   Plan review is human-opened: the orchestrator audits the plan with the
   read-only `design-auditor` subagent (inline `design-audit` fallback), writes
   `~/.local/state/opencode/orchestrator/<session-id>/plan.md` and announces
@@ -139,26 +143,32 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   landing with the merged PR URL; no polling or repeated messages. Keep status
   to `done | next | needs you`. Heavy checks are `heavy prek run --all-files`,
   `heavy namaka check`, `heavy nix flake check` and the package instantiation
-  eval; slot refusals exit 75 and wait/retry. When workmux status transitions
-  the worker to done, the captured owning orchestrator session id queues one
-  completion prompt to that orchestrator through the shared server prompt API
-  naming the seat and worktree; the orchestrator reads the report and
-  `REVIEW.md` and continues. Missing or invalid owner ids, a stopped server or
-  a gone session leave status tracking untouched, and one done transition
-  queues at most one prompt.
+  eval; slot refusals exit 75 and wait/retry. A pane-backed workmux seat's
+  status transition to done queues one completion prompt from the captured
+  owning orchestrator session id through the shared server prompt API naming
+  the seat and worktree; background workers have no pane or status row and
+  report only through their queued report prompt. Missing or invalid owner ids,
+  a stopped server or a gone session leave status tracking untouched, and one
+  done transition queues at most one prompt.
 - The human monitors with `workmux sidebar`, `workmux dashboard` and
   `workmux status`; in Rex, `ctrl+alt+w` toggles the workmux dashboard in a
   floating layer over the focused pane's working directory, and the layer
-  closes when the dashboard quits. The human reviews the diff in the worker
-  window's shell pane with tuicr or the dashboard diff, reads `REVIEW.md` and
-  the report, and conveys the decision in chat. The worker's queued report
-  prompt (and the workmux completion prompt when the seat reaches done) wakes
-  the orchestrator, which reads the report and `REVIEW.md`, posts the review
-  summary and waits for the human's decision without polling. The completion
-  wake is only a queued prompt to the owning orchestrator naming the worker
-  seat and worktree, not a review decision. The orchestrator never starts,
-  focuses or drives tuicr; there are no review chords, and `ctrl+alt+w` only
-  opens the monitoring dashboard.
+  closes when the dashboard quits. The dashboard Worktrees view lists seats
+  and Enter opens a worker window on demand (the configured agent pane plus
+  shell split). The human reviews the diff in an opened worker window's shell
+  pane with tuicr or the dashboard diff, reads `REVIEW.md` and the report, and
+  conveys the decision in chat. The worker's queued report prompt wakes the
+  orchestrator (the workmux completion prompt remains for pane-backed seats
+  only), which reads the report and `REVIEW.md`, posts the review summary and
+  waits for the human's decision without polling. The completion wake is only
+  a queued prompt to the owning orchestrator naming the worker seat and
+  worktree, not a review decision. Plain `workmux send <handle> <message>`
+  queues on the background worker session when one matches the seat worktree
+  and metadata handle, otherwise it passes through to the patched workmux; the
+  other workmux send forms stay pane-backed. `workmux wait` applies to
+  pane-backed agents only. The orchestrator never starts, focuses or drives
+  tuicr; there are no review chords, and `ctrl+alt+w` only opens the monitoring
+  dashboard.
 - On approval the orchestrator relays
   `workmux send <handle> "the human approved; land it"`. The worker runs
   `heavy prek run --all-files`, `jjpush` (PR + auto-merge), watches

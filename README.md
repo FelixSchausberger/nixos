@@ -131,23 +131,28 @@ verifies the primary checkout is a clean jj working copy and refreshes it onto
 `main@origin`. The orchestrator is read-only
 in `/per/etc/nixos`, writes briefs under
 `~/.local/state/opencode/orchestrator/`, and creates a seat with
-`workmux add <task> --base main@origin --prompt-file <brief> --background`.
-Workmux creates the jj workspace and handle bookmark, then the `post_create`
-hook moves the bookmark onto the seat working copy so `jjpush` publishes the
-handle as the PR head. `jj-tidy` keeps active workmux seat bookmarks, and
-`jjpush` restores a missing handle bookmark and records the pushed PR head in
-existing workmux worktree metadata (`workmux.worktree.<handle>.pr-head`); it
-also opens the `wm-<task>` Rex window with the `native-worker` agent pane and
-a shell pane, and runs the declarative hooks
-(managed `setup.json`, `nerdfont: true`, `auto_update_check: false`, patched
-`workmux-status` plugin outside `plugins/`). The `workmux` wrapper resolves a
+`workmux spawn <task> --base main@origin --prompt-file <brief>`. The wrapper
+provisions a headless jj workspace and handle bookmark with the patched workmux
+`add --headless --json`, creates the worker session on the shared OpenCode
+server (`agent: worker`, `title` set to the handle, `metadata.workmux`
+owner/handle), and queues the brief; no Rex window or shell split opens at
+spawn. The `post_create` hook moves the bookmark onto the seat working copy so
+`jjpush` publishes the handle as the PR head. `jj-tidy` keeps active workmux
+seat bookmarks, and `jjpush` restores a missing handle bookmark and records the
+pushed PR head in existing workmux worktree metadata
+(`workmux.worktree.<handle>.pr-head`). The declarative hooks run with managed
+`setup.json`, `nerdfont: true`, `auto_update_check: false` and the patched
+`workmux-status` plugin outside `plugins/`. The `workmux` wrapper resolves a
 missing `REX_BLOCK` from the live `rex-seat` claim for the session and defaults
 `REX_SERVER`; without a claim it refuses rather than falling back to tmux. It
-also carries the invoking orchestrator session id into the worker pane, and
-the patched workmux status transition queues one completion prompt to that
-orchestrator session through the shared server prompt API when the worker
-reaches done, naming the seat and worktree so the orchestrator reads the report
-and `REVIEW.md` and continues.
+also carries the invoking orchestrator session id into pane-backed worker
+panes, and the patched workmux status transition queues one completion prompt
+to that orchestrator session through the shared server prompt API when a
+pane-backed worker reaches done; background workers have no pane or status row
+and report through their queued report prompt instead. Plain
+`workmux send <handle> <message>` queues on a matching background worker
+session and otherwise passes through to the patched workmux; `workmux wait`
+applies to pane-backed agents only.
 When a plan is ready, the orchestrator audits it with the read-only
 `design-auditor` subagent (inline `design-audit` fallback), writes
 `~/.local/state/opencode/orchestrator/<session-id>/plan.md` and announces it;
@@ -157,20 +162,25 @@ OpenCode session.
 
 The worker runs `jjwork` once in its worktree, implements the brief, validates
 with `nix fmt` and the heavy checks through the host's single slot, runs
-`/review` to write `REVIEW.md`, writes its report and stops before push,
-which transitions the seat to done and wakes the owning orchestrator. It also
+`/review` to write `REVIEW.md`, writes its report and stops before push. It
 queues one concise prompt to the orchestrator session id from the brief
 (`opencode api post /api/session/<orchestrator-id>/prompt` with
 `delivery: "queue"`) when the report is ready, when blocked (`needs you`) and
-after landing with the merged PR URL; no polling or repeated messages. The
-human monitors with `workmux sidebar`, `workmux dashboard` and `workmux status`
-(machine state: `workmux list --json`, `workmux status --json`); in Rex,
-`ctrl+alt+w` toggles the workmux dashboard in a floating layer over the focused
-pane's working directory, closing the layer when the dashboard quits. The
-queued report prompt wakes the orchestrator, which reads the report and
-`REVIEW.md`, posts the review summary and waits for the human's decision. The
-human reviews the diff in the worker window's shell pane with tuicr or the
-dashboard diff, and conveys the decision in chat. On approval the orchestrator relays
+after landing with the merged PR URL; no polling or repeated messages. A
+pane-backed seat's done transition also wakes the owning orchestrator through
+the workmux completion prompt; background workers have no pane or status row,
+so their queued report prompt is the handoff. The human monitors with `workmux
+sidebar`, `workmux dashboard` and `workmux status` (machine state: `workmux
+list --json`, `workmux status --json`); in Rex, `ctrl+alt+w` toggles the workmux
+dashboard in a floating layer over the focused pane's working directory,
+closing the layer when the dashboard quits. The dashboard Worktrees view lists
+seats and Enter opens a worker window on demand (the agent pane plus shell
+split); the status plugin disables its hooks for that opened background worker
+view so it adds no agent row. The queued report prompt wakes the orchestrator,
+which reads the report and `REVIEW.md`, posts the review summary and waits for
+the human's decision. The human reviews the diff in an opened worker window's
+shell pane with tuicr or the dashboard diff, and conveys the decision in chat.
+On approval the orchestrator relays
 `workmux send <handle> "the human approved; land it"`; the worker runs
 `heavy prek run --all-files`, `jjpush` (PR + auto-merge) and watches
 `gh pr checks`. After verifying the merge with `gh pr view`/`gh pr checks`, the

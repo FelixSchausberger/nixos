@@ -36,6 +36,70 @@
       '';
     };
 
+    # Fake shared OpenCode package for the workmux checks: the api CLI records
+    # calls and request payloads and serves canned session responses from
+    # files, while the native client records its arguments and whether status
+    # reporting was disabled. No check touches a live server or session.
+    fakeOpencodeCli = pkgs.writeShellScriptBin "opencode" ''
+      set -euo pipefail
+      {
+        printf 'call:'
+        printf ' %s' "$@"
+        printf '\n'
+      } >> "$FAKE_OPENCODE_LOG"
+      case "''${2-}" in
+        post)
+          case "''${3-}" in
+            /api/session)
+              printf '%s' "''${5-}" > "$FAKE_OPENCODE_CREATE_PAYLOAD"
+              if [ "''${FAKE_OPENCODE_FAIL:-}" = create ]; then exit 1; fi
+              printf '{"data":{"id":"%s"}}\n' "''${FAKE_OPENCODE_SESSION:-ses_worker1}"
+              ;;
+            /api/session/*/prompt)
+              printf '%s' "''${5-}" > "$FAKE_OPENCODE_PROMPT_PAYLOAD"
+              if [ "''${FAKE_OPENCODE_FAIL:-}" = prompt ]; then exit 1; fi
+              ;;
+            *)
+              printf 'unexpected fake opencode post path %s\n' "''${3-}" >&2
+              exit 1
+              ;;
+          esac
+          ;;
+        get)
+          case "''${3-}" in
+            /api/session\?*)
+              if [ "''${FAKE_OPENCODE_FAIL:-}" = get ]; then exit 1; fi
+              cat "$FAKE_OPENCODE_SESSIONS"
+              ;;
+            *)
+              printf 'unexpected fake opencode get path %s\n' "''${3-}" >&2
+              exit 1
+              ;;
+          esac
+          ;;
+        *)
+          printf 'unexpected fake opencode call %s %s\n' "''${2-}" "''${3-}" >&2
+          exit 1
+          ;;
+      esac
+    '';
+
+    fakeOpencodeNative = pkgs.writeShellScriptBin "opencode-native" ''
+      set -euo pipefail
+      {
+        printf 'native:'
+        printf ' %s' "$@"
+        printf '\n'
+        printf 'disable_status=%s\n' "''${OPENCODE_WORKMUX_DISABLE_STATUS-unset}"
+      } >> "$FAKE_OPENCODE_NATIVE_LOG"
+    '';
+
+    fakeOpencodePackage = pkgs.runCommand "fake-opencode" {} ''
+      mkdir -p $out/bin
+      ln -s ${fakeOpencodeCli}/bin/opencode $out/bin/opencode
+      ln -s ${fakeOpencodeNative}/bin/opencode-native $out/bin/opencode-native
+    '';
+
     # No host selects COSMIC, so neither its system module nor the home tree
     # would otherwise be evaluated. Build the synthetic system's toplevel path,
     # the home activation package, a cosmic home option and the local clipboard
@@ -121,8 +185,10 @@
 
         # The client-side workmux status plugin must report the OpenCode
         # session id with its hooks, keep bridging REX_BLOCK to its child
-        # workmux calls so active server sessions survive pane closure, and
-        # carry the owning orchestrator session id for completion wakes.
+        # workmux calls so active server sessions survive pane closure, carry
+        # the owning orchestrator session id for completion wakes, and map the
+        # on-demand worker attach env to workmux's upstream status-disable env
+        # so an opened background worker view adds no agent row.
         workmux-status-plugin = let
           plugin = inputs.self.nixosConfigurations.hp-probook-wsl.config.home-manager.users.${inputs.self.lib.user}.xdg.configFile."opencode/workmux-status".source;
         in
@@ -134,6 +200,8 @@
             grep -q 'OPENCODE_WORKMUX_ORCHESTRATOR_SESSION_ID' ${plugin}/tui.ts
             grep -q 'REX_BLOCK: process.env.OPENCODE_REX_BLOCK' ${plugin}/tui.ts
             grep -q 'currentSessionID()' ${plugin}/tui.ts
+            grep -q 'OPENCODE_WORKMUX_DISABLE_STATUS' ${plugin}/tui.ts
+            grep -q 'WORKMUX_DISABLE_SET_WINDOW_STATUS: "1"' ${plugin}/tui.ts
             touch $out
           '';
 
@@ -219,6 +287,290 @@
             fi
             elapsed=$(( $(${pkgs.coreutils}/bin/date +%s) - start ))
             test "$elapsed" -le 4
+            touch $out
+          '';
+
+        # Shared worker session helper: create/queue/find payload contract and
+        # failure modes against a fake opencode client and scratch directories.
+        workmux-worker-session = let
+          sessionHelper = pkgs.callPackage ../pkgs/workmux-worker-session {
+            opencode = fakeOpencodePackage;
+          };
+        in
+          pkgs.runCommand "workmux-worker-session-check" {
+            nativeBuildInputs = [
+              pkgs.bash
+              pkgs.coreutils
+              pkgs.gnugrep
+              pkgs.jq
+            ];
+          } ''
+            set -euo pipefail
+            fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+            export HOME="$TMPDIR/home"
+            mkdir -p "$HOME" "$TMPDIR/worktree-a"
+            export FAKE_OPENCODE_LOG="$TMPDIR/opencode.log"
+            export FAKE_OPENCODE_CREATE_PAYLOAD="$TMPDIR/create.json"
+            export FAKE_OPENCODE_PROMPT_PAYLOAD="$TMPDIR/prompt.json"
+            export FAKE_OPENCODE_NATIVE_LOG="$TMPDIR/native.log"
+            export FAKE_OPENCODE_SESSIONS="$TMPDIR/sessions.json"
+            : > "$FAKE_OPENCODE_LOG"
+            : > "$FAKE_OPENCODE_NATIVE_LOG"
+            helper=${sessionHelper}/bin/workmux-worker-session
+
+            session="$("$helper" create "$TMPDIR/worktree-a" task-a)"
+            test "$session" = ses_worker1 || fail 'create returned the wrong session id'
+            jq -e --arg dir "$TMPDIR/worktree-a" \
+              '.location.directory == $dir and .agent == "worker" and .title == "task-a" and .metadata == null' \
+              "$FAKE_OPENCODE_CREATE_PAYLOAD" >/dev/null || fail 'basic create payload mismatch'
+
+            FAKE_OPENCODE_SESSION=ses_worker2 "$helper" create "$TMPDIR/worktree-a" task-b ses_owner task-b > "$TMPDIR/session.out"
+            test "$(cat "$TMPDIR/session.out")" = ses_worker2 || fail 'spawn create session id mismatch'
+            jq -e '.metadata.workmux.owner == "ses_owner" and .metadata.workmux.handle == "task-b"' \
+              "$FAKE_OPENCODE_CREATE_PAYLOAD" >/dev/null || fail 'spawn create metadata mismatch'
+
+            : > "$FAKE_OPENCODE_LOG"
+            if "$helper" create "$TMPDIR/worktree-a" task-c badowner task-c 2>/dev/null; then
+              fail 'create accepted an invalid owner'
+            fi
+            test ! -s "$FAKE_OPENCODE_LOG" || fail 'create called the API for an invalid owner'
+
+            printf 'line one\nline two\n' | "$helper" queue ses_worker1
+            jq -e '.text == "line one\nline two\n" and .delivery == "queue"' \
+              "$FAKE_OPENCODE_PROMPT_PAYLOAD" >/dev/null || fail 'queue payload mismatch'
+            grep -q '^call: api post /api/session/ses_worker1/prompt -d ' "$FAKE_OPENCODE_LOG" ||
+              fail 'queue did not post to the prompt endpoint'
+
+            printf '%s\n' '{"data":[{"id":"ses_other","metadata":{"workmux":{"handle":"task-other"}}},{"id":"ses_worker2","metadata":{"workmux":{"owner":"ses_owner","handle":"task-b"}}}]}' > "$FAKE_OPENCODE_SESSIONS"
+            found="$("$helper" find "$TMPDIR/worktree-a" task-b)"
+            test "$found" = ses_worker2 || fail 'find did not select the matching metadata handle'
+            grep -q 'api get /api/session?directory=' "$FAKE_OPENCODE_LOG" || fail 'find did not query by directory'
+            grep -q 'parentID=null' "$FAKE_OPENCODE_LOG" || fail 'find did not restrict to root sessions'
+
+            found="$("$helper" find "$TMPDIR/worktree-a" missing)"
+            test -z "$found" || fail 'find matched an unrelated session'
+            found="$(FAKE_OPENCODE_FAIL=get "$helper" find "$TMPDIR/worktree-a" task-b)"
+            test -z "$found" || fail 'find did not fall back quietly on API failure'
+
+            if FAKE_OPENCODE_FAIL=create "$helper" create "$TMPDIR/worktree-a" task-a 2>/dev/null; then
+              fail 'create accepted an API failure'
+            fi
+            if printf x | FAKE_OPENCODE_FAIL=prompt "$helper" queue ses_worker1 2>/dev/null; then
+              fail 'queue accepted an API failure'
+            fi
+            touch $out
+          '';
+
+        # Native worker wrapper: prompt mode creates/queues and attaches; the
+        # no-prompt path attaches to a matching seat worker session and exports
+        # OPENCODE_WORKMUX_DISABLE_STATUS, otherwise passes through unchanged.
+        opencode-native-worker = let
+          sessionHelper = pkgs.callPackage ../pkgs/workmux-worker-session {
+            opencode = fakeOpencodePackage;
+          };
+          nativeWorker = pkgs.callPackage ../pkgs/opencode-native-worker {
+            opencode = fakeOpencodePackage;
+            workerSession = sessionHelper;
+          };
+        in
+          pkgs.runCommand "opencode-native-worker-check" {
+            nativeBuildInputs = [
+              pkgs.bash
+              pkgs.coreutils
+              pkgs.gnugrep
+              pkgs.jq
+            ];
+          } ''
+            set -euo pipefail
+            fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+            export HOME="$TMPDIR/home"
+            mkdir -p "$HOME" "$TMPDIR/seat-a"
+            export FAKE_OPENCODE_LOG="$TMPDIR/opencode.log"
+            export FAKE_OPENCODE_CREATE_PAYLOAD="$TMPDIR/create.json"
+            export FAKE_OPENCODE_PROMPT_PAYLOAD="$TMPDIR/prompt.json"
+            export FAKE_OPENCODE_NATIVE_LOG="$TMPDIR/native.log"
+            export FAKE_OPENCODE_SESSIONS="$TMPDIR/sessions.json"
+            : > "$FAKE_OPENCODE_LOG"
+            : > "$FAKE_OPENCODE_NATIVE_LOG"
+            worker=${nativeWorker}/bin/opencode-native-worker
+            cd "$TMPDIR/seat-a"
+            seat_dir="$(${pkgs.coreutils}/bin/pwd -P)"
+
+            printf '%s\n' '{"data":[{"id":"ses_worker1","metadata":{"workmux":{"owner":"ses_owner","handle":"seat-a"}}}]}' > "$FAKE_OPENCODE_SESSIONS"
+            "$worker"
+            grep -q '^native: --session ses_worker1$' "$FAKE_OPENCODE_NATIVE_LOG" ||
+              fail 'attach did not use the matching seat session'
+            grep -q '^disable_status=1$' "$FAKE_OPENCODE_NATIVE_LOG" ||
+              fail 'attach did not export OPENCODE_WORKMUX_DISABLE_STATUS=1'
+
+            printf '%s\n' '{"data":[]}' > "$FAKE_OPENCODE_SESSIONS"
+            : > "$FAKE_OPENCODE_NATIVE_LOG"
+            "$worker" --extra
+            grep -q '^native: --extra$' "$FAKE_OPENCODE_NATIVE_LOG" ||
+              fail 'no-session path did not pass arguments through'
+            grep -q '^disable_status=unset$' "$FAKE_OPENCODE_NATIVE_LOG" ||
+              fail 'no-session path set disable status'
+
+            : > "$FAKE_OPENCODE_NATIVE_LOG"
+            : > "$FAKE_OPENCODE_LOG"
+            "$worker" --prompt "do the task"
+            grep -q '^call: api post /api/session -d ' "$FAKE_OPENCODE_LOG" ||
+              fail 'prompt mode did not create the session'
+            jq -e --arg dir "$seat_dir" \
+              '.location.directory == $dir and .agent == "worker" and .title == "seat-a"' \
+              "$FAKE_OPENCODE_CREATE_PAYLOAD" >/dev/null || fail 'prompt mode create payload mismatch'
+            jq -e '.text == "do the task" and .delivery == "queue"' \
+              "$FAKE_OPENCODE_PROMPT_PAYLOAD" >/dev/null || fail 'prompt mode queue payload mismatch'
+            grep -q '^native: --session ses_worker1$' "$FAKE_OPENCODE_NATIVE_LOG" ||
+              fail 'prompt mode did not attach to the new session'
+            grep -q '^disable_status=unset$' "$FAKE_OPENCODE_NATIVE_LOG" ||
+              fail 'prompt mode unexpectedly disabled status'
+
+            if FAKE_OPENCODE_FAIL=create "$worker" --prompt x 2>"$TMPDIR/create.err"; then
+              fail 'prompt mode accepted a create failure'
+            fi
+            grep -q 'cannot create the worker session' "$TMPDIR/create.err" ||
+              fail 'prompt mode did not name the create failure'
+            touch $out
+          '';
+
+        # Fleet workmux wrapper: spawn provisions headless, creates metadata
+        # session and queues; plain send queues to a matching worker session;
+        # options, misses and other commands pass through to patched workmux.
+        workmux-wrapper = let
+          sessionHelper = pkgs.callPackage ../pkgs/workmux-worker-session {
+            opencode = fakeOpencodePackage;
+          };
+          fakeWorkmux = pkgs.writeShellScriptBin "workmux" ''
+            set -euo pipefail
+            {
+              printf 'workmux:'
+              printf ' %s' "$@"
+              printf '\n'
+            } >> "$FAKE_WORKMUX_LOG"
+            case "''${1-}" in
+              add)
+                printf '{"schema_version":1,"handle":"task-a","branch":"task-a","worktree_path":"%s","working_directory":"%s"}\n' "$FAKE_WORKTREE" "$FAKE_WORKTREE"
+                ;;
+              path)
+                if [ "''${2-}" = task-a ]; then
+                  printf '%s\n' "$FAKE_WORKTREE"
+                else
+                  exit 1
+                fi
+                ;;
+              *)
+                exit 0
+                ;;
+            esac
+          '';
+          wrapper = pkgs.callPackage ../pkgs/workmux-wrapper {
+            workmux = fakeWorkmux;
+            workerSession = sessionHelper;
+            activeAgentSessions = pkgs.writeShellScriptBin "workmux-active-sessions" "exit 1";
+            completionWake = pkgs.writeShellScriptBin "workmux-completion-wake" "exit 1";
+          };
+        in
+          pkgs.runCommand "workmux-wrapper-check" {
+            nativeBuildInputs = [
+              pkgs.bash
+              pkgs.coreutils
+              pkgs.gnugrep
+              pkgs.jq
+            ];
+          } ''
+            set -euo pipefail
+            fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+            export HOME="$TMPDIR/home"
+            mkdir -p "$HOME" "$TMPDIR/worktree-a" "$TMPDIR/state-empty"
+            export FAKE_OPENCODE_LOG="$TMPDIR/opencode.log"
+            export FAKE_OPENCODE_CREATE_PAYLOAD="$TMPDIR/create.json"
+            export FAKE_OPENCODE_PROMPT_PAYLOAD="$TMPDIR/prompt.json"
+            export FAKE_OPENCODE_NATIVE_LOG="$TMPDIR/native.log"
+            export FAKE_OPENCODE_SESSIONS="$TMPDIR/sessions.json"
+            export FAKE_WORKMUX_LOG="$TMPDIR/workmux.log"
+            export FAKE_WORKTREE="$TMPDIR/worktree-a"
+            : > "$FAKE_OPENCODE_LOG"
+            : > "$FAKE_WORKMUX_LOG"
+            : > "$FAKE_OPENCODE_NATIVE_LOG"
+            printf '%s\n' '{"data":[]}' > "$FAKE_OPENCODE_SESSIONS"
+            printf '%s\n' 'brief body' > "$TMPDIR/brief.md"
+            export REX_BLOCK=block:1
+            export OPENCODE_SESSION_ID=ses_owner
+            wrapper=${wrapper}/bin/workmux
+
+            "$wrapper" spawn task-a --base main@origin --prompt-file "$TMPDIR/brief.md" > "$TMPDIR/spawn.out"
+            grep -q '^workmux: add task-a --headless --json --base main@origin$' "$FAKE_WORKMUX_LOG" ||
+              fail 'spawn did not provision a headless json seat'
+            jq -e --arg dir "$FAKE_WORKTREE" \
+              '.location.directory == $dir and .agent == "worker" and .title == "task-a" and .metadata.workmux.owner == "ses_owner" and .metadata.workmux.handle == "task-a"' \
+              "$FAKE_OPENCODE_CREATE_PAYLOAD" >/dev/null || fail 'spawn session payload mismatch'
+            grep -q '^call: api post /api/session/ses_worker1/prompt -d ' "$FAKE_OPENCODE_LOG" ||
+              fail 'spawn did not queue the brief'
+            jq -e '.text == "brief body\n" and .delivery == "queue"' \
+              "$FAKE_OPENCODE_PROMPT_PAYLOAD" >/dev/null || fail 'spawn brief payload mismatch'
+            test ! -s "$FAKE_OPENCODE_NATIVE_LOG" || fail 'spawn attached a TUI client'
+            grep -q '^workmux spawn: task-a ready at ' "$TMPDIR/spawn.out" ||
+              fail 'spawn did not report the handle and worktree'
+
+            : > "$FAKE_WORKMUX_LOG"
+            if env -u OPENCODE_SESSION_ID "$wrapper" spawn task-a --base main@origin --prompt-file "$TMPDIR/brief.md" 2>"$TMPDIR/spawn-no-owner.err"; then
+              fail 'spawn accepted a missing owner session'
+            fi
+            test ! -s "$FAKE_WORKMUX_LOG" || fail 'spawn provisioned without an owner session'
+            grep -q 'OPENCODE_SESSION_ID is required' "$TMPDIR/spawn-no-owner.err" ||
+              fail 'spawn no-owner error is unclear'
+            if "$wrapper" spawn task-a --base main@origin --prompt-file "$TMPDIR/missing.md" 2>"$TMPDIR/spawn-no-brief.err"; then
+              fail 'spawn accepted an unreadable brief'
+            fi
+            test ! -s "$FAKE_WORKMUX_LOG" || fail 'spawn provisioned without a readable brief'
+            grep -q 'not a readable file' "$TMPDIR/spawn-no-brief.err" ||
+              fail 'spawn unreadable-brief error is unclear'
+
+            printf '%s\n' '{"data":[{"id":"ses_worker1","metadata":{"workmux":{"owner":"ses_owner","handle":"task-a"}}}]}' > "$FAKE_OPENCODE_SESSIONS"
+            : > "$FAKE_WORKMUX_LOG"
+            : > "$FAKE_OPENCODE_LOG"
+            : > "$FAKE_OPENCODE_PROMPT_PAYLOAD"
+            "$wrapper" send task-a "hello worker"
+            grep -q '^workmux: path task-a$' "$FAKE_WORKMUX_LOG" ||
+              fail 'plain send did not resolve the worktree path'
+            if grep -q '^workmux: send ' "$FAKE_WORKMUX_LOG"; then
+              fail 'plain send fell through despite a matching worker session'
+            fi
+            jq -e '.text == "hello worker" and .delivery == "queue"' \
+              "$FAKE_OPENCODE_PROMPT_PAYLOAD" >/dev/null || fail 'plain send prompt payload mismatch'
+            grep -q '^call: api post /api/session/ses_worker1/prompt -d ' "$FAKE_OPENCODE_LOG" ||
+              fail 'plain send did not queue on the worker session'
+
+            : > "$FAKE_WORKMUX_LOG"
+            : > "$FAKE_OPENCODE_LOG"
+            "$wrapper" send task-a "hello worker" --wait
+            grep -q '^workmux: send task-a hello worker --wait$' "$FAKE_WORKMUX_LOG" ||
+              fail 'send with options did not pass through unchanged'
+            test ! -s "$FAKE_OPENCODE_LOG" || fail 'send with options queried the worker session'
+
+            printf '%s\n' '{"data":[]}' > "$FAKE_OPENCODE_SESSIONS"
+            : > "$FAKE_WORKMUX_LOG"
+            : > "$FAKE_OPENCODE_LOG"
+            "$wrapper" send task-a "hello worker"
+            grep -q '^workmux: send task-a hello worker$' "$FAKE_WORKMUX_LOG" ||
+              fail 'send without a matching session did not pass through'
+            if grep -q '/prompt' "$FAKE_OPENCODE_LOG"; then
+              fail 'send without a matching session queued a prompt'
+            fi
+
+            : > "$FAKE_WORKMUX_LOG"
+            "$wrapper" add other --base main@origin --background >/dev/null
+            grep -q '^workmux: add other --base main@origin --background$' "$FAKE_WORKMUX_LOG" ||
+              fail 'non-spawn command did not pass through unchanged'
+
+            : > "$FAKE_WORKMUX_LOG"
+            if env -u REX_BLOCK OPENCODE_SESSION_ID=ses_owner XDG_STATE_HOME="$TMPDIR/state-empty" "$wrapper" list 2>"$TMPDIR/no-claim.err"; then
+              fail 'wrapper accepted a missing Rex claim'
+            fi
+            grep -q 'no live Rex claim' "$TMPDIR/no-claim.err" ||
+              fail 'wrapper did not explain the missing Rex claim'
+            test ! -s "$FAKE_WORKMUX_LOG" || fail 'wrapper reached patched workmux without a claim'
             touch $out
           '';
 

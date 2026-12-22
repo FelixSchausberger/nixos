@@ -103,9 +103,9 @@ the skills it names, one or two at most: `nix-expert` for any Nix change,
   When blocked (`needs you`), queue one prompt with the status and the
   question. Do not poll, sleep or send repeated messages.
 - Stop before push. Do not run `jjpush`, `jj git push`, `gh pr merge`, or a
-  rebuild. Status: `next` - human review. Stopping marks the workmux seat
-  done, which queues a completion prompt to the owning orchestrator so it reads
-  the report and `REVIEW.md` and continues the workflow.
+  rebuild. Status: `next` - human review. Background workers have no pane, so
+  the queued report prompt is the handoff that wakes the orchestrator; the
+  workmux done-transition completion wake remains for pane-backed seats only.
 
 ## Phase 2: land, only after the orchestrator relays the human's approval
 
@@ -129,5 +129,6 @@ The orchestrator or the person removes the worktree with
 `workmux remove <handle> --keep-branch` and `jj-tidy` after the PR merges.
 
 Keep status to `done | next | needs you`; never paste transcripts. Do not start
-or drive the review TUI; the human reviews in the worker window's shell pane
-and the orchestrator or the person owns it.
+or drive the review TUI; the human reviews in a worker window opened on demand
+from the dashboard Worktrees view or the dashboard diff, and the orchestrator
+or the person owns it.

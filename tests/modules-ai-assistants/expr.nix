@@ -150,13 +150,33 @@ in {
   # TUI at that session instead of relying on the client's startup composer.
   workmux_worker_wrapper_prompt =
     lib.hasInfix "has_prompt=1" workmuxWorkerText
-    && lib.hasInfix "agent: \"worker\"" workmuxWorkerText
-    && lib.hasInfix "delivery: \"queue\"" workmuxWorkerText
-    && lib.hasInfix "api post /api/session" workmuxWorkerText;
+    && lib.hasInfix "workmux-worker-session" workmuxWorkerText
+    && lib.hasInfix "\"$session_helper\" create" workmuxWorkerText
+    && lib.hasInfix "\"$session_helper\" queue" workmuxWorkerText;
   workmux_worker_wrapper_session =
     lib.hasInfix "exec \"$client\" --session \"$session\"" workmuxWorkerText
     && lib.hasInfix opencodeNativeBin workmuxWorkerText
     && !(lib.hasInfix "OPENCODE_CONFIG_CONTENT" workmuxWorkerText);
+  # Without --prompt an on-demand opened background worker window looks up the
+  # seat session by directory and metadata handle, attaches to it, and tells
+  # the status plugin to disable its hooks for that view.
+  workmux_worker_attach_lookup =
+    lib.hasInfix "OPENCODE_WORKMUX_DISABLE_STATUS=1" workmuxWorkerText
+    && lib.hasInfix "\"$session_helper\" find" workmuxWorkerText
+    && lib.hasInfix "exec \"$client\" --session \"$session\"" workmuxWorkerText;
+  # The fleet wrapper intercepts spawn (headless add receipt, worker session
+  # with owner/handle metadata, queued brief) and plain send (path lookup and
+  # worker-session queue; options and misses pass through to patched workmux).
+  workmux_wrapper_spawn =
+    lib.hasInfix "spawn" workmuxWrapperText
+    && lib.hasInfix "--headless --json" workmuxWrapperText
+    && lib.hasInfix "--prompt-file" workmuxWrapperText
+    && lib.hasInfix "\"$session_helper\" create \"$worktree\" \"$handle\" \"$owner\" \"$handle\"" workmuxWrapperText
+    && lib.hasInfix "a valid OPENCODE_SESSION_ID is required" workmuxWrapperText;
+  workmux_wrapper_send =
+    lib.hasInfix "path \"$handle\"" workmuxWrapperText
+    && lib.hasInfix "\"$session_helper\" find" workmuxWrapperText
+    && lib.hasInfix "\"$session_helper\" queue" workmuxWrapperText;
   workmux_panes_wired =
     lib.hasInfix "command: <agent>" workmuxConfig
     && lib.hasInfix "split: horizontal" workmuxConfig;

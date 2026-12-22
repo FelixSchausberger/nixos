@@ -318,7 +318,7 @@ def main():
     if re.search(r'resource:\s*"tuicr review add \*"', orchestrator):
         fail("the orchestrator can still add review comments")
     for token in (
-        "workmux add",
+        "workmux spawn",
         "workmux send",
         "workmux remove",
         "--keep-branch",
@@ -326,6 +326,10 @@ def main():
         "workmux sidebar",
         "dashboard",
         "ctrl+alt+w",
+        "Worktrees view",
+        "on demand",
+        "pane-backed",
+        "workmux wait",
         "completion prompt",
         "printenv OPENCODE_SESSION_ID",
         "~/.local/state/opencode/orchestrator/<session-id>/plan.md",
@@ -343,6 +347,8 @@ def main():
     ):
         if token not in orchestrator:
             fail("the orchestrator prompt lost %r" % token)
+    if "workmux add" in orchestrator:
+        fail("the orchestrator prompt still uses workmux add instead of workmux spawn")
     ok("the orchestrator prompt describes the workmux workflow and shortcut plan gate")
 
     stat_lines = re.findall(r"jj diff --stat([^\n`]*)", command)
