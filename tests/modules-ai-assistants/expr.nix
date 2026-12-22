@@ -180,6 +180,14 @@ in {
   workmux_panes_wired =
     lib.hasInfix "command: <agent>" workmuxConfig
     && lib.hasInfix "split: horizontal" workmuxConfig;
+  # The sidebar orchestrator tile carries the patched `{workers}` token on the
+  # first line of every layout template.
+  workmux_sidebar_workers =
+    lib.hasInfix "sidebar:" workmuxConfig
+    && lib.hasInfix "templates:" workmuxConfig
+    && lib.hasInfix "compact: \"{workers} {status_icon} {primary} {pane_suffix} {fill} {elapsed}\"" workmuxConfig
+    && lib.hasInfix "- \"{workers} {primary} {pane_suffix} {fill} {elapsed}\"" workmuxConfig
+    && lib.hasInfix "- \"{workers} {status_icon} {primary} {pane_suffix} {fill} {elapsed}\"" workmuxConfig;
   workmux_pre_merge_refuses = lib.hasInfix "local merge disabled: land via jjpush" workmuxConfig;
   workmux_pre_remove_policy = lib.hasInfix "/bin/wmseat-policy pre-remove" workmuxConfig;
   # The post_create hook moves the handle bookmark onto the seat working copy

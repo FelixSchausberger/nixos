@@ -1,0 +1,221 @@
+--- a/tui.ts
++++ b/tui.ts
+@@ -29,11 +29,11 @@
+   return value && /^ses_[A-Za-z0-9_]+$/.test(value) ? value : undefined;
+ }
+ 
+-function workmux(args: string[], prompt?: string, sessionID?: string): Promise<boolean> {
++function workmux(args: string[], prompt?: string, sessionID?: string, workingWorkers?: number): Promise<boolean> {
+   return new Promise((resolve) => {
+     const owner = ownerSessionID();
+     // Workmux reads hook metadata until EOF; close stdin after sending its JSON.
+-    const input = prompt !== undefined || sessionID !== undefined || owner !== undefined;
++    const input = prompt !== undefined || sessionID !== undefined || owner !== undefined || workingWorkers !== undefined;
+     const child = spawn('workmux', args, { stdio: [input ? 'pipe' : 'ignore', 'ignore', 'ignore'], timeout: 3000 });
+     if (child.stdin) {
+       child.stdin.on('error', () => {});
+@@ -41,6 +41,7 @@
+         prompt,
+         ...(sessionID === undefined ? {} : { session_id: sessionID }),
+         ...(owner === undefined ? {} : { owner_session_id: owner }),
++        ...(workingWorkers === undefined ? {} : { working_workers: workingWorkers }),
+       }));
+     }
+     let spawnError: string | undefined;
+@@ -76,6 +77,105 @@
+     const deleted = new Set<string>();
+     let visibleRoot: string | undefined;
+ 
++    // Worker sessions live in other directories and are not part of this
++    // route's family; count the active sessions whose
++    // metadata.workmux.owner matches the current orchestrator root.
++    type SessionInfo = { metadata?: { workmux?: { owner?: unknown } } };
++    type CachedSessionInfo = { owner?: string };
++    const activeSessions = new Set<string>();
++    const sessionInfoCache = new Map<string, CachedSessionInfo>();
++    const MAX_SESSION_INFO_CACHE = 256;
++    let workingWorkers = 0;
++    let reportedWorkers: number | undefined;
++
++    function validSessionID(value: unknown): value is string {
++      return typeof value === 'string' && value.length > 0 && value.length <= 256;
++    }
++
++    function metadataOwner(info: unknown): string | undefined {
++      if (!info || typeof info !== 'object') return undefined;
++      const metadata = (info as SessionInfo).metadata;
++      if (!metadata || typeof metadata !== 'object') return undefined;
++      const workmux = metadata.workmux;
++      if (!workmux || typeof workmux !== 'object') return undefined;
++      const owner = workmux.owner;
++      return typeof owner === 'string' && owner.length > 0 && owner.length <= 256 ? owner : undefined;
++    }
++
++    function cacheSessionInfo(sessionID: string, info: unknown) {
++      sessionInfoCache.delete(sessionID);
++      sessionInfoCache.set(sessionID, { owner: metadataOwner(info) });
++      while (sessionInfoCache.size > MAX_SESSION_INFO_CACHE) {
++        const oldest = sessionInfoCache.keys().next().value;
++        if (oldest === undefined) break;
++        sessionInfoCache.delete(oldest);
++      }
++    }
++
++    function activeSessionIDs(active: unknown): string[] {
++      if (!active || typeof active !== 'object') return [];
++      const ids = Array.isArray(active) ? active : Object.keys(active as Record<string, unknown>);
++      return ids.filter(validSessionID).filter((sessionID) => !deleted.has(sessionID));
++    }
++
++    function currentRoot(): string | undefined {
++      const root = routeSessionID();
++      if (root && !deleted.has(root)) return root;
++      return visibleRoot && !deleted.has(visibleRoot) ? visibleRoot : undefined;
++    }
++
++    function recomputeWorkingWorkers() {
++      const root = currentRoot();
++      if (!root) {
++        workingWorkers = 0;
++        return;
++      }
++      let count = 0;
++      for (const sessionID of activeSessions) {
++        const info = sessionInfoCache.get(sessionID);
++        if (info === undefined) return;
++        if (info.owner === root) count += 1;
++      }
++      workingWorkers = count;
++    }
++
++    async function syncActiveSessions(active: unknown) {
++      activeSessions.clear();
++      for (const sessionID of activeSessionIDs(active)) activeSessions.add(sessionID);
++      for (const sessionID of [...sessionInfoCache.keys()]) {
++        if (!activeSessions.has(sessionID)) sessionInfoCache.delete(sessionID);
++      }
++      const missing = [...activeSessions].filter((sessionID) => !sessionInfoCache.has(sessionID));
++      await Promise.all(missing.map(async (sessionID) => {
++        try {
++          const info = await ctx.client.session.get({ sessionID });
++          if (!closed) cacheSessionInfo(sessionID, info);
++        } catch (error) {
++          if (!closed && isMissingSession(error, sessionID)) {
++            activeSessions.delete(sessionID);
++            sessionInfoCache.delete(sessionID);
++          }
++        }
++      }));
++    }
++
++    async function refreshSessionInfo(sessionID: string) {
++      try {
++        const info = await ctx.client.session.get({ sessionID });
++        if (closed || !activeSessions.has(sessionID)) return;
++        cacheSessionInfo(sessionID, info);
++      } catch (error) {
++        if (closed) return;
++        if (isMissingSession(error, sessionID)) {
++          activeSessions.delete(sessionID);
++          sessionInfoCache.delete(sessionID);
++        }
++      }
++      if (closed) return;
++      recomputeWorkingWorkers();
++      publish();
++    }
++
+     function routeSessionID(): string | undefined {
+       const route = ctx.ui.router.current();
+       if (route.type !== 'session' || !route.sessionID || route.sessionID === 'dummy') return undefined;
+@@ -100,18 +200,33 @@
+           families.delete(root);
+         }
+       }
++      recomputeWorkingWorkers();
+       const status = windowStatus([...families.values()].flatMap((family) => [...family.sessions.values()]));
+-      if (status === 'done' && (desired === undefined || [...families.values()].some((family) => family.snapshot))) return;
++      const anySnapshot = [...families.values()].some((family) => family.snapshot);
++      const workersChanged = workingWorkers !== reportedWorkers;
++      if (status === 'done' && (desired === undefined || anySnapshot)) {
++        if (desired === undefined && !anySnapshot && workersChanged) {
++          queue = queue.then(async () => {
++            if (closed) return;
++            const workers = workingWorkers;
++            if (workers === reportedWorkers) return;
++            if (await workmux(['register-agent'], undefined, routeSessionID(), workers)) reportedWorkers = workers;
++          });
++        }
++        return;
++      }
+       if (pendingPrompt && !owner(pendingPrompt.sessionID)) pendingPrompt = undefined;
+-      if (status === desired && status === reported && !(status === 'working' && pendingPrompt)) return;
++      if (status === desired && status === reported && !workersChanged && !(status === 'working' && pendingPrompt)) return;
+       desired = status;
+       queue = queue.then(async () => {
+         if (closed || !desired) return;
+         const next = desired;
+         const prompt = next === 'working' ? pendingPrompt : undefined;
+-        if (next === reported && !prompt) return;
+-        if (await workmux(['set-window-status', next], prompt?.text, currentSessionID())) {
++        const workers = workingWorkers;
++        if (next === reported && !prompt && workers === reportedWorkers) return;
++        if (await workmux(['set-window-status', next], prompt?.text, currentSessionID(), workers)) {
+           reported = next;
++          reportedWorkers = workers;
+           if (pendingPrompt === prompt) pendingPrompt = undefined;
+         }
+       });
+@@ -233,6 +348,9 @@
+         if (!current()) return;
+         family.sessions = sessions;
+         family.snapshot = undefined;
++        await syncActiveSessions(active);
++        if (closed) return;
++        recomputeWorkingWorkers();
+         publish();
+       } catch (error) {
+         if (!current()) return;
+@@ -318,16 +436,32 @@
+       }
+       for (const family of families.values()) family.snapshot?.events.push(change);
+       const family = owner(change.sessionID, change.parentID);
++      if (change.type === 'created') {
++        sessionInfoCache.delete(change.sessionID);
++        activeSessions.delete(change.sessionID);
++      }
+       if (family) observe(family, change);
++      if (change.type === 'started' && !family) {
++        activeSessions.add(change.sessionID);
++        if (!sessionInfoCache.has(change.sessionID)) void refreshSessionInfo(change.sessionID);
++      } else if (change.type === 'finished') {
++        activeSessions.delete(change.sessionID);
++        sessionInfoCache.delete(change.sessionID);
++      }
+       if (change.type === 'deleted') {
+         deleted.add(change.sessionID);
++        activeSessions.delete(change.sessionID);
++        sessionInfoCache.delete(change.sessionID);
+         families.delete(change.sessionID);
+         if (visibleRoot === change.sessionID) visibleRoot = undefined;
+       }
+       publish();
+     });
+ 
+-    queue = workmux(['register-agent'], undefined, routeSessionID()).then(() => {});
++    const initialWorkers = workingWorkers;
++    queue = workmux(['register-agent'], undefined, routeSessionID(), initialWorkers).then((ok) => {
++      if (ok) reportedWorkers = initialWorkers;
++    });
+     captureLocalSession();
+     // Snapshot cache commits and route changes do not emit server events.
+     const timer = setInterval(captureLocalSession, 500);
+@@ -336,6 +470,8 @@
+       clearInterval(timer);
+       stop();
+       families.clear();
++      activeSessions.clear();
++      sessionInfoCache.clear();
+     };
+   },
+ });

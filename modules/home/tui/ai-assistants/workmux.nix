@@ -33,6 +33,11 @@
   # window kill, duplicate-window kill, container stop or prompt cleanup; a
   # refusal leaves the window and worktree untouched, and a passing hook still
   # closes targets and performs the normal cleanup.
+  #
+  # The fifth patch carries the orchestrator's currently working worker count
+  # (`working_workers`) from the status hook into agent state and the sidebar
+  # row, and adds the `{workers}` sidebar template token rendering
+  # `N working` when N > 0.
   patchedWorkmux = upstreamWorkmux.overrideAttrs (old: {
     patches =
       (old.patches or [])
@@ -41,6 +46,7 @@
         ./workmux-active-session-retention.patch
         ./workmux-completion-wake.patch
         ./workmux-pre-remove-order.patch
+        ./workmux-worker-count.patch
       ];
     # Upstream state::store test writes a replacement within the same
     # filesystem timestamp tick in the build sandbox, so conditional
@@ -227,16 +233,21 @@
   # OpenCode session id with every hook so a closed pane's state can be
   # checked against the shared server's active sessions. It also reports the
   # owning orchestrator session id carried in the worker pane environment so
-  # the status transition can wake that session on completion. An on-demand
-  # opened background worker attaches with OPENCODE_WORKMUX_DISABLE_STATUS=1;
-  # opt the workmux child out of status tracking with the upstream
-  # WORKMUX_DISABLE_SET_WINDOW_STATUS env so that view adds no agent row.
+  # the status transition can wake that session on completion. It also counts
+  # active worker sessions owned by the current orchestrator root from their
+  # `metadata.workmux.owner`, reporting the count as `working_workers` on every
+  # hook and resending the current status when only the count changes. An
+  # on-demand opened background worker attaches with
+  # OPENCODE_WORKMUX_DISABLE_STATUS=1; opt the workmux child out of status
+  # tracking with the upstream WORKMUX_DISABLE_SET_WINDOW_STATUS env so that
+  # view adds no agent row.
   workmuxStatusPlugin = pkgs.runCommand "opencode-workmux-status" {} ''
     cp -r ${inputs.workmux}/resources/opencode/v2/workmux-status $out
     chmod -R u+w $out
 
     ${pkgs.patch}/bin/patch -d $out -p1 < ${./workmux-status-active-session.patch}
     ${pkgs.patch}/bin/patch -d $out -p1 < ${./workmux-status-owner-session.patch}
+    ${pkgs.patch}/bin/patch -d $out -p1 < ${./workmux-status-worker-count.patch}
 
     substituteInPlace $out/tui.ts \
       --replace-fail \
@@ -288,6 +299,20 @@ in {
         - command: <agent>
           focus: true
         - split: horizontal
+      # The orchestrator tile shows its currently working worker count as
+      # `N working` through the patched `{workers}` token; at zero the token
+      # renders empty and its joiner space collapses.
+      sidebar:
+        templates:
+          compact: "{workers} {status_icon} {primary} {pane_suffix} {fill} {elapsed}"
+          tiles:
+            - "{workers} {primary} {pane_suffix} {fill} {elapsed}"
+            - "{secondary} {fill} {git_stats}"
+            - "{pane_title} {fill} {pr_number} {pr_checks}"
+          horizontal:
+            - "{workers} {status_icon} {primary} {pane_suffix} {fill} {elapsed}"
+            - "{secondary} {fill} {git_stats}"
+            - "{pane_title} {fill} {pr_number} {pr_checks}"
       hook_shell: ["bash", "-lc"]
       # workmux creates the handle bookmark on the base commit; move it onto the
       # workspace working copy so jjpush publishes the handle as the PR head.

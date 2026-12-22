@@ -171,11 +171,13 @@ pane-backed seat's done transition also wakes the owning orchestrator through
 the workmux completion prompt; background workers have no pane or status row,
 so their queued report prompt is the handoff. The human monitors with `workmux
 sidebar`, `workmux dashboard` and `workmux status` (machine state: `workmux
-list --json`, `workmux status --json`); in Rex, `ctrl+alt+w` toggles the workmux
-dashboard in a floating layer over the focused pane's working directory,
-closing the layer when the dashboard quits. The dashboard Worktrees view lists
-seats and Enter opens a worker window on demand (the agent pane plus shell
-split); the status plugin disables its hooks for that opened background worker
+list --json`, `workmux status --json`); the sidebar orchestrator tile carries
+`{workers}`, the live count of active worker sessions owned by that
+orchestrator through `metadata.workmux.owner`. In Rex, `ctrl+alt+w` toggles the
+workmux dashboard in a floating layer over the focused pane's working
+directory, closing the layer when the dashboard quits. The dashboard Worktrees
+view lists seats and Enter opens a worker window on demand (the agent pane plus
+shell split); the status plugin disables its hooks for that opened background worker
 view so it adds no agent row. The queued report prompt wakes the orchestrator,
 which reads the report and `REVIEW.md`, posts the review summary and waits for
 the human's decision. The human reviews the diff in an opened worker window's

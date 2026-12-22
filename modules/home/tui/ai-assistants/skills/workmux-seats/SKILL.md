@@ -76,7 +76,11 @@ receive the invoking orchestrator session id as
 with every hook, the patched workmux stores it in agent state and wakes it only
 on a pane-backed worker working/waiting to done transition. Background workers
 have no pane or status row, so their queued report prompt wakes the
-orchestrator instead.
+orchestrator instead. The patched status plugin also counts active worker
+sessions whose `metadata.workmux.owner` matches the current orchestrator root
+and reports the count as `working_workers`; the patched workmux stores it on
+the agent row and the sidebar `{workers}` token renders `N working` when N > 0
+(empty at zero) through the configured sidebar templates.
 `workmux/setup.json` declines every agent and skill prompt, `nerdfont: true`
 and `auto_update_check: false` are managed, and the patched `workmux-status`
 plugin sits outside OpenCode's auto-discovered `plugins/` directory. The worker
@@ -120,9 +124,11 @@ creates a second workspace or worktree.
    command raw.
 
 3. Review. The human monitors with `workmux sidebar`, `workmux dashboard` and
-   `workmux status`; in Rex, `ctrl+alt+w` toggles the workmux dashboard in a
-   floating layer over the focused pane's working directory, and the layer
-   closes when the dashboard quits. The dashboard Worktrees view lists seats
+   `workmux status`; the sidebar orchestrator tile shows `{workers}`, the live
+   count of its active worker sessions. In Rex, `ctrl+alt+w` toggles the
+   workmux dashboard in a floating layer over the focused pane's working
+   directory, and the layer closes when the dashboard quits. The dashboard
+   Worktrees view lists seats
    and Enter opens a worker window on demand (the configured agent pane plus
    shell split). Machine-readable state is `workmux list --json` and `workmux
    status --json`. The worker's queued report prompt wakes the orchestrator

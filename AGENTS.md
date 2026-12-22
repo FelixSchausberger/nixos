@@ -151,11 +151,13 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   a stopped server or a gone session leave status tracking untouched, and one
   done transition queues at most one prompt.
 - The human monitors with `workmux sidebar`, `workmux dashboard` and
-  `workmux status`; in Rex, `ctrl+alt+w` toggles the workmux dashboard in a
-  floating layer over the focused pane's working directory, and the layer
-  closes when the dashboard quits. The dashboard Worktrees view lists seats
-  and Enter opens a worker window on demand (the configured agent pane plus
-  shell split). The human reviews the diff in an opened worker window's shell
+  `workmux status`; the sidebar orchestrator tile carries `{workers}`, the
+  live count of active worker sessions whose `metadata.workmux.owner` matches
+  the current orchestrator root. In Rex, `ctrl+alt+w` toggles the workmux
+  dashboard in a floating layer over the focused pane's working directory, and
+  the layer closes when the dashboard quits. The dashboard Worktrees view lists
+  seats and Enter opens a worker window on demand (the configured agent pane
+  plus shell split). The human reviews the diff in an opened worker window's shell
   pane with tuicr or the dashboard diff, reads `REVIEW.md` and the report, and
   conveys the decision in chat. The worker's queued report prompt wakes the
   orchestrator (the workmux completion prompt remains for pane-backed seats
@@ -192,7 +194,8 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   `pre_merge` hook. The W1 `post_quarantine` hook moves the worktree trash into
   the shared RIP graveyard; restore with `rip -s` and `rip -u <graveyard path>`.
 - `rex-seat` is the minimal generic Rex pane-claim bridge the workmux wrapper
-  reads; `workmux-status` reports pane status.
+  reads; `workmux-status` reports pane status and the orchestrator's
+  working-worker count.
   Do not use plannotator's git code review. The Rex Annotate module is vendored
   (`pkgs/plannotator-tui/annotate.nix`): the pinned generator hands Rex a raw
   block id in the session position, where only a namespaced full block ID
