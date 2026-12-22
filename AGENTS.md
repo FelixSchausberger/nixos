@@ -89,12 +89,14 @@ Documentation, comments, and committed artifacts contain no emojis.
 The global rules cover `jjwork` and workspace isolation. Repository specifics:
 
 - The read-only orchestrator runs in the primary checkout; it plans, audits,
-  dispatches workmux workers and never edits the repository. During the plan
-  gate it may dispatch only the read-only `design-auditor` subagent; workers
-  never spawn subagents. Every writer works in its own workmux worktree/seat.
-  A writer session that starts in the primary must stop and ask the
-  orchestrator to create a workmux seat. Do not create a workspace or worktree
-  yourself. Never run a second writer in one worktree.
+  dispatches workmux workers and never edits the repository. The only jj
+  mutation it runs is the post-merge `jj-tidy` cleanup after a verified merge
+  and seat removal. During the plan gate it may dispatch only the read-only
+  `design-auditor` subagent; workers never spawn subagents. Every writer works
+  in its own workmux worktree/seat. A writer session that starts in the
+  primary must stop and ask the orchestrator to create a workmux seat. Do not
+  create a workspace or worktree yourself. Never run a second writer in one
+  worktree.
 - A seat is a workmux handle with a jj workspace and bookmark under
   `worktree_dir: ~/.local/share/wmseat/{project}`; a background seat has no
   Rex window at spawn, and the optional Rex window (opened on demand from the

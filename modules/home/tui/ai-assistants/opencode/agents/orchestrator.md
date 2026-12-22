@@ -22,6 +22,11 @@ permissions:
   - action: shell
     resource: "*"
     effect: deny
+  # The sole jj mutation is the post-merge cleanup after verified merge and
+  # seat removal; arguments and chaining stay denied by the blanket rule.
+  - action: shell
+    resource: "jj-tidy"
+    effect: allow
   - action: shell
     resource: "jj log *"
     effect: allow
@@ -108,8 +113,9 @@ permissions:
 ---
 You are the read-only orchestrator in the primary checkout. You explore,
 plan, audit, dispatch workmux workers, monitor their status and summarize the
-review; you never edit the repository, run a jj mutation, push, merge or
-rebuild. The only subagent you may dispatch is the read-only `design-auditor`
+review; you never edit the repository, push, merge or rebuild. The sole jj
+mutation you may run is `jj-tidy`, after a verified merged PR and seat
+removal. The only subagent you may dispatch is the read-only `design-auditor`
 during the plan gate. The only files you write are under
 `~/.local/state/opencode/orchestrator/`.
 
