@@ -146,9 +146,9 @@
   # sit outside the auto-discovered plugins/ directory so the server role never
   # loads them. The list holds the Rex pane-claim bridge and the workmux status
   # reporter: the native TUI paints its own pane title and reports its own
-  # resume command. OpenCode 2.5 reports program status natively over OSC 7501,
-  # so no local bridge is installed; a second reporter would race the built-in
-  # one for the pane's single program-status record.
+  # resume command. OpenCode reports program status natively over OSC 7501, so
+  # no local bridge is installed; a second reporter would race the built-in one
+  # for the pane's single program-status record.
   #
   # cli.json points at the immutable store directories instead of the deployed
   # ~/.config/opencode/{rex-seat,workmux-status} symlinks: the native client's
@@ -210,7 +210,8 @@
       scrollbar = true;
       thinking = "hide";
       grouping = "auto";
-      # Summarize runs of tools and thoughts so long transcripts stay compact.
+      # Quiet hides tool and thought work; <leader>d reveals it so long
+      # transcripts stay prose-first.
       verbosity = "low";
       submit_scroll = "bottom";
       new_location = "inherit";

@@ -1,11 +1,12 @@
 # Native OpenCode client (Rust TUI plus the bundled TypeScript server).
 #
 # The upstream flake publishes only the TypeScript `opencode` and the desktop
-# app, and nixpkgs has 2.5.0 only, so the supported release archive is the
-# source: it carries the client and the `opencode` 2.5.1 server it starts, and
-# `opencode.version` beside them, which the client reads to skip probing the
-# server for a version. Building the client from source would mean the Rust
-# client plus OpenTUI's native library.
+# app, and nixpkgs ships only the TypeScript opencode and lags the bundled
+# server, so the supported release archive is the source: it carries the
+# client and the `opencode` server it starts, and `opencode.version` beside
+# them, which the client reads to skip probing the server for a version.
+# Building the client from source would mean the Rust client plus OpenTUI's
+# native library.
 #
 # The client resolves its server as a sibling of its own executable, so the
 # archive layout is kept intact under `lib/opencode-native` and only the client
@@ -20,11 +21,11 @@
 }:
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "opencode-native";
-  version = "0.1.0-preview.6";
+  version = "0.1.0-preview.7";
 
   src = fetchurl {
     url = "https://github.com/anomalyco/opencode/releases/download/cli-rs-v${finalAttrs.version}/opencode-native-${finalAttrs.version}-x86_64-unknown-linux-gnu.tar.gz";
-    hash = "sha256-NCU2wL7gr20gZbFUlMkoSStk8d3RZR8FpYpJ45C9SI4=";
+    hash = "sha256-wwLleOeo+avYrFvRRmk4/b10OMYgwTGQJSDLMb+KEWU=";
   };
 
   nativeBuildInputs = [autoPatchelfHook];
@@ -50,7 +51,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   '';
 
   meta = {
-    description = "OpenCode native terminal client with its bundled 2.5.1 server";
+    description = "OpenCode native terminal client with its bundled server";
     homepage = "https://github.com/anomalyco/opencode";
     license = lib.licenses.mit;
     sourceProvenance = [lib.sourceTypes.binaryNativeCode];
