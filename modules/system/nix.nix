@@ -20,6 +20,9 @@
     };
     overlays = [
       inputs.nur.overlays.default
+      # comin's module defaults services.comin.package to pkgs.comin, which
+      # nixpkgs does not ship; the package comes from the comin input.
+      inputs.comin.overlays.default
       # Custom overlay for TUI-specific packages
       (final: prev: let
         zellijPlugins = prev.callPackage ../../pkgs/zellij-plugins {};
