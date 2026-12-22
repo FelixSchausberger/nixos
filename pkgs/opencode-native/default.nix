@@ -21,11 +21,11 @@
 }:
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "opencode-native";
-  version = "0.1.0-preview.7";
+  version = "0.1.0-preview.8";
 
   src = fetchurl {
     url = "https://github.com/anomalyco/opencode/releases/download/cli-rs-v${finalAttrs.version}/opencode-native-${finalAttrs.version}-x86_64-unknown-linux-gnu.tar.gz";
-    hash = "sha256-wwLleOeo+avYrFvRRmk4/b10OMYgwTGQJSDLMb+KEWU=";
+    hash = "sha256-Io+ZWL22nJLX6+sjlpjcy3TchWQGh6KEFjgXDGAkM+w=";
   };
 
   nativeBuildInputs = [autoPatchelfHook];
