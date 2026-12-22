@@ -137,18 +137,23 @@ in {
   # replication sinks addressed by dataset name; a child automount requires its
   # parent mount, which starts the parent mount and makes the parent automount
   # refuse with "path is already a mount point".
+  #
+  # zfsutil is required because the datasets use native ZFS mountpoints:
+  # OpenZFS >= 2.4 refuses mount(8) without it, failing the first automount
+  # access. Disko adds it to its generated entries automatically; these
+  # hand-written entries declare it explicitly.
   fileSystems = {
     "/per/mnt/games" = {
       device = "dpool/games";
       fsType = "zfs";
       neededForBoot = false;
-      options = ["noauto" "x-systemd.automount"];
+      options = ["noauto" "x-systemd.automount" "zfsutil"];
     };
     "/per/mnt/backup" = {
       device = "bpool/desktop";
       fsType = "zfs";
       neededForBoot = false;
-      options = ["noauto" "x-systemd.automount"];
+      options = ["noauto" "x-systemd.automount" "zfsutil"];
     };
   };
 

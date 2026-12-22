@@ -18,7 +18,7 @@ _: {
       device = "aux/data";
       fsType = "zfs";
       neededForBoot = false;
-      options = ["noauto" "x-systemd.automount"];
+      options = ["noauto" "x-systemd.automount" "zfsutil"];
     };
 
     environment.systemPackages = [pkgs.zfs];
