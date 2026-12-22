@@ -127,10 +127,17 @@
     # the declarative settings file. opencode-tokenscope-v2 is the TokenScope
     # port for this plugin API (upstream @ramtinj95 targets the older API) and
     # registers both the `tokenscope` tool and the /tokenscope command itself,
-    # so no command file is deployed for it.
+    # so no command file is deployed for it. The fleet workflow plugin is a
+    # local server plugin loaded from its immutable store directory; it
+    # prefixes /sessions titles with the session role (o: / w:) and guards the
+    # first orchestrator prompt against a dirty or stale primary checkout.
     plugins = [
       "@slkiser/opencode-quota@6"
       "@cheesecodestudio/opencode-tokenscope-v2"
+      {
+        package = "${./workflow-plugin}";
+        options = {jj = "${pkgs.jujutsu}/bin/jj";};
+      }
     ];
   };
 
@@ -142,8 +149,15 @@
   # resume command. OpenCode 2.5 reports program status natively over OSC 7501,
   # so no local bridge is installed; a second reporter would race the built-in
   # one for the pane's single program-status record.
-  rexSeatDir = "${config.xdg.configHome}/${configDir}/rex-seat";
-  workmuxStatusDir = "${config.xdg.configHome}/${configDir}/workmux-status";
+  #
+  # cli.json points at the immutable store directories instead of the deployed
+  # ~/.config/opencode/{rex-seat,workmux-status} symlinks: the native client's
+  # JS host rejects a plugin whose entry resolves outside its directory's
+  # realpath, and a Home Manager activation retargets those symlinks while a
+  # TUI is still running. The xdg.configFile entries remain for callers that
+  # read the canonical config tree.
+  rexSeatDir = "${./rex-seat}";
+  workmuxStatusDir = "${config.xdg.configFile."opencode/workmux-status".source}";
   cliConfig = {
     "$schema" = "https://opencode.ai/v2/cli.json";
     theme = {
@@ -278,11 +292,9 @@
   # tool shell's PATH from the login shell environment, so a prefix here is
   # invisible to them. agentShell above is what covers the tools.
   #
-  # A running native client must be restarted after a deploy that changes
-  # plugin sources: its JS host resolves the plugin directory and the TUI entry
-  # separately, so a live reload during the home-manager symlink swap can fail
-  # the plugin as "outside the plugin's directory" and leave it failed until
-  # the next restart.
+  # A running native client keeps the plugin sources it loaded until restart;
+  # cli.json references immutable store directories, so a deploy that changes
+  # a plugin does not retarget a plugin symlink under a live TUI.
   #
   # A shared client is only safe once the registered server is at least as new
   # as the bundled one. The client replaces a registered service it did not

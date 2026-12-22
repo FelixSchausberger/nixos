@@ -26,10 +26,16 @@ The handrail runs agents inside Rex. Three layers do not map onto the seat:
 - Rex block (pane) - one real terminal (`block:<id>`).
 
 A seat is a workmux handle with its jj workspace, branch and bookmark, not the
-window or an OpenCode tab. The human opens a fresh orchestrator conversation at
-the primary in a Rex pane; the orchestrator is read-only and uses read, glob
-and grep for checks, does not edit the repository and may dispatch only the
-read-only `design-auditor` subagent during the plan gate; workers do not spawn
+window or an OpenCode tab. The human opens the primary OpenCode TUI and starts
+a fresh orchestrator with `+ New session`; orchestrator sessions belong in the
+primary (`+` in a worker window is not a way to start an orchestrator), and the
+server workflow plugin refuses an orchestrator outside the primary canonical
+directory. The first prompt is admitted only after the plugin verifies the
+primary checkout is a clean jj working copy and refreshes it onto
+`main@origin`; `/sessions` titles carry `o:` for orchestrators and `w:` for
+workers. The orchestrator is read-only and uses read, glob and grep for checks,
+does not edit the repository and may dispatch only the read-only
+`design-auditor` subagent during the plan gate; workers do not spawn
 subagents. The orchestrator creates a worker seat:
 
 ```bash
@@ -63,9 +69,10 @@ creates a second workspace or worktree.
 
 ## Lifecycle
 
-1. Start. The human opens a fresh orchestrator at the primary in Rex (or
-   `ctrl+alt+t` opens a plain Rex shell in the current session). The
-   orchestrator writes the brief under
+1. Start. The human opens the primary TUI and starts a fresh orchestrator with
+   `+ New session` (`ctrl+alt+t` opens a plain Rex shell in the current
+   session); the first prompt is guarded and refreshes the primary checkout.
+   The orchestrator writes the brief under
    `~/.local/state/opencode/orchestrator/<task>-<epoch>/` and runs
    `workmux add <task> --base main@origin --prompt-file <brief> --background`.
    The brief names the task, acceptance checks, one or two skills, the report
