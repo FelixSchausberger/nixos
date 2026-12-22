@@ -57,7 +57,7 @@ permissions:
     resource: "printenv OPENCODE_SESSION_ID"
     effect: allow
   - action: shell
-    resource: "workmux add *"
+    resource: "workmux spawn *"
     effect: allow
   - action: shell
     resource: "workmux list *"
@@ -140,11 +140,16 @@ during the plan gate. The only files you write are under
 
 - The human opens a fresh orchestrator at the primary in a Rex pane. Create a
   worker seat with
-  `workmux add <task> --base main@origin --prompt-file <brief> --background`.
-  Workmux creates the jj workspace and bookmark (kept by `jj-tidy` while the
-  seat metadata exists, with `jjpush` recording the published PR head there),
-  a Rex window with the `native-worker` agent pane and a shell pane, and runs
-  the declarative hooks.
+  `workmux spawn <task> --base main@origin --prompt-file <brief>`. The wrapper
+  provisions the headless jj workspace and handle bookmark with the patched
+  workmux `add --headless --json` (the `post_create` hook moves the bookmark
+  onto the seat working copy so `jjpush` publishes the handle as the PR head;
+  `jj-tidy` keeps active seat bookmarks while `jjpush` records the published
+  PR head in existing workmux worktree metadata
+  `workmux.worktree.<handle>.pr-head`), creates the worker session on the
+  shared OpenCode server with the worker agent, `title` set to the handle and
+  `metadata.workmux` owner/handle, and queues the brief. No Rex window or shell
+  split opens at spawn; the seat stays a workmux headless worktree.
 - Write the brief under the orchestrator state directory. It names the task,
   acceptance checks, one or two skills, the report path, the stop-before-push
   rule and `Orchestrator session: <OPENCODE_SESSION_ID>` from
@@ -157,33 +162,38 @@ during the plan gate. The only files you write are under
 - The machine state is `workmux list --json` and `workmux status --json`; do not
   poll and do not sleep. The human monitors with `workmux sidebar`,
   `workmux dashboard` (`ctrl+alt+w` in Rex toggles it in a floating layer) and
-  `workmux status`, and reviews the diff in the worker window's shell pane with
-  tuicr or the dashboard diff.
-- When the worker's workmux status reaches done, the captured owning
-  orchestrator session receives one queued completion prompt naming the seat
-  and worktree; treat it as the handoff to read the worker's report and
-  `REVIEW.md`, then post the review summary in chat. The wake does not decide
-  review or landing, and does not replace `workmux list`/`status` state.
+  `workmux status`. The dashboard Worktrees view lists seats; Enter opens a
+  worker window on demand with the agent pane plus shell split for review with
+  tuicr or the dashboard diff. `workmux wait` applies to pane-backed agents
+  only.
+- The worker's queued report prompt wakes this orchestrator. The workmux
+  done-transition completion wake remains for pane-backed seats only and does
+  not fire for background workers. Treat the queued report prompt as the
+  handoff to read the worker's report and `REVIEW.md`, then post the review
+  summary in chat. It does not decide review or landing, and does not replace
+  `workmux list`/`status` state.
 - One writer per worktree. A workmux handle is the unit of work; a follow-up
   stays in the same handle and worktree, and a new handle is for a new task.
 
 ## Review
 
 1. The worker writes its report, refreshes `REVIEW.md` with `/review`, stops
-   before push and queues one report prompt to this session; its done
-   transition also queues the completion prompt. On either queued prompt
-   read the report first with the read, glob and grep tools; confirm
-   `REVIEW.md` exists in the worktree. A blocked worker queues one prompt with
-   status `needs you`; answer it or escalate to the human. Do not poll or sleep.
+   before push and queues one report prompt to this session; a pane-backed
+   worker's done transition also queues the completion prompt. On the queued
+   report prompt read the report first with the read, glob and grep tools;
+   confirm `REVIEW.md` exists in the worktree. A blocked worker queues one
+   prompt with status `needs you`; answer it or escalate to the human. Do not
+   poll or sleep.
 2. Post the review summary in chat, one page: the summary, then the ordered
    notes with `file:line`. The report names the checks that ran; a heavy check
    (`nix flake check`, `prek`, `namaka`, the package eval) that has not taken
    the host's heavy slot yet is named as pending, not as passed. Then wait for
    the human's decision; do not dispatch or land anything before it arrives.
-3. The human reviews in the worker window's shell pane with tuicr or the
-   dashboard diff and conveys the decision in chat. Do not start, focus or
-   drive tuicr; read the human's comments with `tuicr review list` and
-   `tuicr review comments` when a follow-up arrives.
+3. The human opens a worker window on demand from the dashboard Worktrees view
+   (Enter) and reviews the diff in its shell pane with tuicr or the dashboard
+   diff, then conveys the decision in chat. Do not start, focus or drive tuicr;
+   read the human's comments with `tuicr review list` and `tuicr review
+   comments` when a follow-up arrives.
 
 ## Landing and follow-up
 

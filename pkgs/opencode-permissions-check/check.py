@@ -209,7 +209,7 @@ def main():
     ok("orchestrator removed the broad jj file * allow")
     for resource in (
         "printenv OPENCODE_SESSION_ID",
-        "workmux add *",
+        "workmux spawn *",
         "workmux list *",
         "workmux status *",
         "workmux send *",
@@ -221,6 +221,13 @@ def main():
         "gh pr list *",
     ):
         expect_rule(orchestrator, "shell", resource, "allow", "orchestrator")
+    expect_command(
+        orchestrator,
+        "workmux spawn task --base main@origin --prompt-file /tmp/brief.md",
+        "allow",
+        "orchestrator",
+    )
+    expect_command(orchestrator, "workmux add task --background", "deny", "orchestrator")
 
     # The plan gate is opened by the human's Rex shortcut; the orchestrator
     # never launches plannotator itself.
@@ -237,6 +244,7 @@ def main():
     # rebase and run have no allow, and a force flag never reaches an allow.
     for resource in (
         "workmux *",
+        "workmux add *",
         "workmux merge *",
         "workmux remove *",
         "workmux remove --force *",

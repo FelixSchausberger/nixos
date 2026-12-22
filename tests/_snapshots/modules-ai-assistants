@@ -55,6 +55,7 @@
   workmux_setup_declined_all = true;
   workmux_setup_declined_skills_all = true;
   workmux_setup_state_present = true;
+  workmux_worker_attach_lookup = true;
   workmux_worker_wrapper_prompt = true;
   workmux_worker_wrapper_session = true;
   workmux_worktree_dir = true;
@@ -64,4 +65,6 @@
   workmux_wrapper_guard = true;
   workmux_wrapper_rex_claim = true;
   workmux_wrapper_rex_server = true;
+  workmux_wrapper_send = true;
+  workmux_wrapper_spawn = true;
 }
