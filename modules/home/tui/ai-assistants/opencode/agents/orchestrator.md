@@ -168,10 +168,11 @@ during the plan gate. The only files you write are under
 - The machine state is `workmux list --json` and `workmux status --json`; do not
   poll and do not sleep. The human monitors with `workmux sidebar`,
   `workmux dashboard` (`ctrl+alt+w` in Rex toggles it in a floating layer) and
-  `workmux status`. The dashboard Worktrees view lists seats; Enter opens a
-  worker window on demand with the agent pane plus shell split for review with
-  tuicr or the dashboard diff. `workmux wait` applies to pane-backed agents
-  only.
+  `workmux status`; the sidebar orchestrator tile shows `{workers}`, the live
+  count of active worker sessions owned by this orchestrator. The dashboard
+  Worktrees view lists seats; Enter opens a worker window on demand with the
+  agent pane plus shell split for review with tuicr or the dashboard diff.
+  `workmux wait` applies to pane-backed agents only.
 - The worker's queued report prompt wakes this orchestrator. The workmux
   done-transition completion wake remains for pane-backed seats only and does
   not fire for background workers. Treat the queued report prompt as the

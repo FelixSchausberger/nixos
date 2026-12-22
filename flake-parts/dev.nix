@@ -186,9 +186,11 @@
         # The client-side workmux status plugin must report the OpenCode
         # session id with its hooks, keep bridging REX_BLOCK to its child
         # workmux calls so active server sessions survive pane closure, carry
-        # the owning orchestrator session id for completion wakes, and map the
-        # on-demand worker attach env to workmux's upstream status-disable env
-        # so an opened background worker view adds no agent row.
+        # the owning orchestrator session id for completion wakes, count active
+        # worker sessions owned by the current root through session metadata,
+        # report `working_workers` on both hook types, and map the on-demand
+        # worker attach env to workmux's upstream status-disable env so an
+        # opened background worker view adds no agent row.
         workmux-status-plugin = let
           plugin = inputs.self.nixosConfigurations.hp-probook-wsl.config.home-manager.users.${inputs.self.lib.user}.xdg.configFile."opencode/workmux-status".source;
         in
@@ -197,6 +199,10 @@
           } ''
             grep -q 'session_id: sessionID' ${plugin}/tui.ts
             grep -q 'owner_session_id: owner' ${plugin}/tui.ts
+            grep -q 'working_workers: workingWorkers' ${plugin}/tui.ts
+            grep -q 'metadata.workmux.owner' ${plugin}/tui.ts
+            grep -q 'sessionInfoCache' ${plugin}/tui.ts
+            grep -q 'workingWorkers !== reportedWorkers' ${plugin}/tui.ts
             grep -q 'OPENCODE_WORKMUX_ORCHESTRATOR_SESSION_ID' ${plugin}/tui.ts
             grep -q 'REX_BLOCK: process.env.OPENCODE_REX_BLOCK' ${plugin}/tui.ts
             grep -q 'currentSessionID()' ${plugin}/tui.ts
