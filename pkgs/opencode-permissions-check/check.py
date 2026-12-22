@@ -209,6 +209,7 @@ def main():
     ok("orchestrator removed the broad jj file * allow")
     for resource in (
         "printenv OPENCODE_SESSION_ID",
+        "jj-tidy",
         "workmux spawn *",
         "workmux list *",
         "workmux status *",
@@ -228,6 +229,11 @@ def main():
         "orchestrator",
     )
     expect_command(orchestrator, "workmux add task --background", "deny", "orchestrator")
+    # jj-tidy is exact: arguments and shell chaining stay denied by the blanket
+    # shell "*" deny.
+    expect_command(orchestrator, "jj-tidy", "allow", "orchestrator")
+    expect_command(orchestrator, "jj-tidy --help", "deny", "orchestrator")
+    expect_command(orchestrator, "jj-tidy && workmux list --json", "deny", "orchestrator")
 
     # The plan gate is opened by the human's Rex shortcut; the orchestrator
     # never launches plannotator itself.

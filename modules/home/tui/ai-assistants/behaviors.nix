@@ -41,7 +41,7 @@
 
         This prevents the working copy from diverging into orphan branches that create messy merge histories and lost files. Every session MUST start with `jjwork`.
 
-        The read-only orchestrator in the primary checkout is the exception: it never mutates the primary and does not run `jjwork`. Every writer runs it in its workmux worktree.
+        The read-only orchestrator in the primary checkout is the exception: it never edits the primary and does not run `jjwork`; its only jj mutation is the post-merge `jj-tidy` cleanup after a verified merge and seat removal. Every writer runs it in its workmux worktree.
 
         If `jjwork` refuses with undescribed working-copy changes, do NOT bypass it with JJWORK_ALLOW_WIP=1. Report the listed files to the user and halt: the previous work was never described and must be described first.
       '';
