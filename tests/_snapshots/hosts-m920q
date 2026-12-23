@@ -8,6 +8,43 @@
   containers_enabled = false;
   deferred_restarts_enabled = true;
   desktop_power_helper = true;
+  dufs_archive_unit = {
+    auth_readonly = true;
+    auth_uses_placeholder = true;
+    enabled = true;
+    group = "sambashare";
+    masks_zfs = true;
+    no_writable_paths = true;
+    port = 8090;
+    readonly_path = true;
+    requires_archive_mount = true;
+    sops_env_file = true;
+    strict_system = true;
+    user = "dufs";
+  };
+  dufs_enabled = true;
+  dufs_secrets_declared = true;
+  dufs_unit = {
+    allow_archive = true;
+    allow_delete = true;
+    allow_search = true;
+    allow_upload = true;
+    auth_readonly_rules = true;
+    auth_root_rw = true;
+    auth_uses_placeholder = true;
+    bind = [
+      "127.0.0.1"
+    ];
+    group = "sambashare";
+    masks_zfs = true;
+    port = 8089;
+    readonly_paths = true;
+    requires_data_mount = true;
+    serve_path = "/per/mnt/data";
+    sops_env_file = true;
+    umask = "0002";
+    user = "dufs";
+  };
   fish_transition_interactive_only = true;
   fish_transition_probes_exec_binary = true;
   has_192_168_178_route = true;

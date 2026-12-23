@@ -3,8 +3,8 @@
 #
 # The archive is root-owned on purpose. Everything else here is verified
 # against MANIFEST.sha256, and a user-writable reference copy could be
-# rewritten by the same session that "verifies" it. The SMB share is the only
-# read path, and it is read-only.
+# rewritten by the same session that "verifies" it. The SMB share and the dufs
+# WebDAV endpoint are read-only.
 {
   config,
   inputs,
@@ -19,9 +19,22 @@
   # ntfy topic shared by the homelab alerts. The pull side resolves the server
   # by MagicDNS name, same as the vaultwarden DR pull.
   alertUrl = "http://m920q:2586/homelab-alerts";
+
+  # Read-only dufs instance for the archive tree. The YAML config carries no
+  # credentials; DUFS_AUTH arrives through the sops-rendered EnvironmentFile.
+  dufsArchiveConfig = (pkgs.formats.yaml {}).generate "dufs-archive.yaml" {
+    bind = [cfg.host];
+    inherit (cfg) port;
+    "serve-path" = cfg.path;
+    "allow-upload" = false;
+    "allow-delete" = false;
+    "allow-search" = false;
+    "allow-archive" = true;
+    hidden = [".zfs"];
+  };
 in {
   options.modules.system.homelab.archive = {
-    enable = lib.mkEnableOption "cold archive served read-only over the Samba share";
+    enable = lib.mkEnableOption "cold archive served read-only over the Samba share and the read-only dufs endpoint";
 
     path = lib.mkOption {
       type = lib.types.str;
@@ -33,6 +46,18 @@ in {
       type = lib.types.str;
       default = "archive";
       description = "Samba share name for the archive";
+    };
+
+    port = lib.mkOption {
+      type = lib.types.port;
+      default = inputs.self.lib.homelabPorts.archive;
+      description = "Loopback HTTP port for the read-only dufs archive endpoint (Caddy terminates TLS)";
+    };
+
+    host = lib.mkOption {
+      type = lib.types.str;
+      default = "127.0.0.1";
+      description = "Bind address for the read-only dufs archive endpoint; loopback only, Caddy is the front";
     };
 
     appBackupSources = lib.mkOption {
@@ -97,6 +122,75 @@ in {
         "force group" = "sambashare";
         "hide unreadable" = "yes";
         "vfs objects" = "catia fruit streams_xattr";
+      };
+
+      # Read-only dufs endpoint. The archive files are root:sambashare, so the
+      # shared dedicated dufs service user (primary group sambashare) can read
+      # them without changing ownership or ACLs. No ReadWritePaths: under
+      # ProtectSystem=strict the unit's whole filesystem view is read-only, so
+      # a misconfigured auth rule still cannot modify the archive.
+      users.groups.sambashare = {};
+      users.users.dufs = {
+        isSystemUser = true;
+        group = "sambashare";
+      };
+
+      sops.secrets."dufs/archive-password" = {};
+      sops.templates."dufs-archive/env" = {
+        # A plain password must avoid the rule delimiters (@, :, ,, |) or be
+        # a sha-512 crypt hash ($6$...) so it cannot break the auth rule.
+        content = ''
+          DUFS_AUTH=archive:${config.sops.placeholder."dufs/archive-password"}@/
+        '';
+        owner = "dufs";
+        path = "/run/secrets/dufs-archive/env";
+        mode = "0400";
+        restartUnits = ["dufs-archive.service"];
+      };
+
+      systemd.services.dufs-archive = {
+        description = "Read-only dufs archive file server";
+        after = ["network.target"];
+        wantedBy = ["multi-user.target"];
+        # The archive is a noauto child dataset: resolve its mount unit before
+        # the unit's mount namespace is built so the service cannot serve the
+        # empty directory on the parent backup dataset.
+        unitConfig.RequiresMountsFor = [cfg.path];
+        serviceConfig = {
+          User = "dufs";
+          Group = "sambashare";
+          ExecStart = "${lib.getExe pkgs.dufs} --config ${dufsArchiveConfig}";
+          EnvironmentFile = [config.sops.templates."dufs-archive/env".path];
+          Restart = "on-failure";
+          UMask = "0077";
+          # Root-visible ZFS snapshots are 0777 root:root even on the archive
+          # dataset; mask them out of the service namespace.
+          InaccessiblePaths = ["${cfg.path}/.zfs"];
+          ReadOnlyPaths = [cfg.path];
+          NoNewPrivileges = true;
+          CapabilityBoundingSet = [""];
+          PrivateDevices = true;
+          PrivateTmp = true;
+          ProtectClock = true;
+          ProtectControlGroups = true;
+          ProtectHostname = true;
+          ProtectKernelLogs = true;
+          ProtectKernelModules = true;
+          ProtectKernelTunables = true;
+          ProtectSystem = "strict";
+          DevicePolicy = "closed";
+          LockPersonality = true;
+          MemoryDenyWriteExecute = true;
+          RestrictAddressFamilies = [
+            "AF_UNIX"
+            "AF_INET"
+            "AF_INET6"
+            "AF_NETLINK"
+          ];
+          RestrictNamespaces = true;
+          RestrictRealtime = true;
+          RestrictSUIDSGID = true;
+        };
       };
 
       # The live dump directories change daily while the static tree is
