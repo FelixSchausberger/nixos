@@ -20,7 +20,10 @@
   # local-fs.target; either one turns a missing or corrupt backup disk into an
   # emergency boot. Nested automounts fail at runtime because a child automount
   # starts the parent mount, which then makes the parent automount refuse with
-  # "path is already a mount point".
+  # "path is already a mount point". Every ZFS entry needs zfsutil because
+  # OpenZFS >= 2.4 refuses mount(8) on native (non-legacy) mountpoints without
+  # it; disko adds it to its generated entries, hand-written fileSystems
+  # entries must declare it.
   zfsBootViolations = config: let
     poolOf = fs: lib.head (lib.splitString "/" fs.device);
     root = config.fileSystems."/" or null;
@@ -43,6 +46,9 @@
     automounts = lib.attrNames (
       lib.filterAttrs (_: fs: lib.elem "x-systemd.automount" (fs.options or [])) zfsFileSystems
     );
+    zfsWithoutZfsutil = lib.attrNames (
+      lib.filterAttrs (_: fs: !(lib.elem "zfsutil" (fs.options or []))) zfsFileSystems
+    );
     nestedAutomounts =
       lib.filter (
         mountPoint: lib.any (parent: parent != mountPoint && lib.hasPrefix "${parent}/" mountPoint) automounts
@@ -60,6 +66,8 @@
     "auxiliary ZFS mounts lack noauto: ${lib.concatStringsSep ", " auxWithoutNoauto}"
     ++ lib.optional (nestedAutomounts != [])
     "nested ZFS automounts: ${lib.concatStringsSep ", " nestedAutomounts}"
+    ++ lib.optional (zfsWithoutZfsutil != [])
+    "ZFS mounts lack zfsutil: ${lib.concatStringsSep ", " zfsWithoutZfsutil}"
     ++ lib.optional (auxInImportTarget != [])
     "zfs-import.target requires auxiliary pool(s): ${lib.concatStringsSep ", " auxInImportTarget}";
 
