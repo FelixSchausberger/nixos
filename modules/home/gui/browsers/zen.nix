@@ -11,7 +11,13 @@ in {
     # inputs.zen-browser.homeModules.twilight-official # Experimental build with direct official artifacts
   ];
 
-  stylix.targets.zen-browser.profileNames = ["default"];
+  stylix.targets.zen-browser = {
+    profileNames = ["default"];
+    # Zenppuccin writes real userChrome.css and userContent.css copies into the
+    # profile because about: pages cannot follow store symlinks; Stylix's CSS
+    # would make Home Manager restore those symlinks over the copies.
+    enableCss = false;
+  };
 
   programs.zen-browser = {
     enable = true;
@@ -112,16 +118,6 @@ in {
 
       # Containers and spaces are managed manually by the user in the browser
       # Declarative configuration removed to preserve user customizations
-
-      # Custom CSS overrides (Arc-2.0 theme removed due to unavailable repository)
-      userChrome = ''
-        /* Hide new tab button in vertical sidebar */
-        #new-tab-button,
-        #tabs-newtab-button,
-        .zen-sidebar-action-button[data-action="new-tab"] {
-          display: none !important;
-        }
-      '';
 
       # Browser settings
       settings =

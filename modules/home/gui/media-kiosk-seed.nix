@@ -1,4 +1,6 @@
-# Seed for the Zen kiosk profile, run as the browser unit's ExecStartPre.
+# Seed for the Zen kiosk profile's user.js and extensions, run as the browser
+# unit's ExecStartPre. The Zenppuccin chrome files are seeded separately by
+# modules/home/gui/browsers/zenppuccin-seed.nix.
 #
 # Kept as its own derivation so the idempotence check in flake-parts/dev.nix
 # builds the same script the service runs.
@@ -8,7 +10,6 @@
   coreutils,
   # Home Manager's declarative files for the kiosk profile.
   userJs,
-  userChrome,
   extensions,
 }: let
   q = lib.escapeShellArg;
@@ -31,9 +32,6 @@ in
       # logins and storage in the mounted directory untouched either way.
       if [ ! -e "$profile/user.js" ]; then
         ln -sfn ${q (toString userJs)} "$profile/user.js"
-      fi
-      if [ ! -e "$profile/chrome/userChrome.css" ]; then
-        ln -sfn ${q (toString userChrome)} "$profile/chrome/userChrome.css"
       fi
       for ext in ${q (toString extensions)}/*; do
         [ -e "$ext" ] || continue
