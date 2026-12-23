@@ -43,6 +43,21 @@ in {
             type = types.bool;
             default = false;
           };
+          # Replica targets set autosnap = false so sanoid only prunes the
+          # snapshots syncoid receives; creating its own autosnap_* snapshot
+          # on a target collides with the source snapshot of the same name
+          # (different GUID), which makes `zfs receive -F` fail with
+          # "destination already exists". null keeps sanoid's default.
+          autosnap = lib.mkOption {
+            type = types.nullOr types.bool;
+            default = null;
+            description = "Whether sanoid creates autosnap_* snapshots (null uses sanoid's default).";
+          };
+          autoprune = lib.mkOption {
+            type = types.nullOr types.bool;
+            default = null;
+            description = "Whether sanoid prunes snapshots (null uses sanoid's default).";
+          };
           # 15-min snapshot layer (sanoid's frequent/frequent_period from
           # sanoid.defaults.conf). Carries the zfs-auto-snapshot frequent
           # coverage after zfstools opts out of a dataset via
@@ -224,7 +239,7 @@ in {
                 frequentEnabled = ds.frequently != 0;
               in
                 lib.filterAttrs (_: v: v != null) {
-                  inherit (ds) hourly daily weekly monthly yearly recursive;
+                  inherit (ds) hourly daily weekly monthly yearly recursive autosnap autoprune;
                   frequently =
                     if frequentEnabled
                     then ds.frequently

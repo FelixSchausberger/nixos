@@ -71,6 +71,28 @@
     ++ lib.optional (auxInImportTarget != [])
     "zfs-import.target requires auxiliary pool(s): ${lib.concatStringsSep ", " auxInImportTarget}";
 
+  # Syncoid replica targets must be prune-only: sanoid creating its own
+  # autosnap_* snapshot on a target collides with the source snapshot of the
+  # same name (different GUID), which makes `zfs receive -F` fail with
+  # "destination already exists". Every target therefore needs a
+  # sanoidDatasets entry with autosnap = false while backup is enabled.
+  replicaPolicyViolations = config: let
+    backup = config.modules.system.homelab.backup;
+    check = name: let
+      target = backup.syncoidCommands.${name}.target;
+    in
+      lib.optional (!builtins.hasAttr target backup.sanoidDatasets)
+      "syncoid command '${name}' targets '${target}' without a sanoidDatasets entry"
+      ++ lib.optional (
+        builtins.hasAttr target backup.sanoidDatasets
+        && (backup.sanoidDatasets.${target}.autosnap or null) != false
+      )
+      "syncoid target '${target}' (command '${name}') does not set autosnap = false";
+  in
+    lib.optionals backup.enable (
+      lib.unique (lib.concatMap check (lib.attrNames backup.syncoidCommands))
+    );
+
   getCriticalPaths = hostName: config: let
     users = config.users.users;
     mainUser = users.schausberger or {};
@@ -82,6 +104,7 @@
 
     violations =
       zfsBootViolations config
+      ++ replicaPolicyViolations config
       ++ lib.optional (config.networking.hostName != hostName)
       "networking.hostName does not match the host key"
       ++ lib.optional (!config.networking.firewall.enable)
