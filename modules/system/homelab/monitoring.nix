@@ -137,6 +137,11 @@
         "Nextcloud is not answering HTTP health probes ({{ $labels.instance }})"
         ''probe_success{job="blackbox",app="nextcloud"} == 0'')
     ])
+    ++ (lib.optionals hl.rustical.enable [
+      (mkRule "RusticalDown" "urgent" "RustiCal is down"
+        "RustiCal is not answering HTTP health probes ({{ $labels.instance }})"
+        ''probe_success{job="blackbox",app="rustical"} == 0'')
+    ])
     ++ (lib.optionals hl.immich.enable [
       (mkRule "ImmichDown" "urgent" "Immich is down"
         "Immich is not answering HTTP health probes ({{ $labels.instance }})"
@@ -765,6 +770,15 @@ in {
             {
               targets = ["http://127.0.0.1:${toString hl.nextcloud.port}/status.php"];
               labels.app = "nextcloud";
+              labels.host = localHost;
+            }
+          ]
+          ++ lib.optionals hl.rustical.enable [
+            {
+              # /ping is the unauthenticated liveness endpoint; probed on the
+              # loopback port rather than through Caddy.
+              targets = ["http://127.0.0.1:${toString hl.rustical.port}/ping"];
+              labels.app = "rustical";
               labels.host = localHost;
             }
           ]

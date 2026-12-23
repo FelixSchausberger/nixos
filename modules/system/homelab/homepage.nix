@@ -213,14 +213,14 @@
     {
       "Service backups" = {
         icon = "mdi-database-arrow-down";
-        description = "Last success · dumps 13:40, archive 14:10";
+        description = "Last success · dumps 13:40, rustical 14:00, archive 14:10";
         widget = {
           type = "prometheusmetric";
           url = local hl.monitoring.prometheusPort;
           refreshInterval = 60000;
           metrics = [
             # min() reports the laggard: each database is its own route.
-            (backupAge "PostgreSQL" ''min(backup_last_success_timestamp_seconds{host="${config.networking.hostName}",route=~"postgres-.*"})'')
+            (backupAge "Databases" ''min(backup_last_success_timestamp_seconds{host="${config.networking.hostName}",route=~"postgres-.*|rustical"})'')
             (backupAge "Zigbee" ''backup_last_success_timestamp_seconds{host="${config.networking.hostName}",route="zigbee"}'')
             (backupAge "Archive" ''backup_last_success_timestamp_seconds{host="${config.networking.hostName}",route="archive"}'')
             (backupAge "Off-site" ''min(backup_last_success_timestamp_seconds{host="desktop",route=~"archive-pull|vault-dr-pull"})'')
@@ -238,7 +238,7 @@
           refreshInterval = 60000;
           metrics = [
             (backupFailures "ZFS" ''host="${config.networking.hostName}",name=~"(sanoid|syncoid-.*)[.]service"'')
-            (backupFailures "Services" ''host="${config.networking.hostName}",name=~"(postgresqlBackup-.*|zigbee2mqtt-db-backup|archive-app-sync)[.]service"'')
+            (backupFailures "Services" ''host="${config.networking.hostName}",name=~"(postgresqlBackup-.*|zigbee2mqtt-db-backup|archive-app-sync|rustical-backup)[.]service"'')
             # Desktop series exist only while the PC is on, so this reads "-"
             # when it is off rather than claiming a failure.
             (backupFailures "Off-site" ''host="desktop",name=~"(archive-pull|vaultwarden-dr-pull|vaultwarden-dr-generate)[.]service"'')
@@ -851,6 +851,19 @@
           # /alive is unauthenticated liveness; the probe hits the Rocket
           # loopback port, not the Serve front.
           siteMonitor = "${local config.services.vaultwarden.config.ROCKET_PORT}/alive";
+        };
+      }
+    ]
+    ++ lib.optionals hl.rustical.enable [
+      {
+        "RustiCal" = {
+          icon = "mdi-calendar";
+          # Host-only public vhost; the frontend is the token/collection UI.
+          href = svc "dav" "/frontend";
+          description = "Calendar & Contacts";
+          # /ping is RustiCal's unauthenticated liveness endpoint (returns
+          # "Pong!"); the probe hits the loopback port, not Caddy.
+          siteMonitor = "${local hl.rustical.port}/ping";
         };
       }
     ]

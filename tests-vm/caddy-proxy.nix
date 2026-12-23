@@ -160,6 +160,16 @@
             default = ports.nextcloud;
           };
         };
+        rustical = {
+          enable = lib.mkOption {
+            type = lib.types.bool;
+            default = true;
+          };
+          port = lib.mkOption {
+            type = lib.types.port;
+            default = ports.rustical;
+          };
+        };
         calibreWeb = {
           enable = lib.mkOption {
             type = lib.types.bool;
@@ -233,6 +243,11 @@
         # http:// prefix forces HTTP-only listener — required in test VMs
         # where Tailscale is not available for TLS certificate provisioning.
         tailnetDomain = "http://m920q.test.local";
+        # RustiCal serves root-absolute paths and is exposed only as
+        # dav.<publicDomain>; this VM exercises the MagicDNS path layout, so
+        # the expose toggle stays off (the module asserts publicDomain when
+        # enabled). tests/homelab-port-sync checks the public dav vhost.
+        rustical = false;
       };
     };
   };
@@ -269,6 +284,11 @@
 
     # 6. Test the Calibre-Web script-name route forwards X-Script-Name
     machine.succeed("curl -s -H 'Host: m920q.test.local' http://127.0.0.1/books/ | grep -q 'script-name=/books'")
+
+    # 6b. RustiCal cannot run under a subpath (root-absolute CalDAV/frontend
+    # URLs), so the MagicDNS layout exposes no /dav route; the request falls
+    # through to the Immich catch-all instead of a broken proxy.
+    machine.succeed("curl -s -H 'Host: m920q.test.local' http://127.0.0.1/dav/ | grep -q 'Mock Immich Response'")
 
     # 7. Verify Caddy is serving on port 80
     machine.succeed("curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/ | grep -q '200'")

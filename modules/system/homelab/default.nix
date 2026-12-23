@@ -18,6 +18,7 @@
     ./ntfy.nix
     ./octoprint.nix
     ./opencode-web.nix
+    ./rustical.nix
     ./samba.nix
     ./smart-home.nix
     ./syncthing-vault.nix

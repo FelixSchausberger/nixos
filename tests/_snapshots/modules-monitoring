@@ -49,11 +49,16 @@
     "garmin"
   ];
   loki_scrape_enabled = true;
-  rule_count = 57;
+  rule_count = 58;
   rules = [
     {
       alert = "NextcloudDown";
       expr = "probe_success{job=\"blackbox\",app=\"nextcloud\"} == 0";
+      priority = "urgent";
+    }
+    {
+      alert = "RusticalDown";
+      expr = "probe_success{job=\"blackbox\",app=\"rustical\"} == 0";
       priority = "urgent";
     }
     {
