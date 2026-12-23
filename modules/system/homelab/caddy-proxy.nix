@@ -151,13 +151,15 @@
   # instead of four matching blocks below.
   #
   #   port  loopback upstream
-  #   path  prefix in the MagicDNS layout; null = catch-all at the root
+  #   path  prefix in the MagicDNS layout; null = no MagicDNS path route
+  #         (Immich owns the root catch-all, RustiCal is public-host only)
   #   host  subdomain in the publicDomain layout; null = not public
   #   mode  how the prefix reaches the upstream:
   #           keep         prefix kept (the app mounts its own base URL)
   #           strip        prefix stripped by handle_path
   #           script-name  prefix stripped, forwarded as X-Script-Name
   #           root         catch-all reverse_proxy (Immich only)
+  #           host-only    public vhost only, requires path = null (RustiCal)
   serviceDefs = {
     immich = {
       enable = hl.immich.enable;
@@ -198,6 +200,16 @@
       host = "cloud";
       mode = "strip";
       description = "<tailnetDomain>/nextcloud, or cloud.<publicDomain>";
+    };
+    rustical = {
+      enable = hl.rustical.enable;
+      port = hl.rustical.port;
+      # Root-absolute CalDAV/frontend URLs and redirects: no subpath can work,
+      # so only the public host vhost is generated (see the assertion below).
+      path = null;
+      host = "dav";
+      mode = "host-only";
+      description = "dav.<publicDomain> only (root-absolute paths; no MagicDNS path route)";
     };
     calibreWeb = {
       enable = hl.calibreWeb.enable;
@@ -286,6 +298,15 @@ in {
         message = "caddyProxy.${name} requires modules.system.homelab.${name}.enable = true";
       })
       serviceDefs
+      ++ [
+        {
+          # RustiCal serves root-absolute paths (frontend assets,
+          # /.well-known redirects, CalDAV/CardDAV, Nextcloud login flow), so
+          # the MagicDNS path layout would generate a broken /dav route.
+          assertion = !cfg.rustical || public;
+          message = "caddyProxy.rustical requires caddyProxy.publicDomain: RustiCal serves root-absolute paths and cannot run under a MagicDNS subpath";
+        }
+      ]
       ++ lib.optionals public [
         {
           assertion = cfg.acmeEmail != null;

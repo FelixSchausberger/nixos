@@ -43,6 +43,7 @@ in {
   jellyfin_enabled = config.modules.system.homelab.jellyfin.enable;
   navidrome_enabled = config.modules.system.homelab.navidrome.enable;
   nextcloud_enabled = config.modules.system.homelab.nextcloud.enable;
+  rustical_enabled = config.modules.system.homelab.rustical.enable;
   caddy_proxy_enabled = config.modules.system.homelab.caddyProxy.enable;
   homepage_enabled = config.modules.system.homelab.homepage.enable;
   ntfy_enabled = config.modules.system.homelab.ntfy.enable;

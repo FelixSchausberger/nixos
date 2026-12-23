@@ -9,6 +9,7 @@
   grafana = 3001; # modules/system/homelab/monitoring.nix
   adguard = 3000; # modules/system/homelab/adguardhome.nix
   nextcloud = 8081; # modules/system/homelab/nextcloud.nix
+  rustical = 8088; # modules/system/homelab/rustical.nix
   homepage = 3002; # modules/system/homelab/homepage.nix
   homeAssistant = 8123; # modules/system/homelab/smart-home.nix
   zigbee2mqtt = 8085; # modules/system/homelab/smart-home.nix

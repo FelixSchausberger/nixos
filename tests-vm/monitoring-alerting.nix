@@ -77,6 +77,16 @@
             default = 8080;
           };
         };
+        rustical = {
+          enable = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
+          };
+          port = lib.mkOption {
+            type = lib.types.port;
+            default = 8088;
+          };
+        };
         backup.enable = lib.mkOption {
           type = lib.types.bool;
           default = false;

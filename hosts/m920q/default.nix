@@ -843,6 +843,7 @@ in {
         "grafana.schausberger.dev" = "100.105.37.12";
         "adguard.schausberger.dev" = "100.105.37.12";
         "cloud.schausberger.dev" = "100.105.37.12";
+        "dav.schausberger.dev" = "100.105.37.12";
         "books.schausberger.dev" = "100.105.37.12";
         "home.schausberger.dev" = "100.105.37.12";
       };
@@ -956,6 +957,11 @@ in {
             maxAge = "26h";
             description = "archive app mirror";
           };
+          rustical = {
+            unit = "rustical-backup";
+            maxAge = "26h";
+            description = "RustiCal SQLite backup";
+          };
           vault-dr = {
             unit = "vaultwarden-dr-generate";
             maxAge = "100d";
@@ -1026,6 +1032,7 @@ in {
       openFirewall = true;
       dataPath = "/per/mnt/data/services/nextcloud";
     };
+    rustical.enable = true;
     caddyProxy = {
       enable = true;
       tailnetDomain = tailnetFqdn;
