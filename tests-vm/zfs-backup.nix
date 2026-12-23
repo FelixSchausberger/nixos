@@ -27,13 +27,18 @@ _: {
           yearly = 1;
           recursive = false;
         };
-        # Every syncoid target needs a policy; the module asserts it.
+        # Every syncoid target needs a policy; the module asserts it. Replica
+        # targets are prune-only: sanoid must not create its own autosnap_*
+        # snapshots there, or a same-named snapshot with a different GUID
+        # blocks `zfs receive -F` ("destination already exists").
         "bpool/backup/data" = {
           hourly = 0;
           daily = 0;
           weekly = 0;
           monthly = 12;
           yearly = 0;
+          autosnap = false;
+          autoprune = true;
         };
       };
       syncoidCommands = {
@@ -73,16 +78,48 @@ _: {
     snapshots = machine.succeed("zfs list -t snapshot")
     assert "dpool/data@autosnap" in snapshots, f"Expected snapshot not found: {snapshots}"
 
-    # 6. Verify at least one sanoid snapshot exists
+    # 6. Verify at least one sanoid snapshot exists on the source
     snap_count = machine.succeed("zfs list -t snapshot -o name | grep -c 'dpool/data@autosnap_'")
     assert int(snap_count) >= 1, f"Expected at least 1 snapshot, got {snap_count}"
+
+    # Replica targets are prune-only: sanoid must not create its own autosnap_*
+    # snapshots there, or a same-named snapshot with a different GUID blocks
+    # `zfs receive -F` ("destination already exists").
+    target_snaps = machine.succeed("zfs list -H -t snapshot -o name bpool/backup/data")
+    assert "@autosnap_" not in target_snaps, f"Replica target created autosnap snapshots: {target_snaps}"
+
+    # The target keeps its pruning policy alongside autosnap = false.
+    sections = {}
+    current = None
+    for line in machine.succeed("cat /etc/sanoid/sanoid.conf").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            current = line[1:-1]
+            sections[current] = {}
+        elif "=" in line and current is not None:
+            key, value = line.split("=", 1)
+            sections[current][key.strip()] = value.strip()
+    target_conf = sections.get("bpool/backup/data", {})
+    assert target_conf.get("autosnap") == "false", f"Target autosnap not disabled: {target_conf}"
+    assert target_conf.get("autoprune") == "true", f"Target autoprune not retained: {target_conf}"
+    assert target_conf.get("monthly") == "12", f"Target retention missing: {target_conf}"
+
+    # 7. Replication still succeeds after source autosnap snapshots exist, and
+    # new data arrives incrementally.
+    machine.succeed("echo 'post-snapshot change' > /dpool/data/after_snapshot.txt")
+    machine.succeed("systemctl start --wait syncoid-dpool-to-bpool.service")
 
     # Ensure dataset is mounted after replication
     machine.succeed("zfs mount -a")
 
-    # 7. Verify replicated dataset exists and data is intact
+    # 8. Verify replicated dataset exists and data is intact
     machine.succeed("test -f /bpool/backup/data/important.txt")
     content = machine.succeed("cat /bpool/backup/data/important.txt")
     assert "homelab secret data" in content, f"Replication content mismatch: {content}"
+    machine.succeed("test -f /bpool/backup/data/after_snapshot.txt")
+    new_content = machine.succeed("cat /bpool/backup/data/after_snapshot.txt")
+    assert "post-snapshot change" in new_content, f"Second replication content mismatch: {new_content}"
   '';
 }

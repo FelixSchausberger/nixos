@@ -433,12 +433,17 @@ in {
     sanoidDatasets."bpool/desktop/games" = {
       # Each game snapshot pins the depots Steam replaced. Six monthlies
       # keep a restore point beyond the current update cycle without
-      # letting a year of updates pin the backup disk.
+      # letting a year of updates pin the backup disk. Prune-only: sanoid
+      # must not create its own autosnap_* snapshots on this syncoid target,
+      # or a same-named snapshot with a different GUID blocks `zfs receive -F`
+      # ("destination already exists").
       hourly = 0;
       daily = 0;
       weekly = 0;
       monthly = 6;
       yearly = 0;
+      autosnap = false;
+      autoprune = true;
     };
     syncoidCommands = {
       "desktop-home-to-bpool" = {
