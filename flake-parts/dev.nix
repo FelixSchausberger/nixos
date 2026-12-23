@@ -725,15 +725,13 @@
         # extension tree, leaving the browser unit in a restart loop.
         media-kiosk-profile-seed = let
           fixture = pkgs.runCommand "media-kiosk-profile-seed-fixture" {} ''
-            mkdir -p $out/chrome $out/extensions
+            mkdir -p $out/extensions
             printf 'user_pref("kiosk.fixture", true);\n' > $out/user.js
-            printf '#navigator-toolbox { display: none; }\n' > $out/chrome/userChrome.css
             printf 'fixture extension\n' > $out/extensions/uBlock0@raymondhill.net.xpi
             : > $out/.keep
           '';
           seed = pkgs.callPackage ../modules/home/gui/media-kiosk-seed.nix {
             userJs = "${fixture}/user.js";
-            userChrome = "${fixture}/chrome/userChrome.css";
             extensions = "${fixture}/extensions";
           };
         in
@@ -748,24 +746,22 @@
             mkdir -p "$profile/chrome" "$profile/extensions"
             ln -s ${fixture}/user.js "$profile/user.js"
             ln -s ${fixture}/.keep "$profile/.keep"
-            ln -s ${fixture}/chrome/userChrome.css "$profile/chrome/userChrome.css"
             ln -s ${fixture}/extensions/uBlock0@raymondhill.net.xpi "$profile/extensions/uBlock0@raymondhill.net.xpi"
             chmod 0555 "$profile/extensions"
             HOME=$seeded $seed
             test -L "$profile/user.js"
             test -L "$profile/.keep"
-            test -L "$profile/chrome/userChrome.css"
-            test -L "$profile/extensions/uBlock0@raymondhill.net.xpi"
             test "$(stat -c %a "$profile/extensions")" = 555
 
             # 2. A profile the persistence mount emptied: the seed populates it
-            #    from the store paths and exits 0.
+            #    from the store paths and exits 0. Chrome CSS is seeded by the
+            #    Zenppuccin seed instead.
             fresh=$TMPDIR/fresh
             profile=$fresh/.config/zen/kiosk
             mkdir -p "$profile"
             HOME=$fresh $seed
             cmp ${fixture}/user.js "$profile/user.js"
-            cmp ${fixture}/chrome/userChrome.css "$profile/chrome/userChrome.css"
+            test ! -e "$profile/chrome/userChrome.css"
             cmp ${fixture}/extensions/uBlock0@raymondhill.net.xpi "$profile/extensions/uBlock0@raymondhill.net.xpi"
             test -e "$profile/.keep"
 
@@ -776,6 +772,172 @@
             HOME=$fresh $seed
             grep -q kiosk.local "$profile/user.js"
             test -L "$profile/extensions/uBlock0@raymondhill.net.xpi"
+
+            touch $out
+          '';
+
+        # The Zenppuccin theme files must be real copies in each profile:
+        # about: pages run sandboxed and cannot follow store symlinks. The seed
+        # replaces Home Manager links, prunes stale theme files and leaves
+        # identical files untouched so reruns are a no-op.
+        zenppuccin-profile-seed = let
+          inherit (inputs.nixpkgs) lib;
+          zenppuccin = import ../lib/zenppuccin.nix;
+          userChrome = pkgs.writeText "zenppuccin-test-userChrome.css" ''
+            ${zenppuccin.imports.userChrome}
+
+            #navigator-toolbox { display: none; }
+          '';
+          userContent = pkgs.writeText "zenppuccin-test-userContent.css" ''
+            ${zenppuccin.imports.userContent}
+          '';
+          seed = pkgs.callPackage ../modules/home/gui/browsers/zenppuccin-seed.nix {
+            profile = ".config/zen/default";
+            theme = inputs.zenppuccin;
+            inherit (zenppuccin) cssFiles;
+            inherit userChrome userContent;
+          };
+        in
+          pkgs.runCommand "zenppuccin-profile-seed-test" {} ''
+            set -euo pipefail
+            seed=${seed}/bin/zenppuccin-profile-seed
+            userChrome=${userChrome}
+            userContent=${userContent}
+
+            # 1. Empty profile: real non-symlink files with the generated top
+            #    level CSS and every pinned theme file.
+            home=$TMPDIR/home
+            profile=$home/.config/zen/default
+            HOME=$home $seed
+            test -f "$profile/chrome/userChrome.css"
+            test ! -L "$profile/chrome/userChrome.css"
+            cmp "$userChrome" "$profile/chrome/userChrome.css"
+            test -f "$profile/chrome/userContent.css"
+            test ! -L "$profile/chrome/userContent.css"
+            cmp "$userContent" "$profile/chrome/userContent.css"
+            ${lib.concatMapStrings (rel: ''
+                f="$profile/chrome/zenppuccin/${rel}"
+                test -f "$f"
+                test ! -L "$f"
+                cmp ${inputs.zenppuccin + "/${rel}"} "$f"
+              '')
+              zenppuccin.cssFiles}
+
+            # 2. A rerun is a no-op: inodes and contents stay unchanged.
+            before=$(find "$profile" -type f -printf '%P %i\n' | sort)
+            HOME=$home $seed
+            after=$(find "$profile" -type f -printf '%P %i\n' | sort)
+            test "$before" = "$after"
+
+            # 3. Home Manager symlinks are replaced by real copies and stale
+            #    theme files are pruned.
+            home2=$TMPDIR/home2
+            profile=$home2/.config/zen/default
+            mkdir -p "$profile/chrome/zenppuccin"
+            ln -s "$userChrome" "$profile/chrome/userChrome.css"
+            ln -s "$userContent" "$profile/chrome/userContent.css"
+            printf 'stale\n' > "$profile/chrome/zenppuccin/stale.css"
+            HOME=$home2 $seed
+            test ! -L "$profile/chrome/userChrome.css"
+            cmp "$userChrome" "$profile/chrome/userChrome.css"
+            test ! -L "$profile/chrome/userContent.css"
+            cmp "$userContent" "$profile/chrome/userContent.css"
+            test ! -e "$profile/chrome/zenppuccin/stale.css"
+
+            touch $out
+          '';
+
+        # The Windows deploy helper discovers profiles only from profiles.ini
+        # (honouring IsRelative and skipping missing directories), writes real
+        # copies over symlinks, preserves custom CSS and user.js lines around
+        # its managed import/block, never touches prefs.js or unlisted
+        # profiles, warns without removing a Sine-installed copy, and changes
+        # nothing on a rerun.
+        zenppuccin-windows-deploy =
+          pkgs.runCommand "zenppuccin-windows-deploy-test" {
+            nativeBuildInputs = [pkgs.python3];
+          } ''
+            set -euo pipefail
+            stage=$TMPDIR/stage
+            mkdir -p "$stage/theme/theme"
+            printf '/* chrome */\n' > "$stage/theme/userChrome.css"
+            printf '/* content */\n' > "$stage/theme/userContent.css"
+            printf '/* mocha */\n' > "$stage/theme/theme/mocha.css"
+            printf '/* tokens */\n' > "$stage/theme/theme/tokens.css"
+            printf '@import "zenppuccin/userChrome.css";\n' > "$stage/userChrome.import"
+            printf '@import "zenppuccin/userContent.css";\n' > "$stage/userContent.import"
+            printf 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);\nuser_pref("zenppuccin.accent", "mauve");\n' > "$stage/user.prefs.js"
+
+            zen=$TMPDIR/zen
+            rel=$zen/Profiles/abc.default
+            back=$zen/Profiles/def.default
+            absolute=$TMPDIR/absolute-profile
+            unlisted=$zen/Profiles/unlisted
+            mkdir -p "$rel/chrome/zenppuccin" "$rel/chrome/sine-mods/zenppuccin" "$back/chrome" "$absolute" "$unlisted"
+            printf 'user_pref("keep", true);\n' > "$rel/user.js"
+            printf 'user_pref("prefs.marker", true);\n' > "$rel/prefs.js"
+            printf 'stale\n' > "$rel/chrome/zenppuccin/stale.css"
+            printf '/* custom */\nbody { color: red; }\n' > "$rel/chrome/userChrome.css"
+            printf 'body { color: blue; }\n' > "$rel/chrome/custom-target.css"
+            ln -s "$rel/chrome/custom-target.css" "$rel/chrome/userContent.css"
+            printf 'user_pref("keep", true);\n// BEGIN zenppuccin managed block (NixOS)\nuser_pref("old", 1);\n// END zenppuccin managed block (NixOS)\n' > "$back/user.js"
+            printf '/* old */\n' > "$back/chrome/userChrome.css"
+            printf 'user_pref("unlisted", true);\n' > "$unlisted/prefs.js"
+            cat > "$zen/profiles.ini" <<EOF
+            [Profile0]
+            Name=Default
+            IsRelative=1
+            Path=Profiles/abc.default
+            Default=1
+
+            [Profile1]
+            Name=Backslash
+            IsRelative=1
+            Path=Profiles\\def.default
+
+            [Profile2]
+            Name=Absolute
+            IsRelative=0
+            Path=$absolute
+
+            [Profile3]
+            Name=Missing
+            IsRelative=1
+            Path=Profiles/missing
+            EOF
+            python3 ${../modules/home/tui/zenppuccin-windows-deploy.py} "$stage" "$zen" 2>"$TMPDIR/err"
+
+            grep -q 'sine-mods/zenppuccin already exists' "$TMPDIR/err"
+            test -d "$rel/chrome/sine-mods/zenppuccin"
+            test ! -e "$rel/chrome/zenppuccin/stale.css"
+            test -f "$rel/chrome/zenppuccin/theme/mocha.css"
+            test ! -L "$rel/chrome/zenppuccin/userChrome.css"
+            test ! -L "$rel/chrome/userChrome.css"
+            grep -q '^@import "zenppuccin/userChrome.css";$' "$rel/chrome/userChrome.css"
+            grep -q 'body { color: red; }' "$rel/chrome/userChrome.css"
+            test ! -L "$rel/chrome/userContent.css"
+            grep -q '^@import "zenppuccin/userContent.css";$' "$rel/chrome/userContent.css"
+            grep -q 'body { color: blue; }' "$rel/chrome/userContent.css"
+            grep -q 'user_pref("keep", true);' "$rel/user.js"
+            grep -q 'user_pref("zenppuccin.accent", "mauve");' "$rel/user.js"
+            test "$(grep -c 'BEGIN zenppuccin' "$rel/user.js")" -eq 1
+            cmp "$rel/prefs.js" <(printf 'user_pref("prefs.marker", true);\n')
+            test ! -e "$unlisted/chrome"
+            test ! -e "$zen/Profiles/missing"
+            test -f "$absolute/chrome/zenppuccin/theme/tokens.css"
+            test -f "$back/chrome/zenppuccin/theme/mocha.css"
+            grep -q '^@import "zenppuccin/userChrome.css";$' "$back/chrome/userChrome.css"
+            grep -q '/\* old \*/' "$back/chrome/userChrome.css"
+            grep -q 'user_pref("keep", true);' "$back/user.js"
+            ! grep -q 'user_pref("old", 1);' "$back/user.js"
+            test "$(grep -c 'BEGIN zenppuccin' "$back/user.js")" -eq 1
+
+            before=$(find "$zen" "$absolute" -type f -printf '%p %i\n' | sort)
+            python3 ${../modules/home/tui/zenppuccin-windows-deploy.py} "$stage" "$zen" 2>/dev/null
+            after=$(find "$zen" "$absolute" -type f -printf '%p %i\n' | sort)
+            test "$before" = "$after"
+            test "$(grep -c 'zenppuccin managed import' "$rel/chrome/userChrome.css")" -eq 1
+            test "$(grep -c 'zenppuccin managed import' "$rel/chrome/userContent.css")" -eq 1
 
             touch $out
           '';

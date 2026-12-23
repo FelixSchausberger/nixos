@@ -316,6 +316,13 @@
       url = "github:danth/stylix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Zenppuccin theme CSS and preference defaults for Zen Browser, consumed as
+    # plain source files rather than a flake. The version is pinned by the lock;
+    # bump explicitly with `nix flake update zenppuccin`.
+    zenppuccin = {
+      url = "github:avodahrwx/zenppuccin";
+      flake = false;
+    };
   };
 
   outputs = inputs:

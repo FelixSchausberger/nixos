@@ -24,21 +24,47 @@
 
   kioskProfile = "${config.xdg.configHome}/zen/kiosk";
 
+  zenppuccin = import ../../../lib/zenppuccin.nix;
+
+  # --new-window must produce a chromeless top-level window for Cinejoy,
+  # which refuses iframes. Kiosk mode already hides the chrome for the shell;
+  # this CSS covers the app windows opened by kiosk-open.
+  kioskUserChromeCss = pkgs.writeText "zen-kiosk-userChrome.css" ''
+    ${zenppuccin.imports.userChrome}
+
+    #navigator-toolbox {
+      display: none !important;
+    }
+  '';
+
+  kioskUserContentCss = pkgs.writeText "zen-kiosk-userContent.css" ''
+    ${zenppuccin.imports.userContent}
+  '';
+
   # nixpkgs' Jellyfin module has no port option and keeps upstream 8096; the
   # system module hardcodes the same constant for the preview client.
   jellyfinPort = 8096;
 
   # The kiosk profile is persisted, and the switch that installs its
   # persistence mount starts the mount after Home Manager has written the
-  # declarative profile, which hides user.js, the chrome CSS and the uBlock XPI
-  # behind an empty directory. The seed fills the missing entries from the Home
-  # Manager store paths before every browser start so a deploy (or a boot)
-  # always has the same profile. Firefox keeps cookies, logins and storage in
-  # the mounted directory untouched.
+  # declarative profile, which hides user.js and the uBlock XPI behind an
+  # empty directory. The seed fills the missing entries from the Home Manager
+  # store paths before every browser start so a deploy (or a boot) always has
+  # the same profile. Firefox keeps cookies, logins and storage in the mounted
+  # directory untouched.
   seedProfile = pkgs.callPackage ./media-kiosk-seed.nix {
     userJs = config.home.file."${kioskProfile}/user.js".source;
-    userChrome = config.home.file."${kioskProfile}/chrome/userChrome.css".source;
     extensions = config.home.file."${kioskProfile}/extensions".source;
+  };
+
+  # Zenppuccin needs real CSS copies rather than store symlinks (about: pages
+  # run sandboxed), so the theme seed writes them directly into the profile.
+  seedZenppuccin = pkgs.callPackage ./browsers/zenppuccin-seed.nix {
+    profile = ".config/zen/kiosk";
+    theme = inputs.zenppuccin;
+    inherit (zenppuccin) cssFiles;
+    userChrome = kioskUserChromeCss;
+    userContent = kioskUserContentCss;
   };
 
   # Jellyfin keeps its web session in localStorage and has no cookie or URL
@@ -72,53 +98,46 @@ in {
     # viewport (black bars on the projector) and breaks media layouts, and
     # loopback HTTP would be upgraded by HTTPS-Only mode. Autoplay is allowed
     # because Jellyfin's next-episode flow expects it.
-    settings = {
-      "browser.startup.homepage" = kioskUrl;
-      "browser.startup.page" = 1;
-      "browser.aboutwelcome.enabled" = false;
-      "browser.shell.checkDefaultBrowser" = false;
-      "browser.sessionstore.resume_from_crash" = false;
-      "browser.sessionstore.max_resumed_crashes" = 0;
-      "browser.tabs.warnOnClose" = false;
-      "browser.link.open_newwindow" = 2;
-      "browser.link.open_newwindow.restriction" = 0;
-      "browser.uidensity" = 1;
-      "browser.fullscreen.autohide" = true;
-      "startup.homepage_welcome_url" = "";
-      "startup.homepage_welcome_url.additional" = "";
-      "zen.welcome.enabled" = false;
-      "zen.onboarding.enabled" = false;
-      "privacy.resistFingerprinting" = false;
-      "privacy.resistFingerprinting.letterboxing" = false;
-      "dom.security.https_only_mode" = false;
-      "media.autoplay.default" = 0;
-      "media.autoplay.blocking_policy" = 0;
-      "media.hardware-video-decoding.enabled" = true;
-      "full-screen-api.warning.timeout" = 0;
-      "full-screen-api.transition-duration.enter" = "0 0";
-      "full-screen-api.transition-duration.leave" = "0 0";
-      "ui.systemUsesDarkTheme" = 1;
-      "layout.css.prefers-color-scheme.content-override" = 0;
-      "gfx.webrender.all" = true;
-      "widget.dmabuf.force-enabled" = true;
-      "toolkit.legacyUserProfileCustomizations.stylesheets" = true;
-      # uBlock ships as an XPI in the profile's extensions directory, which
-      # Firefox installs disabled unless the profile opts out of the sideload
-      # auto-disable scopes. Kiosk mode has no add-on manager to approve it.
-      # A profile that already recorded the disabled state keeps it across
-      # rescans, so extensions.json and addonStartup.json.lz4 have to be
-      # dropped once for the pref to take effect.
-      "extensions.autoDisableScopes" = 0;
-    };
-
-    # --new-window must produce a chromeless top-level window for Cinejoy,
-    # which refuses iframes. Kiosk mode already hides the chrome for the shell;
-    # this CSS covers the app windows opened by kiosk-open.
-    userChrome = ''
-      #navigator-toolbox {
-        display: none !important;
-      }
-    '';
+    settings =
+      zenppuccin.prefs
+      // {
+        "browser.startup.homepage" = kioskUrl;
+        "browser.startup.page" = 1;
+        "browser.aboutwelcome.enabled" = false;
+        "browser.shell.checkDefaultBrowser" = false;
+        "browser.sessionstore.resume_from_crash" = false;
+        "browser.sessionstore.max_resumed_crashes" = 0;
+        "browser.tabs.warnOnClose" = false;
+        "browser.link.open_newwindow" = 2;
+        "browser.link.open_newwindow.restriction" = 0;
+        "browser.uidensity" = 1;
+        "browser.fullscreen.autohide" = true;
+        "startup.homepage_welcome_url" = "";
+        "startup.homepage_welcome_url.additional" = "";
+        "zen.welcome.enabled" = false;
+        "zen.onboarding.enabled" = false;
+        "privacy.resistFingerprinting" = false;
+        "privacy.resistFingerprinting.letterboxing" = false;
+        "dom.security.https_only_mode" = false;
+        "media.autoplay.default" = 0;
+        "media.autoplay.blocking_policy" = 0;
+        "media.hardware-video-decoding.enabled" = true;
+        "full-screen-api.warning.timeout" = 0;
+        "full-screen-api.transition-duration.enter" = "0 0";
+        "full-screen-api.transition-duration.leave" = "0 0";
+        "ui.systemUsesDarkTheme" = 1;
+        "layout.css.prefers-color-scheme.content-override" = 0;
+        "gfx.webrender.all" = true;
+        "widget.dmabuf.force-enabled" = true;
+        "toolkit.legacyUserProfileCustomizations.stylesheets" = true;
+        # uBlock ships as an XPI in the profile's extensions directory, which
+        # Firefox installs disabled unless the profile opts out of the sideload
+        # auto-disable scopes. Kiosk mode has no add-on manager to approve it.
+        # A profile that already recorded the disabled state keeps it across
+        # rescans, so extensions.json and addonStartup.json.lz4 have to be
+        # dropped once for the pref to take effect.
+        "extensions.autoDisableScopes" = 0;
+      };
   };
 
   # Opens a service in a new window of the kiosk profile. The system API calls
@@ -134,9 +153,9 @@ in {
 
   # niri-session.target guarantees WAYLAND_DISPLAY, exactly like the uxplay
   # service. The browser is not restarted on deploy (Home Manager only reloads
-  # units); a comin switch therefore leaves a running kiosk untouched. The two
-  # pre-start steps seed the profile and refresh the Jellyfin web session
-  # before Zen opens the profile.
+  # units); a comin switch therefore leaves a running kiosk untouched. The
+  # pre-start steps seed the profile and theme, then refresh the Jellyfin web
+  # session before Zen opens the profile.
   systemd.user.services.media-kiosk-browser = {
     Unit = {
       Description = "Projector media kiosk browser (Zen)";
@@ -153,6 +172,7 @@ in {
     Service = {
       ExecStartPre = [
         (lib.getExe seedProfile)
+        (lib.getExe seedZenppuccin)
         (lib.getExe jellyfinSession)
       ];
       ExecStart = "${zen}/bin/zen-beta -P kiosk --kiosk ${kioskUrl}";

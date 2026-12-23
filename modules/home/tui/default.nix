@@ -35,6 +35,7 @@ in {
     ./spotify-player.nix # Terminal-based Spotify client with full feature parity
     ./typix.nix # Typst: A markup-based typesetting system
     ./windows-terminal.nix # Windows Terminal settings deployment to Windows
+    ./zenppuccin-windows.nix # Zenppuccin theme deployment to Windows Zen profiles
     ./zellij.nix # Terminal multiplexer with modern features
     ./zellij-client-reap.nix # Detach attach clients whose transport died
     ./zellij-quota-bridge.nix # Push OpenCode Go quota into the zjstatus bar

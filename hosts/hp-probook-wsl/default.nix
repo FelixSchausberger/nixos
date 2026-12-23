@@ -351,6 +351,9 @@ in {
       # Deploy Windows Terminal settings (incl. dssh profile) to the Windows side
       tui.windows-terminal.enable = true;
 
+      # Deploy the Zenppuccin theme to every existing Windows Zen profile
+      tui.windows-zenppuccin.enable = true;
+
       # The Windows Rex client runs actions from its own bundled server, so
       # the same init.lua is copied to %AppData%\rex\init.lua from this host.
       tui.rex.windowsClient.enable = true;

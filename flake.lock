@@ -1563,7 +1563,8 @@
         "yazi-mount": "yazi-mount",
         "yazi-plugins": "yazi-plugins",
         "yazi-starship": "yazi-starship",
-        "zen-browser": "zen-browser"
+        "zen-browser": "zen-browser",
+        "zenppuccin": "zenppuccin"
       }
     },
     "rust-analyzer-src": {
@@ -2241,6 +2242,22 @@
       "original": {
         "owner": "0xc000022070",
         "repo": "zen-browser-flake",
+        "type": "github"
+      }
+    },
+    "zenppuccin": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797992402,
+        "narHash": "sha256-Lvc2xzLRWXVx+09gmpgdfULYd+/XDhIMXMTuQBaIPLo=",
+        "owner": "avodahrwx",
+        "repo": "zenppuccin",
+        "rev": "4a9930e72b82e1df483e5aaa4f1e987a42887b19",
+        "type": "github"
+      },
+      "original": {
+        "owner": "avodahrwx",
+        "repo": "zenppuccin",
         "type": "github"
       }
     }
