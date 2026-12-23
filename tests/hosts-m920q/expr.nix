@@ -44,6 +44,7 @@ in {
   navidrome_enabled = config.modules.system.homelab.navidrome.enable;
   nextcloud_enabled = config.modules.system.homelab.nextcloud.enable;
   rustical_enabled = config.modules.system.homelab.rustical.enable;
+  dufs_enabled = config.modules.system.homelab.dufs.enable;
   caddy_proxy_enabled = config.modules.system.homelab.caddyProxy.enable;
   homepage_enabled = config.modules.system.homelab.homepage.enable;
   ntfy_enabled = config.modules.system.homelab.ntfy.enable;
@@ -105,6 +106,69 @@ in {
   # directory.
   archive_sync_requires_child_mount =
     builtins.elem "per-mnt-backup-archive.mount" config.systemd.services.archive-app-sync.requires;
+
+  # dufs front for the data share: dedicated service user in the sambashare
+  # group, group-writable umask so Nextcloud/Samba/Syncthing keep sharing the
+  # tree, `.zfs` masked in the unit namespace instead of relying on `hidden`,
+  # and the read-only paths enforced both in DUFS_AUTH and the mount
+  # namespace.
+  dufs_unit = let
+    svc = config.systemd.services.dufs;
+    dataPath = config.modules.system.homelab.dufs.dataPath;
+    auth = config.sops.templates."dufs/env".content;
+  in {
+    user = svc.serviceConfig.User;
+    group = svc.serviceConfig.Group;
+    umask = svc.serviceConfig.UMask;
+    serve_path = toString config.services.dufs.servePath;
+    bind = config.services.dufs.bindAddresses;
+    port = config.services.dufs.port;
+    masks_zfs = builtins.elem "${dataPath}/.zfs" svc.serviceConfig.InaccessiblePaths;
+    readonly_paths =
+      builtins.all (p: builtins.elem p svc.serviceConfig.ReadOnlyPaths) [
+        "${dataPath}/notes"
+        "${dataPath}/backups"
+        "${dataPath}/services/vaultwarden-dr"
+      ];
+    requires_data_mount = builtins.elem dataPath svc.unitConfig.RequiresMountsFor;
+    sops_env_file = builtins.elem config.sops.templates."dufs/env".path svc.serviceConfig.EnvironmentFile;
+    auth_root_rw = lib.hasInfix "@/:rw" auth;
+    auth_readonly_rules =
+      lib.hasInfix "/notes:ro" auth
+      && lib.hasInfix "/backups:ro" auth
+      && lib.hasInfix "/services/vaultwarden-dr:ro" auth;
+    auth_uses_placeholder = lib.hasInfix "<SOPS:" auth;
+    allow_upload = config.services.dufs.settings."allow-upload";
+    allow_delete = config.services.dufs.settings."allow-delete";
+    allow_search = config.services.dufs.settings."allow-search";
+    allow_archive = config.services.dufs.settings."allow-archive";
+  };
+
+  # Read-only archive endpoint: same dedicated user, no writable paths,
+  # `.zfs` masked, read-only auth from sops, and the noauto archive dataset
+  # mount required before the mount namespace is built.
+  dufs_archive_unit = let
+    svc = config.systemd.services.dufs-archive;
+    archive = config.modules.system.homelab.archive;
+    auth = config.sops.templates."dufs-archive/env".content;
+  in {
+    enabled = archive.enable;
+    inherit (archive) port;
+    user = svc.serviceConfig.User;
+    group = svc.serviceConfig.Group;
+    masks_zfs = builtins.elem "${archive.path}/.zfs" svc.serviceConfig.InaccessiblePaths;
+    readonly_path = builtins.elem archive.path svc.serviceConfig.ReadOnlyPaths;
+    no_writable_paths = !(svc.serviceConfig ? ReadWritePaths);
+    strict_system = svc.serviceConfig.ProtectSystem == "strict";
+    requires_archive_mount = builtins.elem archive.path svc.unitConfig.RequiresMountsFor;
+    sops_env_file = builtins.elem config.sops.templates."dufs-archive/env".path svc.serviceConfig.EnvironmentFile;
+    auth_readonly = lib.hasInfix "@/" auth && !(lib.hasInfix ":rw" auth);
+    auth_uses_placeholder = lib.hasInfix "<SOPS:" auth;
+  };
+
+  dufs_secrets_declared =
+    (config.sops.secrets ? "dufs/password")
+    && (config.sops.secrets ? "dufs/archive-password");
 
   # Test: desktop-power helper is packaged and the HTTP power-relay is gone
   desktop_power_helper =

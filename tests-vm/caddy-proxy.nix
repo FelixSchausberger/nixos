@@ -170,6 +170,26 @@
             default = ports.rustical;
           };
         };
+        dufs = {
+          enable = lib.mkOption {
+            type = lib.types.bool;
+            default = true;
+          };
+          port = lib.mkOption {
+            type = lib.types.port;
+            default = ports.dufs;
+          };
+        };
+        archive = {
+          enable = lib.mkOption {
+            type = lib.types.bool;
+            default = true;
+          };
+          port = lib.mkOption {
+            type = lib.types.port;
+            default = ports.archive;
+          };
+        };
         calibreWeb = {
           enable = lib.mkOption {
             type = lib.types.bool;
@@ -243,11 +263,14 @@
         # http:// prefix forces HTTP-only listener — required in test VMs
         # where Tailscale is not available for TLS certificate provisioning.
         tailnetDomain = "http://m920q.test.local";
-        # RustiCal serves root-absolute paths and is exposed only as
-        # dav.<publicDomain>; this VM exercises the MagicDNS path layout, so
-        # the expose toggle stays off (the module asserts publicDomain when
-        # enabled). tests/homelab-port-sync checks the public dav vhost.
+        # RustiCal, dufs and the read-only archive endpoint serve
+        # root-absolute paths and are exposed only as <host>.<publicDomain>;
+        # this VM exercises the MagicDNS path layout, so the expose toggles
+        # stay off (the module asserts publicDomain when enabled).
+        # tests/homelab-port-sync checks the public files/archive vhosts.
         rustical = false;
+        dufs = false;
+        archive = false;
       };
     };
   };
@@ -289,6 +312,12 @@
     # URLs), so the MagicDNS layout exposes no /dav route; the request falls
     # through to the Immich catch-all instead of a broken proxy.
     machine.succeed("curl -s -H 'Host: m920q.test.local' http://127.0.0.1/dav/ | grep -q 'Mock Immich Response'")
+
+    # 6c. dufs and its read-only archive endpoint are host-only for the same
+    # root-absolute-path reason: no /files or /archive route in the MagicDNS
+    # layout, so both fall through to the Immich catch-all.
+    machine.succeed("curl -s -H 'Host: m920q.test.local' http://127.0.0.1/files/ | grep -q 'Mock Immich Response'")
+    machine.succeed("curl -s -H 'Host: m920q.test.local' http://127.0.0.1/archive/ | grep -q 'Mock Immich Response'")
 
     # 7. Verify Caddy is serving on port 80
     machine.succeed("curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/ | grep -q '200'")

@@ -23,6 +23,8 @@
     "adguard.${domain}"
     "cloud.${domain}"
     "dav.${domain}"
+    "files.${domain}"
+    "archive.${domain}"
     "books.${domain}"
     "home.${domain}"
   ];
@@ -32,6 +34,8 @@ in {
   caddy_config_has_adguard_port = routesTo "adguard.${domain}" ports.adguard;
   caddy_config_has_nextcloud_port = routesTo "cloud.${domain}" ports.nextcloud;
   caddy_config_has_rustical_port = routesTo "dav.${domain}" ports.rustical;
+  caddy_config_has_dufs_port = routesTo "files.${domain}" ports.dufs;
+  caddy_config_has_archive_port = routesTo "archive.${domain}" ports.archive;
   caddy_config_has_calibre_port = routesTo "books.${domain}" ports.calibreWeb;
   caddy_config_has_homepage_port = routesTo "home.${domain}" ports.homepage;
   # The apex wildcard certificate is the only certificate source for the

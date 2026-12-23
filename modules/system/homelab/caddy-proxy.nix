@@ -152,14 +152,16 @@
   #
   #   port  loopback upstream
   #   path  prefix in the MagicDNS layout; null = no MagicDNS path route
-  #         (Immich owns the root catch-all, RustiCal is public-host only)
+  #         (Immich owns the root catch-all; host-only services are
+  #         public-host only)
   #   host  subdomain in the publicDomain layout; null = not public
   #   mode  how the prefix reaches the upstream:
   #           keep         prefix kept (the app mounts its own base URL)
   #           strip        prefix stripped by handle_path
   #           script-name  prefix stripped, forwarded as X-Script-Name
   #           root         catch-all reverse_proxy (Immich only)
-  #           host-only    public vhost only, requires path = null (RustiCal)
+  #           host-only    public vhost only, requires path = null (RustiCal,
+  #                        dufs and the read-only archive endpoint)
   serviceDefs = {
     immich = {
       enable = hl.immich.enable;
@@ -210,6 +212,27 @@
       host = "dav";
       mode = "host-only";
       description = "dav.<publicDomain> only (root-absolute paths; no MagicDNS path route)";
+    };
+    dufs = {
+      enable = hl.dufs.enable;
+      port = hl.dufs.port;
+      # Root-absolute WebDAV paths and browser assets; a path prefix would
+      # strip the prefix from DAV hrefs, so only the public host vhost is
+      # generated (see the host-only assertion below).
+      path = null;
+      host = "files";
+      mode = "host-only";
+      description = "files.<publicDomain> only (root-absolute WebDAV paths; no MagicDNS path route)";
+    };
+    archive = {
+      enable = hl.archive.enable;
+      port = hl.archive.port;
+      # Read-only dufs endpoint for the cold archive; same root-absolute
+      # layout as dufs, so public host vhost only.
+      path = null;
+      host = "archive";
+      mode = "host-only";
+      description = "archive.<publicDomain> only (read-only dufs archive endpoint; no MagicDNS path route)";
     };
     calibreWeb = {
       enable = hl.calibreWeb.enable;
@@ -298,15 +321,13 @@ in {
         message = "caddyProxy.${name} requires modules.system.homelab.${name}.enable = true";
       })
       serviceDefs
-      ++ [
-        {
-          # RustiCal serves root-absolute paths (frontend assets,
-          # /.well-known redirects, CalDAV/CardDAV, Nextcloud login flow), so
-          # the MagicDNS path layout would generate a broken /dav route.
-          assertion = !cfg.rustical || public;
-          message = "caddyProxy.rustical requires caddyProxy.publicDomain: RustiCal serves root-absolute paths and cannot run under a MagicDNS subpath";
-        }
-      ]
+      ++ lib.mapAttrsToList (name: _: {
+        # Host-only services (RustiCal, dufs, the read-only archive endpoint)
+        # serve root-absolute paths, so the MagicDNS path layout would
+        # generate a broken subpath route.
+        assertion = !cfg.${name} || public;
+        message = "caddyProxy.${name} requires caddyProxy.publicDomain: host-only services serve root-absolute paths and cannot run under a MagicDNS subpath";
+      }) (lib.filterAttrs (_: s: s.mode == "host-only") serviceDefs)
       ++ lib.optionals public [
         {
           assertion = cfg.acmeEmail != null;

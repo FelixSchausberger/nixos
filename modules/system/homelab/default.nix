@@ -7,6 +7,7 @@
     ./archive.nix
     ./calibre-web.nix
     ./caddy-proxy.nix
+    ./dufs.nix
     ./garmin.nix
     ./homepage.nix
     ./immich.nix

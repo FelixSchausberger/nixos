@@ -844,12 +844,15 @@ in {
         "adguard.schausberger.dev" = "100.105.37.12";
         "cloud.schausberger.dev" = "100.105.37.12";
         "dav.schausberger.dev" = "100.105.37.12";
+        "files.schausberger.dev" = "100.105.37.12";
+        "archive.schausberger.dev" = "100.105.37.12";
         "books.schausberger.dev" = "100.105.37.12";
         "home.schausberger.dev" = "100.105.37.12";
       };
     };
-    # Legacy data that no live dataset owns: served read-only over SMB and
-    # pulled onto the desktop, which is what makes it leave the chassis.
+    # Legacy data that no live dataset owns: served read-only over SMB and the
+    # dufs WebDAV endpoint, and pulled onto the desktop, which is what makes it
+    # leave the chassis.
     archive.enable = true;
     backup = {
       enable = true;
@@ -1033,6 +1036,9 @@ in {
       dataPath = "/per/mnt/data/services/nextcloud";
     };
     rustical.enable = true;
+    # HTTPS/WebDAV front for /per/mnt/data; Samba and Nextcloud stay enabled
+    # until the client migration gate is verified.
+    dufs.enable = true;
     caddyProxy = {
       enable = true;
       tailnetDomain = tailnetFqdn;
