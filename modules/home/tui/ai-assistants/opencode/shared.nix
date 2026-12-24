@@ -112,11 +112,11 @@
       home = true;
       withSidebar = true;
     };
-    toast = {
-      show = true;
-      resetNotice = "weekly";
-      sessionTokens = true;
-    };
+    # Quota toasts stay off: the plugin's colored toast passes OpenTUI Solid
+    # nodes as the message, and the native JS host cannot JSON-serialize the
+    # cyclic node graph, which deactivates the quota plugin for that TUI. The
+    # status line remains the persistent quota overview.
+    toast.show = false;
     words = {
       percent = "left";
       detail = "summary";
