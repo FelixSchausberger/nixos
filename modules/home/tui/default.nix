@@ -20,7 +20,7 @@ in {
     ./git.nix # Distributed version control system
     ./jujutsu.nix # Git-compatible DVCS that is both simple and powerful
     ./markdown-oxide.nix # Markdown LSP server inspired by Obsidian
-    ./vault.nix # Vault access path for terminal tooling (DAV mount override)
+    ./vault.nix # Vault access path for terminal tooling
     ./monitoring.nix # Modern system monitoring and performance tools
     ./nh.nix # Yet another Nix CLI helper - Modern replacement for nixos-rebuild
     ./newsboat.nix # Terminal feed reader used as the Hacker News reading queue
@@ -31,7 +31,7 @@ in {
     ./chroncal.nix # CalDAV calendar TUI (events are synced directly, not via vdirsyncer)
     ./cfait.nix # CalDAV task manager TUI (tasks are synced directly, not via vdirsyncer)
     ./mail-archive.nix # Daily mbsync mirror of mailbox.org into ~/Maildir/mail-archive
-    ./pim.nix # Nextcloud CardDAV sync (vdirsyncer) + khard
+    ./pim.nix # RustiCal CardDAV sync (vdirsyncer) + khard
     ./spotify-player.nix # Terminal-based Spotify client with full feature parity
     ./typix.nix # Typst: A markup-based typesetting system
     ./windows-terminal.nix # Windows Terminal settings deployment to Windows

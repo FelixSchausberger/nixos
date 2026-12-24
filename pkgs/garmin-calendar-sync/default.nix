@@ -28,7 +28,7 @@ python3Packages.buildPythonApplication {
   '';
 
   meta = with lib; {
-    description = "Sync Nextcloud calendar events into Grafana annotations";
+    description = "Sync RustiCal calendar events into Grafana annotations";
     license = licenses.mit;
     platforms = platforms.linux;
     mainProgram = "garmin-calendar-sync";

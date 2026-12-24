@@ -130,6 +130,17 @@
     }
   '';
 
+  # Static route for the RustiCal calendar export consumed by Homepage's
+  # calendar widget (the ical integration cannot send Basic auth, so
+  # homepage.nix's timer writes the export to /run/rustical-export). Served
+  # only on the dashboard origin, which is already tailnet-only.
+  calendarExportRoute = ''
+    handle /calendar.ics {
+      root * /run/rustical-export
+      file_server
+    }
+  '';
+
   # Homepage emits root-absolute /_next and /api URLs, so it needs the origin
   # root: at home.<publicDomain> its own hostname provides exactly that, and
   # the wallpaper handlers share the same origin with the dashboard.
@@ -139,6 +150,7 @@
     ''
     + lib.optionalString (hl.homepage.backgroundWallpaperDir != null) dynamicWallpaperRoute
     + wallpaperRoute
+    + lib.optionalString hl.rustical.enable calendarExportRoute
     + ''
       handle {
         reverse_proxy http://127.0.0.1:${toString hl.homepage.port}
@@ -396,6 +408,7 @@ in {
                 publicServices)
               + lib.optionalString (hl.homepage.enable && hl.homepage.backgroundWallpaperDir != null) dynamicWallpaperRoute
               + lib.optionalString hl.homepage.enable wallpaperRoute
+              + lib.optionalString (hl.homepage.enable && hl.rustical.enable) calendarExportRoute
               # .well-known redirects win over the Immich catch-all below: Caddy
               # routes to the handle whose path matcher is the longest match.
               + lib.optionalString cfg.nextcloud (mkWellKnownRedirects "/nextcloud")

@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Sync Nextcloud calendar events into Grafana annotations.
+"""Sync RustiCal calendar events into Grafana annotations.
 
-Fetches the user's default personal calendar (CalDAV ICS export with basic
-auth), converts VEVENTs into Grafana annotations tagged "calendar", and
-posts only events not yet present (Grafana dedupes annotations through its
-tags + time-window query: we probe for an existing annotation with the same
-event uid tag before posting).
+Fetches the configured RustiCal calendar export (CalDAV collection GET with
+basic auth using an app token), converts VEVENTs into Grafana annotations
+tagged "calendar", and posts only events not yet present (Grafana dedupes
+annotations through its tags + time-window query: we probe for an existing
+annotation with the same event uid tag before posting).
 
 Secrets arrive through a sops-rendered EnvironmentFile:
-  NC_URL            e.g. http://127.0.0.1:8081
-  NC_USER           Nextcloud login name
-  NC_APP_PASSWORD   app password (Settings -> Security -> Devices & sessions)
+  ICS_URL           authenticated calendar export, e.g.
+                    http://127.0.0.1:8082/caldav/principal/admin/personal/
+  ICS_USER          RustiCal principal id (admin)
+  ICS_TOKEN         app token used as the Basic auth password
   GRAFANA_URL       e.g. http://127.0.0.1:3001
   GRAFANA_TOKEN     Grafana service-account token (Annotation Writer)
 """
@@ -64,20 +65,17 @@ def http_request(
         fail(f"connection failed for {url}: {err}")
 
 
-def fetch_calendar_ics(nc_url: str, user: str, app_password: str) -> str:
-    """Download the user's default personal calendar as ICS.
+def fetch_calendar_ics(ics_url: str, user: str, token: str) -> str:
+    """Download the configured RustiCal calendar collection as ICS.
 
-    Nextcloud's CalDAV export endpoint:
-      {base}/remote.php/dav/calendars/{user}/personal/?export
+    RustiCal's authenticated collection GET returns a full calendar export:
+      GET /caldav/principal/<principal>/<calendar>/
     """
-    base = nc_url.rstrip("/")
-    quoted_user = urllib.parse.quote(user)
-    url = f"{base}/remote.php/dav/calendars/{quoted_user}/personal/?export"
-    status, body = http_request(url, auth=(user, app_password))
+    url = ics_url.strip()
+    status, body = http_request(url, auth=(user, token))
     if status != 200:
         fail(f"calendar export returned HTTP {status}: {body[:200]!r}")
     return body.decode("utf-8", errors="replace")
-
 
 
 def parse_events(ics_text: str) -> list[dict]:
@@ -252,13 +250,13 @@ def json_bytes(payload: dict) -> bytes:
 
 
 def main() -> None:
-    nc_url = env("NC_URL")
-    nc_user = env("NC_USER")
-    nc_app_password = env("NC_APP_PASSWORD")
+    ics_url = env("ICS_URL")
+    ics_user = env("ICS_USER")
+    ics_token = env("ICS_TOKEN")
     grafana_url = env("GRAFANA_URL")
     grafana_token = env("GRAFANA_TOKEN")
 
-    ics_text = fetch_calendar_ics(nc_url, nc_user, nc_app_password)
+    ics_text = fetch_calendar_ics(ics_url, ics_user, ics_token)
     events = parse_events(ics_text)
     posted, skipped = post_annotations(grafana_url, grafana_token, events)
     print(f"garmin-calendar-sync: {posted} posted, {skipped} already present, {len(events)} total in window")

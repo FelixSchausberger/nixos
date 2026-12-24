@@ -133,19 +133,37 @@ in {
       #   sudo -u rustical rustical principals create <user> --password
       # The CLI reads /etc/rustical/config.toml and writes the same SQLite
       # file; run it as the service user so WAL/SHM files stay rustical-owned.
-      # Then sign in at https://dav.<publicDomain>/frontend and generate a
-      # separate app token per client (DAVx5 can instead use the Nextcloud
-      # login flow at https://dav.<publicDomain>/index.php/login/v2).
+      # The frontend signs in at https://dav.<publicDomain>/frontend with that
+      # password. DAV clients instead authenticate with an app token (DAV auth
+      # only validates app tokens, never the frontend password):
+      #   sudo -u rustical rustical --no-migrations principals app-token \
+      #     create <user> --name homelab-clients
+      # Store the printed token in sops as rustical/app-token (and keep the
+      # frontend password as rustical/password). DAVx5 can use the Nextcloud
+      # login flow at https://dav.<publicDomain>/index.php/login/v2 instead.
       #
       # Endpoint shape on the host root (no subpath):
       #   /.well-known/caldav|carddav -> /caldav|/carddav
-      #   /caldav/principal/<user>/<calendar> (GET with Basic auth is the
-      #   authenticated ICS export, text/calendar)
-      #   /carddav/principal/<user>/<addressbook>
+      #   /caldav/principal/<user>/<calendar>/ (collection; GET with Basic
+      #   auth returns the full ICS export, text/calendar)
+      #   /carddav/principal/<user>/<addressbook>/
       #   /frontend (web UI), /index.php/login/v2 (Nextcloud login flow),
       #   /ping (unauthenticated GET returns "Pong!").
-      # RustiCal 0.20.1 has no anonymous ICS share endpoint; Garmin/Homepage
-      # exports need Basic auth or an authenticated collection export.
+      # Canonical PIM collections (created once by hand in the frontend or
+      # via MKCOL/MKCALENDAR before client migration):
+      #   personal  /caldav/principal/<user>/personal/  VEVENT only (chroncal,
+      #             Thunderbird, Garmin/Homepage exports)
+      #   tasks     /caldav/principal/<user>/tasks/     VTODO only (cfait)
+      #   contacts  /carddav/principal/<user>/contacts/ CardDAV (vdirsyncer/
+      #             khard, Thunderbird)
+      # RustiCal 0.20.1 has no anonymous ICS share endpoint; Garmin fetches the
+      # authenticated collection export directly, while Homepage's calendar
+      # widget (no auth support) consumes a timer-written export file.
+      #
+      # The shared DAV app token is declared here for the system consumers
+      # (garmin-calendar-sync and the Homepage export timer); Home Manager
+      # declares the same sops key for cfait/chroncal/vdirsyncer/Thunderbird.
+      sops.secrets."rustical/app-token" = {};
 
       systemd.services.rustical-backup = {
         description = "Back up the RustiCal SQLite database";

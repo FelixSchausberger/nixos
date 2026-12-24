@@ -50,6 +50,31 @@
     inputs.self.lib.wallpapers.available.${cfg.backgroundWallpaper}
     or (throw "modules.system.homelab.homepage.backgroundWallpaper '${cfg.backgroundWallpaper}' is not in lib/wallpapers.nix (have: ${builtins.concatStringsSep ", " (builtins.attrNames inputs.self.lib.wallpapers.available)})");
 
+  # Homepage's calendar ical integration fetches its URL server-side without
+  # credential support and RustiCal has no anonymous share endpoint. This
+  # timer script fetches RustiCal's authenticated personal export with the
+  # shared app token and publishes it atomically into a runtime directory that
+  # Caddy serves on the dashboard origin at /calendar.ics.
+  calendarExportUrl = "http://127.0.0.1:${toString hl.rustical.port}/caldav/principal/admin/personal/";
+  calendarExportScript = pkgs.writeShellApplication {
+    name = "homepage-calendar-export";
+    runtimeInputs = [pkgs.coreutils pkgs.curl];
+    text = ''
+      set -euo pipefail
+      out=/run/rustical-export/calendar.ics
+      tmp="$out.tmp.$$"
+      trap 'rm -f "$tmp"' EXIT
+      # Feed the credential config on stdin so the token never appears in the
+      # process command line.
+      printf 'user = "admin:%s"\n' "$RUSTICAL_TOKEN" |
+        curl --config - --fail --silent --show-error \
+          --retry 5 --retry-delay 2 --retry-connrefused --max-time 30 \
+          --output "$tmp" ${lib.escapeShellArg calendarExportUrl}
+      chmod 0644 "$tmp"
+      mv -f "$tmp" "$out"
+    '';
+  };
+
   # The GitHub widgets read the existing sops github/token (the same secret the
   # git client and nix netrc use). It is declared by modules/system/sops-common.nix,
   # so presence is the gate rather than homepage.enable alone: a host without
@@ -692,9 +717,9 @@
     ]
   );
 
-  # One card per Nextcloud app instead of a single dashboard link. The app set
-  # mirrors the extraApps declaration in nextcloud.nix (calendar, contacts,
-  # tasks) plus the bundled Files app, so new cards belong there first.
+  # Cloud band: the remaining Nextcloud app cards (Files, Tasks, Contacts)
+  # stay until the Nextcloud retirement PR; the Calendar card already renders
+  # RustiCal's exported personal calendar.
   #
   # The Tools tab is a stack of full-width bands: the System group runs
   # columns = 1, so each nested subgroup spans the page (a nested subgroup in a
@@ -751,70 +776,77 @@
       }
     ];
 
-  cloudServices = lib.optionals hl.nextcloud.enable [
-    {
-      "Files" = {
-        icon = "nextcloud.png";
-        href = svc "cloud" "/apps/files/";
-        description = "File Sync";
-        # Instance-level light and widget live on the primary card only;
-        # repeating them per app card would show four identical probes.
-        # Root 302s to https, which the plain-HTTP probe cannot follow
-        # (it reads as a synthesized 500), so probe the loopback
-        # endpoint blackbox already uses (monitoring.nix).
-        siteMonitor = "${local hl.nextcloud.port}/status.php";
-        # Loopback works because nextcloud.nix trusts 127.0.0.1 as a domain;
-        # probing it there keeps the widget independent of Caddy. The widget
-        # reads OCS serverinfo, which rejects login-password auth while TOTP
-        # is enabled on the account, so it authenticates with the device token
-        # the calendar sync uses.
-        widget = {
-          type = "nextcloud";
-          url = local hl.nextcloud.port;
-          username = "admin";
-          password = "{{HOMEPAGE_VAR_NEXTCLOUD_APP_PASSWORD}}";
-          fields = ["activeusers" "numfiles" "freespace"];
+  cloudServices =
+    lib.optionals hl.nextcloud.enable [
+      {
+        "Files" = {
+          icon = "nextcloud.png";
+          href = svc "cloud" "/apps/files/";
+          description = "File Sync";
+          # Instance-level light and widget live on the primary card only;
+          # repeating them per app card would show four identical probes.
+          # Root 302s to https, which the plain-HTTP probe cannot follow
+          # (it reads as a synthesized 500), so probe the loopback
+          # endpoint blackbox already uses (monitoring.nix).
+          siteMonitor = "${local hl.nextcloud.port}/status.php";
+          # Loopback works because nextcloud.nix trusts 127.0.0.1 as a domain;
+          # probing it there keeps the widget independent of Caddy. The widget
+          # reads OCS serverinfo, which rejects login-password auth while TOTP
+          # is enabled on the account, so it authenticates with the existing
+          # Nextcloud app password kept for this card.
+          widget = {
+            type = "nextcloud";
+            url = local hl.nextcloud.port;
+            username = "admin";
+            password = "{{HOMEPAGE_VAR_NEXTCLOUD_APP_PASSWORD}}";
+            fields = ["activeusers" "numfiles" "freespace"];
+          };
         };
-      };
-    }
-    {
-      "Calendar" = {
-        # CSS hook for the weekend colour override in customCSS below.
-        id = "calendar-card";
-        icon = "mdi-calendar";
-        href = svc "cloud" "/apps/calendar/dayGridMonth/now";
-        description = "Scheduling";
-        # Single published share (Personal); the other calendars are
-        # task.org task lists with no events. The token URL is the only
-        # anonymous read path (DAV itself stays auth-gated), so the
-        # widget needs no credentials.
-        widget = {
-          type = "calendar";
-          integrations = [
-            {
-              type = "ical";
-              name = "Personal";
-              url = "{{HOMEPAGE_VAR_NEXTCLOUD_ICS_URL}}";
-            }
-          ];
+      }
+    ]
+    ++ lib.optionals hl.rustical.enable [
+      {
+        "Calendar" = {
+          # CSS hook for the weekend colour override in customCSS below.
+          id = "calendar-card";
+          icon = "mdi-calendar";
+          href = svc "dav" "/frontend";
+          description = "Events";
+          # Homepage's calendar ical integration fetches the URL server-side
+          # without credential support, and RustiCal has no anonymous share
+          # endpoint. The homepage-calendar-export timer fetches RustiCal's
+          # authenticated personal export with the app token and writes it to
+          # /run/rustical-export/calendar.ics, which Caddy serves on the
+          # dashboard origin; the dashboard itself is tailnet-only.
+          widget = {
+            type = "calendar";
+            integrations = [
+              {
+                type = "ical";
+                name = "Personal";
+                url = svc "home" "/calendar.ics";
+              }
+            ];
+          };
         };
-      };
-    }
-    {
-      "Tasks" = {
-        icon = "mdi-clipboard-text";
-        href = svc "cloud" "/apps/tasks/";
-        description = "To-dos";
-      };
-    }
-    {
-      "Contacts" = {
-        icon = "mdi-account-multiple";
-        href = svc "cloud" "/apps/contacts/";
-        description = "Address Book";
-      };
-    }
-  ];
+      }
+    ]
+    ++ lib.optionals hl.nextcloud.enable [
+      {
+        "Tasks" = {
+          icon = "mdi-clipboard-text";
+          href = svc "cloud" "/apps/tasks/";
+          description = "To-dos";
+        };
+      }
+      {
+        "Contacts" = {
+          icon = "mdi-account-multiple";
+          href = svc "cloud" "/apps/contacts/";
+          description = "Address Book";
+        };
+      }
+    ];
   terminalServices =
     lib.optionals hl.zellijWeb.enable [
       {
@@ -1388,7 +1420,6 @@
     lib.optional hl.monitoring.enable "HOMEPAGE_VAR_GRAFANA_ADMIN_PASSWORD=${config.sops.placeholder."grafana/admin-password"}"
     ++ lib.optional hl.adguardhome.enable "HOMEPAGE_VAR_ADGUARD_PASSWORD=${config.sops.placeholder."adguard/password"}"
     ++ lib.optional hl.nextcloud.enable "HOMEPAGE_VAR_NEXTCLOUD_APP_PASSWORD=${config.sops.placeholder."nextcloud/calendar-app-password"}"
-    ++ lib.optional hl.nextcloud.enable "HOMEPAGE_VAR_NEXTCLOUD_ICS_URL=${config.sops.placeholder."nextcloud/calendar-ics-share-url"}"
     ++ lib.optional hl.immich.enable "HOMEPAGE_VAR_IMMICH_API_KEY=${config.sops.placeholder."immich/homepage-api-key"}"
     ++ lib.optional hl.jellyfin.enable "HOMEPAGE_VAR_JELLYFIN_API_KEY=${config.sops.placeholder."jellyfin/api-key"}"
     ++ lib.optional hl.navidrome.enable "HOMEPAGE_VAR_NAVIDROME_TOKEN=${config.sops.placeholder."navidrome/token"}"
@@ -1695,6 +1726,47 @@ in {
     networking.firewall.allowedTCPPorts = mkIf (!hl.caddyProxy.enable) [
       cfg.port
     ];
+
+    # The calendar widget reads the exported ICS through Caddy; this timer
+    # keeps that file in step with RustiCal. The app token is declared in
+    # modules/system/homelab/rustical.nix.
+    systemd.tmpfiles.rules = lib.mkIf hl.rustical.enable [
+      "d /run/rustical-export 0755 homepage-dashboard homepage-dashboard -"
+    ];
+    sops.templates."homepage-calendar-export/env" = lib.mkIf hl.rustical.enable {
+      content = ''
+        RUSTICAL_TOKEN=${config.sops.placeholder."rustical/app-token"}
+      '';
+      owner = "homepage-dashboard";
+      path = "/run/secrets/homepage-calendar-export/env";
+      mode = "0400";
+    };
+    systemd.services.homepage-calendar-export = lib.mkIf hl.rustical.enable {
+      description = "Export the RustiCal personal calendar for the Homepage widget";
+      after = ["rustical.service"];
+      wants = ["rustical.service"];
+      unitConfig = {
+        StartLimitBurst = 5;
+        StartLimitIntervalSec = 1800;
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        User = "homepage-dashboard";
+        Group = "homepage-dashboard";
+        EnvironmentFile = config.sops.templates."homepage-calendar-export/env".path;
+        Restart = "on-failure";
+        RestartSec = "30s";
+      };
+      script = "exec ${calendarExportScript}/bin/homepage-calendar-export";
+    };
+    systemd.timers.homepage-calendar-export = lib.mkIf hl.rustical.enable {
+      description = "Periodic RustiCal calendar export for Homepage";
+      wantedBy = ["timers.target"];
+      timerConfig = {
+        OnBootSec = "1min";
+        OnUnitActiveSec = "5min";
+      };
+    };
 
     environment.persistence."/per".directories = [
       {

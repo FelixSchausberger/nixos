@@ -334,6 +334,11 @@
     magic = machine.succeed("od -An -tx1 -N3 /tmp/current-wallpaper.jpg | tr -d ' \\n'")
     assert magic == "ffd8ff", f"live wallpaper route did not serve a JPEG: {magic!r}"
 
+    # 9b. Test the Homepage calendar export route serves the timer-written ICS
+    machine.succeed("mkdir -p /run/rustical-export")
+    machine.succeed("printf 'BEGIN:VCALENDAR\\r\\nEND:VCALENDAR\\r\\n' > /run/rustical-export/calendar.ics")
+    machine.succeed("curl -s -H 'Host: m920q.test.local' http://127.0.0.1/calendar.ics | grep -q 'BEGIN:VCALENDAR'")
+
     # 10. Access logs land in the journal as JSON. Caddy redacts credential
     # headers itself; the log filter must drop OAuth-style query keys before
     # the line reaches the journal, where Alloy picks it up.

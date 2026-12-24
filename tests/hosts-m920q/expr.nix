@@ -170,6 +170,48 @@ in {
     (config.sops.secrets ? "dufs/password")
     && (config.sops.secrets ? "dufs/archive-password");
 
+  vault_mount_removed = !(config.modules.system.homelab ? vaultMount) && !(config.systemd.services ? "vault-mount");
+
+  # RustiCal PIM cutover: one shared app token feeds DAV clients and the
+  # server-side exports; Garmin reads the authenticated personal collection
+  # directly and Homepage consumes a timer-written export through Caddy.
+  rustical_pim_wiring = let
+    garminEnv = config.sops.templates."garmin-calendar/env".content;
+    exportEnv = config.sops.templates."homepage-calendar-export/env".content;
+    homepageServices = builtins.readFile config.environment.etc."homepage-dashboard/services.yaml".source;
+    caldavBase = "https://dav.schausberger.dev";
+  in {
+    system_token_declared = config.sops.secrets ? "rustical/app-token";
+    garmin_after_rustical = builtins.elem "rustical.service" config.systemd.services.garmin-calendar-sync.after;
+    garmin_uses_rustical_url =
+      lib.hasInfix "/caldav/principal/admin/personal/" garminEnv
+      && lib.hasInfix "ICS_TOKEN=${config.sops.placeholder."rustical/app-token"}" garminEnv
+      && !(lib.hasInfix "nextcloud" garminEnv)
+      && !(lib.hasInfix "NC_" garminEnv);
+    homepage_export_timer = builtins.elem "timers.target" config.systemd.timers.homepage-calendar-export.wantedBy;
+    homepage_export_after_rustical = builtins.elem "rustical.service" config.systemd.services.homepage-calendar-export.after;
+    homepage_export_env = lib.hasInfix "RUSTICAL_TOKEN=${config.sops.placeholder."rustical/app-token"}" exportEnv;
+    homepage_calendar_uses_export = lib.hasInfix "https://home.schausberger.dev/calendar.ics" homepageServices;
+    homepage_nextcloud_ics_env_removed =
+      !(lib.hasInfix "HOMEPAGE_VAR_NEXTCLOUD_ICS_URL" config.sops.templates."homepage/env".content)
+      && !(config.sops.secrets ? "nextcloud/calendar-ics-share-url");
+    files_card_app_password_kept =
+      lib.hasInfix "HOMEPAGE_VAR_NEXTCLOUD_APP_PASSWORD" config.sops.templates."homepage/env".content
+      && config.sops.secrets ? "nextcloud/calendar-app-password";
+    vault_app_password_removed = !(config.sops.secrets ? "nextcloud/vault-app-password");
+    # Home Manager clients all read the same app-token secret, and the old
+    # Nextcloud contact/calendar accounts are gone from the declared configs.
+    home_token_declared = homeConfig.sops.secrets ? "rustical/app-token";
+    home_nextcloud_pim_secret_removed = !(homeConfig.sops.secrets ? "nextcloud/calendar-app-password");
+    home_urls_rustical =
+      homeConfig.accounts.contact.accounts.rustical.remote.url
+      == "${caldavBase}/carddav/principal/admin/contacts/"
+      && !(homeConfig.accounts.contact.accounts ? nextcloud);
+    home_vault_path = homeConfig.modules.home.tui.vault.path;
+    home_vault_registry_has_canonical =
+      lib.hasInfix homeConfig.modules.home.tui.vault.path homeConfig.xdg.configFile."obsidian/obsidian.json".text;
+  };
+
   # Test: desktop-power helper is packaged and the HTTP power-relay is gone
   desktop_power_helper =
     builtins.any (

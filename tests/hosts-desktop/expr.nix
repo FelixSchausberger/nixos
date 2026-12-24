@@ -3,6 +3,8 @@
   # Get the desktop configuration from the flake
   inherit (flake.nixosConfigurations.desktop) config;
 
+  homeConfig = config.home-manager.users.schausberger;
+
   hasAssertionWithMessage = message: builtins.any (assertion: (assertion.message or "") == message) config.assertions;
 
   # Tokens of a systemd argv list, for exact-argument checks.
@@ -178,6 +180,22 @@ in {
   vitals_metrics_timer =
     builtins.elem "timers.target"
     config.systemd.timers."vitals-metrics".wantedBy;
+
+  # Thunderbird uses the RustiCal personal calendar and contacts collection;
+  # the old Nextcloud account names are gone and the app token secret is
+  # declared for Home Manager.
+  thunderbird_rustical_accounts = let
+    caldavBase = "https://dav.schausberger.dev";
+  in {
+    calendar_url =
+      homeConfig.accounts.calendar.accounts.rustical.remote.url == "${caldavBase}/caldav/principal/admin/personal/";
+    calendar_account_order = homeConfig.programs.thunderbird.profiles.default.calendarAccountsOrder == ["rustical"];
+    contact_enabled = homeConfig.accounts.contact.accounts.rustical.thunderbird.enable;
+    old_nextcloud_removed =
+      !(homeConfig.accounts.calendar.accounts ? nextcloud)
+      && !(homeConfig.accounts.contact.accounts ? nextcloud);
+    token_declared = homeConfig.sops.secrets ? "rustical/app-token";
+  };
 
   # Test: node exporter for the m920q scrape (job "node-desktop"), and the
   # udev rule that makes energy_uj readable so its built-in rapl collector

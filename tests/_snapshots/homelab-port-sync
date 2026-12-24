@@ -2,6 +2,7 @@
 {
   caddy_config_has_adguard_port = true;
   caddy_config_has_archive_port = true;
+  caddy_config_has_calendar_export = true;
   caddy_config_has_calibre_port = true;
   caddy_config_has_dufs_port = true;
   caddy_config_has_homepage_port = true;

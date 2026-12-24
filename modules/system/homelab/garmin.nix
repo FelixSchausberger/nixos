@@ -52,20 +52,19 @@ in {
     calendar = {
       enable = lib.mkOption {
         type = lib.types.bool;
-        default = hl.nextcloud.enable;
-        defaultText = lib.literalExpression "config.modules.system.homelab.nextcloud.enable";
+        default = hl.rustical.enable;
+        defaultText = lib.literalExpression "config.modules.system.homelab.rustical.enable";
         description = ''
-          Overlay Nextcloud calendar events on Grafana dashboards as
-          annotations. Requires nextcloud.enable.
+          Overlay RustiCal calendar events on Grafana dashboards as
+          annotations. Requires rustical.enable.
         '';
       };
-      # Default Nextcloud CalDAV principal: the instance has a single admin
-      # user and its default personal calendar (named "personal"), matching
-      # the admin-user occ calls in nextcloud.nix.
+      # Default RustiCal principal: the instance has a single admin user and
+      # its events calendar lives in the "personal" collection.
       user = lib.mkOption {
         type = lib.types.str;
         default = "admin";
-        description = "Nextcloud user whose default personal calendar is synced";
+        description = "RustiCal principal whose personal calendar is synced";
       };
       interval = lib.mkOption {
         type = lib.types.str;
@@ -82,8 +81,8 @@ in {
         message = "modules.system.homelab.garmin requires modules.system.homelab.monitoring.enable = true (dashboard is provisioned there)";
       }
       {
-        assertion = !cfg.calendar.enable || hl.nextcloud.enable;
-        message = "modules.system.homelab.garmin.calendar requires modules.system.homelab.nextcloud.enable = true";
+        assertion = !cfg.calendar.enable || hl.rustical.enable;
+        message = "modules.system.homelab.garmin.calendar requires modules.system.homelab.rustical.enable = true";
       }
       {
         assertion = cfg.influxPort != hl.monitoring.prometheusPort;
@@ -166,7 +165,6 @@ in {
       # time. The consumers here need no file ownership — the fetcher gets
       # the value through the rendered template (activated as root) and
       # influxdb-garmin-setup reads it via LoadCredential (root).
-      "nextcloud/calendar-app-password".owner = mkIf cfg.calendar.enable "garmin-fetch";
     };
     sops.templates."garmin/env" = {
       content = ''
@@ -186,9 +184,9 @@ in {
     };
     sops.templates."garmin-calendar/env" = mkIf cfg.calendar.enable {
       content = ''
-        NC_URL=http://127.0.0.1:${toString hl.nextcloud.port}
-        NC_USER=${cfg.calendar.user}
-        NC_APP_PASSWORD=${config.sops.placeholder."nextcloud/calendar-app-password"}
+        ICS_URL=http://127.0.0.1:${toString hl.rustical.port}/caldav/principal/${cfg.calendar.user}/personal/
+        ICS_USER=${cfg.calendar.user}
+        ICS_TOKEN=${config.sops.placeholder."rustical/app-token"}
         GRAFANA_URL=http://127.0.0.1:${toString hl.monitoring.grafanaPort}
         GRAFANA_TOKEN=${config.sops.placeholder."grafana/calendar-annotation-token"}
       '';
@@ -278,14 +276,15 @@ in {
       }
     ];
 
-    # Nextcloud calendar → Grafana annotations. Server-side fetch of the
-    # default personal calendar's ICS export (CalDAV), pushed through
-    # Grafana's annotations API so events mark every metric timeline. This
-    # avoids the browser-side CORS constraints of the calendar-panel plugin.
+    # RustiCal calendar → Grafana annotations. Server-side fetch of the
+    # personal calendar's authenticated ICS export (Basic auth with the
+    # shared app token), pushed through Grafana's annotations API so events
+    # mark every metric timeline. This avoids the browser-side CORS
+    # constraints of the calendar-panel plugin.
     systemd.services.garmin-calendar-sync = mkIf cfg.calendar.enable {
-      description = "Sync Nextcloud calendar events into Grafana annotations";
-      after = ["nextcloud-setup.service" "grafana.service"];
-      wants = ["grafana.service"];
+      description = "Sync RustiCal calendar events into Grafana annotations";
+      after = ["rustical.service" "grafana.service"];
+      wants = ["grafana.service" "rustical.service"];
       unitConfig = {
         # Five attempts over half an hour cover a slow boot and a switch,
         # then stop so a real fault stays visible.
@@ -314,7 +313,7 @@ in {
       '';
     };
     systemd.timers.garmin-calendar-sync = mkIf cfg.calendar.enable {
-      description = "Periodic Nextcloud calendar to Grafana annotation sync";
+      description = "Periodic RustiCal calendar to Grafana annotation sync";
       wantedBy = ["timers.target"];
       timerConfig = {
         OnBootSec = "2min";

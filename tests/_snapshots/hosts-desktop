@@ -27,6 +27,13 @@
   scanner_power_hooks = true;
   session_on_demand_enabled = true;
   steam_tile_power_hooks = true;
+  thunderbird_rustical_accounts = {
+    calendar_account_order = true;
+    calendar_url = true;
+    contact_enabled = true;
+    old_nextcloud_removed = true;
+    token_declared = true;
+  };
   tmpfiles_setup_keeps_tmp = true;
   user_exists = true;
   uwsm_disabled = true;
