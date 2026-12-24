@@ -35,7 +35,7 @@
       procs # ps alternative with colored output
 
       # Network monitoring
-      dog # DNS lookup utility (dig alternative)
+      dnsutils # DNS lookup utilities (dig, nslookup, host)
       gping # ping with graph
 
       # Performance analysis
@@ -54,7 +54,6 @@
       "ps" = "procs";
       "du" = "dua interactive";
       "ncdu" = "dua interactive";
-      "dig" = "dog";
       "bench" = "hyperfine";
 
       # ZFS monitoring shortcuts
