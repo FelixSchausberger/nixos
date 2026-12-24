@@ -1012,8 +1012,8 @@ in {
       syslogSource = "192.168.178.74";
     };
     # Garmin health-data pipeline: InfluxDB store + fetcher + Grafana
-    # dashboard. Calendar overlay rides on Nextcloud (calendar.enable
-    # defaults to nextcloud.enable).
+    # dashboard. Calendar overlay rides on RustiCal (calendar.enable
+    # defaults to rustical.enable).
     garmin.enable = true;
     navidrome = {
       enable = true;
@@ -1052,7 +1052,6 @@ in {
       # it into a 0400 file read by lego.
       acmeEnvironmentFile = config.sops.templates."acme-cloudflare-env".path;
     };
-    vaultMount.enable = true;
     syncthingVault = {
       enable = true;
       # pixel-10a; device IDs are public certificate fingerprints, not secrets

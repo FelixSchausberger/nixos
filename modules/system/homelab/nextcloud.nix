@@ -422,10 +422,11 @@ in {
       mode = "0440";
     };
 
-    # Published share link for the Homepage calendar widget: the token URL
-    # is itself the credential (the calendar DAV backend requires auth,
-    # this anonymous export path does not).
-    sops.secrets."nextcloud/calendar-ics-share-url" = {};
+    # Nextcloud app password kept for the Homepage Files card's widget until
+    # the Nextcloud cards retire; the PIM clients now use rustical/app-token.
+    # The published calendar share link is gone: the Homepage calendar widget
+    # reads the RustiCal export instead.
+    sops.secrets."nextcloud/calendar-app-password" = {};
 
     systemd.tmpfiles.rules = let
       aclRules = map (m: "a+ ${m.path} - - - - u:nextcloud:rwx,d:u:nextcloud:rwx") cfg.externalStorage;

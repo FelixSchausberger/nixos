@@ -32,7 +32,7 @@
     "Monitoring/Logs icon=loki.png href=https://grafana.schausberger.dev/d/logs monitor widget=prometheusmetric"
     "Network/AdGuard Home icon=adguard-home.png href=https://adguard.schausberger.dev monitor widget=adguard"
     "System/Cloud/Files icon=nextcloud.png href=https://cloud.schausberger.dev/apps/files/ monitor widget=nextcloud"
-    "System/Cloud/Calendar icon=mdi-calendar href=https://cloud.schausberger.dev/apps/calendar/dayGridMonth/now widget=calendar"
+    "System/Cloud/Calendar icon=mdi-calendar href=https://dav.schausberger.dev/frontend widget=calendar"
     "System/Cloud/Tasks icon=mdi-clipboard-text href=https://cloud.schausberger.dev/apps/tasks/"
     "System/Cloud/Contacts icon=mdi-account-multiple href=https://cloud.schausberger.dev/apps/contacts/"
     "System/Terminal/Zellij Web icon=zellij.png href=https://m920q.tailf2f0ca.ts.net:8443 monitor"

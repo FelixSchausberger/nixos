@@ -8,6 +8,7 @@
 # built from a hardcoded port would stop matching here.
 {flake, ...}: let
   inherit (flake.nixosConfigurations.m920q) config;
+  inherit (flake.nixosConfigurations.m920q.pkgs) lib;
   ports = flake.lib.homelabPorts;
   vhosts = config.services.caddy.virtualHosts;
   domain = "schausberger.dev";
@@ -38,6 +39,9 @@ in {
   caddy_config_has_archive_port = routesTo "archive.${domain}" ports.archive;
   caddy_config_has_calibre_port = routesTo "books.${domain}" ports.calibreWeb;
   caddy_config_has_homepage_port = routesTo "home.${domain}" ports.homepage;
+  caddy_config_has_calendar_export =
+    lib.hasInfix "handle /calendar.ics" vhosts."home.${domain}".extraConfig
+    && lib.hasInfix "root * /run/rustical-export" vhosts."home.${domain}".extraConfig;
   # The apex wildcard certificate is the only certificate source for the
   # public layout; a vhost that fell back to Caddy's own ACME would silently
   # require port 80 reachability and a public A record.

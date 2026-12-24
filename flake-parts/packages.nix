@@ -87,7 +87,7 @@
         # Prometheus exporter for AdGuard Home
         adguard-exporter = pkgs.callPackage ../pkgs/adguard-exporter {};
 
-        # Nextcloud calendar to Grafana annotation syncer (garmin.nix)
+        # RustiCal calendar to Grafana annotation syncer (garmin.nix)
         garmin-calendar-sync = pkgs.callPackage ../pkgs/garmin-calendar-sync {};
 
         # COSMIC clipboard applet; nixpkgs has no package and nixos-cosmic's

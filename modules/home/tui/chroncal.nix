@@ -1,24 +1,29 @@
 # Chroncal: terminal CalDAV calendar for the homelab session.
 #
-# Events are synced straight from Nextcloud's CalDAV collections, so this
-# module replaces the vdirsyncer/khal pair that used to live in pim.nix; tasks
-# stay in cfait (modules/home/tui/cfait.nix) and contacts in khard. The config
-# is seeded once and then owned by chroncal (the TUI rewrites settings in
-# place), so it must stay a regular file rather than a read-only store symlink.
+# Events are synced from RustiCal's `personal` CalDAV collection
+# (`/caldav/principal/admin/personal/`), so this module replaces the
+# vdirsyncer/khal pair that used to live in pim.nix; tasks stay in cfait
+# (modules/home/tui/cfait.nix) and contacts in khard. The config is seeded once
+# and then owned by chroncal (the TUI rewrites settings in place), so it must
+# stay a regular file rather than a read-only store symlink.
 #
-# First run per host needs account discovery and an initial sync. This is a
-# one-time network operation and deliberately not part of activation:
-#   chroncal account add nextcloud \
-#     --server https://cloud.schausberger.dev/remote.php/dav \
+# Chroncal stores accounts and credentials in its own state DB/credential
+# store, not in this config file, so the account bootstrap below is a one-time
+# manual operation per host and deliberately not part of activation. RustiCal
+# DAV auth requires an app token (not the frontend password); read it from
+# sops via --password-cmd:
+#   chroncal account add rustical \
+#     --server https://dav.schausberger.dev/caldav/ \
 #     --username admin \
-#     --password-cmd '<coreutils>/bin/cat <decrypted-secret-path>'
-#   chroncal account calendars list nextcloud
-#   chroncal account calendars set nextcloud --calendar personal \
+#     --password-cmd 'cat ~/.config/sops-nix/secrets/rustical/app-token'
+#   chroncal account calendars list rustical
+#   chroncal account calendars set rustical --calendar personal \
 #     --default personal --yes
 # `account add` imports every usable VEVENT/VTODO/VJOURNAL collection, so
-# prune VTODO collections: cfait must remain the only task writer. Keep the
-# server-generated contact_birthdays calendar in the selection if birthday
-# events are wanted; khal no longer renders them from BDAY fields.
+# restrict the selection to `personal`: cfait must remain the only task writer
+# on `tasks`. After verifying the migrated events, remove the old Nextcloud
+# account with `chroncal account remove nextcloud --yes`. Existing hosts have a
+# Nextcloud account in the chroncal DB; this file only owns the sync policy.
 {
   config,
   lib,

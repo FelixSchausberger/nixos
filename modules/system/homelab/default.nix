@@ -23,7 +23,6 @@
     ./samba.nix
     ./smart-home.nix
     ./syncthing-vault.nix
-    ./vault-mount.nix
     ./vaultwarden.nix
     ./zellij-web.nix
     # Hardened sshd, shared with desktop; the host decides whether to enable it.

@@ -76,6 +76,23 @@
   power_relay_service_absent = true;
   pq_kex_enabled = true;
   rustical_enabled = true;
+  rustical_pim_wiring = {
+    files_card_app_password_kept = true;
+    garmin_after_rustical = true;
+    garmin_uses_rustical_url = true;
+    home_nextcloud_pim_secret_removed = true;
+    home_token_declared = true;
+    home_urls_rustical = true;
+    home_vault_path = "/per/mnt/data/notes";
+    home_vault_registry_has_canonical = true;
+    homepage_calendar_uses_export = true;
+    homepage_export_after_rustical = true;
+    homepage_export_env = true;
+    homepage_export_timer = true;
+    homepage_nextcloud_ics_env_removed = true;
+    system_token_declared = true;
+    vault_app_password_removed = true;
+  };
   samba_enabled = true;
   session_on_demand_enabled = true;
   smartd_enabled = true;
@@ -94,6 +111,7 @@
   uxplay_gui_started_with_niri_session = true;
   uxplay_gui_uses_waylandsink = true;
   uxplay_vsync_disabled = true;
+  vault_mount_removed = true;
   wm_count = 1;
   zellij_web_enabled = true;
 }

@@ -4,10 +4,9 @@
   ...
 }: {
   options.modules.home.tui.vault = {
-    # Terminal tooling reaches the vault through this path. On the mount
-    # host (modules/system/homelab/vault-mount.nix) the system module
-    # overrides it to the WebDAV mount point; the fallback is the Nextcloud
-    # external-storage directory that is the vault's canonical store.
+    # Terminal tooling reaches the Obsidian vault on the data pool directly.
+    # The canonical store is the external-storage directory Nextcloud also
+    # mounted until its retirement; no WebDAV/FUSE mount stands in between.
     path = lib.mkOption {
       type = lib.types.str;
       default = inputs.self.lib.defaults.paths.obsidianVault;
