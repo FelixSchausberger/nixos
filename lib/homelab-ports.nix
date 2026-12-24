@@ -9,7 +9,7 @@
   grafana = 3001; # modules/system/homelab/monitoring.nix
   adguard = 3000; # modules/system/homelab/adguardhome.nix
   nextcloud = 8081; # modules/system/homelab/nextcloud.nix
-  rustical = 8088; # modules/system/homelab/rustical.nix
+  rustical = 8082; # modules/system/homelab/rustical.nix (8088 is InfluxDB meta)
   dufs = 8089; # modules/system/homelab/dufs.nix (loopback, Caddy terminates TLS)
   archive = 8090; # modules/system/homelab/archive.nix (read-only dufs endpoint)
   homepage = 3002; # modules/system/homelab/homepage.nix
