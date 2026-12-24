@@ -82,7 +82,6 @@
 
       # Network tools
       nmap
-      dig
       wget
       curl
 
