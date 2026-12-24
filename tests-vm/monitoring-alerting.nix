@@ -84,7 +84,7 @@
           };
           port = lib.mkOption {
             type = lib.types.port;
-            default = 8088;
+            default = 8082;
           };
         };
         backup.enable = lib.mkOption {
