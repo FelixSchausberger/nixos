@@ -37,9 +37,11 @@ in {
       ../../modules/system/ssh.nix
       ../../modules/system/boot-fallback.nix
       # Vaultwarden client half only: the DR pull timer (dr.pull) that
-      # fetches the quarterly snapshot off the m920q Samba share.
+      # fetches the quarterly snapshot from the m920q dufs data share over
+      # WebDAV.
       ../../modules/system/homelab/vaultwarden.nix
-      # Archive client half: the weekly pull of the cold archive.
+      # Archive client half: the weekly pull of the cold archive over the
+      # read-only dufs WebDAV endpoint.
       ../../modules/system/homelab/archive.nix
       # Log shipping (client half): pushes this host's journald to the m920q
       # Loki through Grafana Alloy.
@@ -505,9 +507,9 @@ in {
 
   # Chassis-loss copy of the m920q vault: syncoid above only moves this
   # machine's own data, so the vault gets a quarterly sops-encrypted
-  # snapshot pulled from the m920q Samba share onto this host's backup
-  # pool. Persistent=true makes the timer fire at boot whenever a due run
-  # was missed while the machine was off.
+  # snapshot pulled from the m920q dufs data share over WebDAV onto this
+  # host's backup pool. Persistent=true makes the timer fire at boot whenever
+  # a due run was missed while the machine was off.
   modules.system.homelab.vaultwarden.dr.pull.enable = true;
 
   # Same idea for the cold archive: the m920q's bpool and dpool share a

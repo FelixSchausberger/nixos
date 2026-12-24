@@ -31,7 +31,7 @@ in {
       description = ''
         Calibre library root (metadata.db plus author/title book tree) served
         by Calibre-Web. Books sit next to the Navidrome music tree under
-        media/ (user-curated media), stay browsable through the Samba data
+        media/ (user-curated media), stay browsable through the dufs data
         share, and are covered by the dpool/data sanoid snapshots. A plain
         string, like the other data-path options: the upstream module's
         calibreLibrary option is typed path, and a path value outside the
@@ -105,8 +105,8 @@ in {
 
     # The service user is neither the file owner nor in sambashare, so the
     # library needs ACLs like the Navidrome music tree: rwX for the service
-    # user and for the Samba share group (the data share already grants
-    # group write at the share level, so this only makes local access
+    # user and for the shared sambashare group (the dufs data share already
+    # grants group write at the share level, so this only makes local access
     # consistent with it). Default ACLs cover everything created afterwards:
     # files by the service (uploads), books by local calibredb imports.
     # Files moved in externally keep their own modes and need

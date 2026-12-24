@@ -93,7 +93,17 @@
     system_token_declared = true;
     vault_app_password_removed = true;
   };
-  samba_enabled = true;
+  samba_retired = {
+    data_share_acl_rules = true;
+    group_retained = true;
+    main_user_in_group = true;
+    no_firewall_ports = true;
+    no_persistence = true;
+    no_units = true;
+    option_absent = true;
+    secret_removed = true;
+    service_disabled = true;
+  };
   session_on_demand_enabled = true;
   smartd_enabled = true;
   smartd_schedule = "-a -s (S/../.././14|L/../../7/14) -m <nomailer> -M exec /nix/store/40a26vcfc994gmbni998zwv6gzcqhmxi-ntfy-smart-notify";

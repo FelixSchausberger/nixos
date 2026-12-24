@@ -2,6 +2,7 @@
 {flake, ...}: let
   # Get the desktop configuration from the flake
   inherit (flake.nixosConfigurations.desktop) config;
+  inherit (flake.nixosConfigurations.desktop.pkgs) lib;
 
   homeConfig = config.home-manager.users.schausberger;
 
@@ -195,6 +196,60 @@ in {
       !(homeConfig.accounts.calendar.accounts ? nextcloud)
       && !(homeConfig.accounts.contact.accounts ? nextcloud);
     token_declared = homeConfig.sops.secrets ? "rustical/app-token";
+  };
+
+  # Off-site pulls: one-shot rclone sync/copy over the dufs WebDAV endpoints
+  # with sops-rendered env files; CIFS mounts, smbclient and Samba credentials
+  # are gone.
+  homelab_pulls = let
+    archiveSvc = config.systemd.services.archive-pull;
+    drSvc = config.systemd.services.vaultwarden-dr-pull;
+    archiveTemplate = config.sops.templates."archive-pull/env";
+    drTemplate = config.sops.templates."vaultwarden-dr-pull/env";
+    hasRclone = svc: builtins.any (p: (p.pname or "") == "rclone") svc.path;
+    hasSamba = svc: builtins.any (p: (p.pname or "") == "samba") svc.path;
+  in {
+    archive_timer = builtins.elem "timers.target" config.systemd.timers.archive-pull.wantedBy;
+    archive_rclone_path = hasRclone archiveSvc;
+    archive_uses_rclone_sync = lib.hasInfix "rclone sync" archiveSvc.script;
+    archive_webdav_env =
+      lib.hasInfix "RCLONE_CONFIG_ARCHIVE_TYPE=webdav" archiveSvc.script
+      && lib.hasInfix "RCLONE_CONFIG_ARCHIVE_URL=https://archive.schausberger.dev/" archiveSvc.script
+      && lib.hasInfix "RCLONE_CONFIG_ARCHIVE_USER=archive" archiveSvc.script;
+    archive_env_from_sops =
+      builtins.elem archiveTemplate.path archiveSvc.serviceConfig.EnvironmentFile
+      && lib.hasInfix "ARCHIVE_PASSWORD=${config.sops.placeholder."dufs/archive-password"}" archiveTemplate.content;
+    archive_preflight_remote_manifests =
+      lib.hasInfix "MANIFEST.txt MANIFEST.sha256 app/MANIFEST.sha256" archiveSvc.script
+      && lib.hasInfix "rclone cat \"$remote$manifest\"" archiveSvc.script
+      && lib.hasInfix "cannot parse TOTAL from MANIFEST.txt" archiveSvc.script
+      && lib.hasInfix "sha256sum -c" archiveSvc.script;
+    archive_no_cifs =
+      !(config.fileSystems ? "/run/m920q-archive")
+      && !(config.modules.system.homelab.archive.pull ? mountPoint)
+      && !(hasSamba archiveSvc)
+      && !(lib.hasInfix "smbclient" archiveSvc.script)
+      && !(lib.hasInfix "rsync" archiveSvc.script);
+    archive_pull_no_samba_secret = !(config.sops.secrets ? "samba/user-password");
+    dr_timer = builtins.elem "timers.target" config.systemd.timers.vaultwarden-dr-pull.wantedBy;
+    dr_rclone_path = hasRclone drSvc;
+    dr_uses_rclone_webdav =
+      lib.hasInfix "RCLONE_CONFIG_DUFS_TYPE=webdav" drSvc.script
+      && lib.hasInfix "RCLONE_CONFIG_DUFS_URL=https://files.schausberger.dev/" drSvc.script
+      && lib.hasInfix "RCLONE_CONFIG_DUFS_USER=schausberger" drSvc.script
+      && lib.hasInfix "rclone lsf --files-only" drSvc.script;
+    dr_env_from_sops =
+      builtins.elem drTemplate.path drSvc.serviceConfig.EnvironmentFile
+      && lib.hasInfix "DUFS_PASSWORD=${config.sops.placeholder."dufs/password"}" drTemplate.content;
+    dr_keeps_retry_checksum_and_alert =
+      lib.hasInfix "rclone_retry" drSvc.script
+      && lib.hasInfix "sha256sum -c" drSvc.script
+      && lib.hasInfix "http://m920q:2586/homelab-alerts" drSvc.script;
+    dr_no_samba =
+      !(hasSamba drSvc)
+      && !(lib.hasInfix "smbclient" drSvc.script)
+      && !(lib.hasInfix "//m920q/data" drSvc.script)
+      && !(config.sops.secrets ? "samba/user-password");
   };
 
   # Test: node exporter for the m920q scrape (job "node-desktop"), and the

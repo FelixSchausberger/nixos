@@ -850,8 +850,8 @@ in {
         "home.schausberger.dev" = "100.105.37.12";
       };
     };
-    # Legacy data that no live dataset owns: served read-only over SMB and the
-    # dufs WebDAV endpoint, and pulled onto the desktop, which is what makes it
+    # Legacy data that no live dataset owns: served read-only over the dufs
+    # WebDAV endpoint, and pulled onto the desktop, which is what makes it
     # leave the chassis.
     archive.enable = true;
     backup = {
@@ -1036,8 +1036,8 @@ in {
       dataPath = "/per/mnt/data/services/nextcloud";
     };
     rustical.enable = true;
-    # HTTPS/WebDAV front for /per/mnt/data; Samba and Nextcloud stay enabled
-    # until the client migration gate is verified.
+    # HTTPS/WebDAV front for /per/mnt/data; Nextcloud stays enabled until its
+    # retirement.
     dufs.enable = true;
     caddyProxy = {
       enable = true;
@@ -1082,11 +1082,11 @@ in {
     # serial.autoconnect stays off so deploys never touch an ongoing print.
     octoprint.enable = true;
     ntfy.enable = true;
-    samba.enable = true;
     vaultwarden = {
       enable = true;
-      # Chassis-loss copy: quarterly sops-encrypted snapshot into the Samba
-      # share, pulled by the desktop (dr.pull in hosts/desktop/default.nix).
+      # Chassis-loss copy: quarterly sops-encrypted snapshot into the dufs
+      # data share (read-only over WebDAV), pulled by the desktop (dr.pull in
+      # hosts/desktop/default.nix).
       dr.enable = true;
     };
     tailscale = {

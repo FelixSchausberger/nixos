@@ -1,8 +1,8 @@
-# dufs HTTPS/WebDAV frontend for the live data share. Samba and Nextcloud
-# stay enabled as the current writers and Nextcloud DAV backend; dufs is the
-# lightweight file/WebDAV front bound to loopback behind Caddy's public host
-# vhost. dufs has no LOCK/UNLOCK support, so WebDAV clients that require
-# locking are unsupported; the Obsidian vault stays on Syncthing.
+# dufs HTTPS/WebDAV frontend for the live data share. Nextcloud stays enabled
+# as the current DAV backend until its retirement; dufs is the lightweight
+# file/WebDAV front bound to loopback behind Caddy's public host vhost. dufs
+# has no LOCK/UNLOCK support, so WebDAV clients that require locking are
+# unsupported; the Obsidian vault stays on Syncthing.
 #
 # Access control is layered so nothing depends on `hidden` (which only omits
 # names from directory listings):
@@ -21,6 +21,7 @@
   ...
 }: let
   cfg = config.modules.system.homelab.dufs;
+  inherit (inputs.self.lib) defaults;
 
   # Read-only over WebDAV: the notes vault is written by Syncthing only,
   # backups collects device/service dumps and the vaultwarden DR folder is
@@ -54,14 +55,44 @@ in {
   };
 
   config = lib.mkIf cfg.enable {
-    # Retained from the Samba share for the existing ACL consumers (calibre-web,
-    # syncthing-vault, backups, archive, vaultwarden DR). The dufs service user
+    # Shared data-share group for the existing ACL consumers (calibre-web,
+    # syncthing-vault, backups, archive, vaultwarden DR, Nextcloud). The main
+    # user keeps membership for group ACL access and the dufs service user
     # gets it as its primary group so ACLs apply without a supplementary group.
     users.groups.sambashare = {};
+    users.users.${defaults.system.user}.extraGroups = ["sambashare"];
     users.users.dufs = {
       isSystemUser = true;
       group = "sambashare";
     };
+
+    systemd.tmpfiles.rules = [
+      "d ${cfg.dataPath} 0775 root sambashare -"
+      # Allow sambashare group full access + default ACL for new files
+      "a+ ${cfg.dataPath} - - - - g:sambashare:rwx,d:g:sambashare:rwx"
+      # Obsidian vault and Documents (Nextcloud-exposed dirs). The vault is
+      # Nextcloud's external-storage target, so the sambashare group gets
+      # read-only access; dufs marks /notes read-only as well (writes through
+      # WebDAV would bypass the Nextcloud etag machinery and surface as a
+      # blocked client sync later).
+      "a+ ${cfg.dataPath}/notes - - - - g:sambashare:rx,d:g:sambashare:rx"
+      "a+ ${cfg.dataPath}/documents - - - - g:sambashare:rwx,d:g:sambashare:rwx"
+      # projects root: own group gets full access, nextcloud only traverse
+      # (x) so the projects/cad mount is reachable without exposing sibling
+      # project dirs. projects/cad and inbox are nextcloud external-storage
+      # mounts: default ACL keeps nextcloud-created files accessible to the
+      # sambashare group (dufs/calibre-web/archive).
+      "d ${cfg.dataPath}/inbox 0775 schausberger users -"
+      "a+ ${cfg.dataPath}/projects - - - - g:sambashare:rwx,d:g:sambashare:rwx,u:nextcloud:x,d:u:nextcloud:x"
+      "a+ ${cfg.dataPath}/projects/cad - - - - g:sambashare:rwx,d:g:sambashare:rwx"
+      "a+ ${cfg.dataPath}/inbox - - - - g:sambashare:rwx,d:g:sambashare:rwx"
+      # backups is dufs-read-only and collects device and service dumps, so
+      # it stays closed to other local users while the share group keeps
+      # access. The default ACL closes children created outside dufs (an
+      # agent's umask would otherwise make them 0755).
+      "d ${cfg.dataPath}/backups 0750 ${defaults.system.user} sambashare -"
+      "a+ ${cfg.dataPath}/backups - - - - d:u::rwx,d:g::rwx,d:o::---"
+    ];
 
     # The password lives in sops; the template renders DUFS_AUTH for the
     # service's EnvironmentFile. A plain value must avoid the rule delimiters
@@ -107,8 +138,8 @@ in {
       unitConfig.RequiresMountsFor = [cfg.dataPath];
       serviceConfig = {
         # The module's 0077 umask would make uploads unreadable to group
-        # members (Nextcloud/Samba/Syncthing share the tree via sambashare);
-        # 0002 keeps new files group-writable.
+        # members (Nextcloud/Syncthing share the tree via sambashare); 0002
+        # keeps new files group-writable.
         UMask = lib.mkForce "0002";
         # Mask root-visible ZFS snapshots out of the service namespace.
         InaccessiblePaths = ["${cfg.dataPath}/.zfs"];

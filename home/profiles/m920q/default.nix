@@ -85,9 +85,6 @@
       wget
       curl
 
-      # File sharing management
-      samba # provides smbclient, smbpasswd, net
-
       # Terminal reader for the Obsidian vault; editing opens in NixVim
       basalt
 

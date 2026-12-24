@@ -9,10 +9,11 @@
 # only for the exact MagicDNS hostname, never for a subdomain.
 #
 # DR (dr.*): dpool and bpool/backup both die with the m920q chassis, so a
-# quarterly sops-encrypted snapshot additionally lands in the Samba share
-# root for the desktop to pull onto its own backup pool. The desktop
-# imports this file for the pull half only; nothing here assumes the rest
-# of the homelab set exists (the server block stays behind cfg.enable).
+# quarterly sops-encrypted snapshot additionally lands in the dufs data share
+# root (services/vaultwarden-dr) for the desktop to pull over WebDAV onto its
+# own backup pool. The desktop imports this file for the pull half only;
+# nothing here assumes the rest of the homelab set exists (the server block
+# stays behind cfg.enable).
 {
   config,
   inputs,
@@ -35,12 +36,12 @@
   # which is snapshotted but never replicated.
   dataFolder = "/per/mnt/data/services/vaultwarden";
 
-  # Snapshot drop folder: a sibling of the live data folder, i.e. inside
-  # the Samba share root, so the desktop can pull over SMB with the same
-  # credentials the samba module hands out.
+  # Snapshot drop folder: a sibling of the live data folder, i.e. inside the
+  # dufs data share root, so the desktop can pull it read-only over WebDAV.
   drFolder = "${dataFolder}-dr";
 
-  # drFolder relative to the share root, for smbclient's cd.
+  # drFolder relative to the dufs data share root, for the DR pull's remote
+  # path.
   drSharePath = "services/vaultwarden-dr";
 
   publicUrl = "https://${hl.caddyProxy.tailnetDomain}:${toString cfg.httpsPort}";
@@ -65,10 +66,10 @@ in {
     };
 
     dr = {
-      enable = lib.mkEnableOption "quarterly DR snapshot generation: a sops-encrypted tarball of the vault data dropped into the Samba share for the desktop to pull";
+      enable = lib.mkEnableOption "quarterly DR snapshot generation: a sops-encrypted tarball of the vault data dropped into the dufs data share for the desktop to pull";
 
       pull = {
-        enable = lib.mkEnableOption "client-side pull of vaultwarden DR snapshots from the m920q Samba share onto this host";
+        enable = lib.mkEnableOption "client-side pull of vaultwarden DR snapshots from the m920q dufs WebDAV share onto this host";
 
         directory = lib.mkOption {
           type = lib.types.str;
@@ -166,9 +167,10 @@ in {
           message = "modules.system.homelab.vaultwarden.dr.enable requires modules.system.homelab.vaultwarden.enable";
         }
         {
-          # The drop folder only reaches the desktop through the share.
-          assertion = hl.samba.enable;
-          message = "modules.system.homelab.vaultwarden.dr.enable requires modules.system.homelab.samba.enable (the drop folder lives in the share root)";
+          # The drop folder only reaches the desktop through the dufs data
+          # share endpoint.
+          assertion = hl.dufs.enable;
+          message = "modules.system.homelab.vaultwarden.dr.enable requires modules.system.homelab.dufs.enable (the drop folder is served read-only through dufs)";
         }
         {
           assertion = sopsAgeRecipients != "";
@@ -178,7 +180,7 @@ in {
 
       systemd.tmpfiles.rules = [
         "d ${drFolder} 0775 root sambashare -"
-        # The same ACL pair samba.nix grants the share root, applied
+        # The same ACL pair the dufs data share grants its root, applied
         # explicitly so the folder does not depend on inheriting the root's
         # default ACL at creation time.
         "a+ ${drFolder} - - - - g:sambashare:rwx,d:g:sambashare:rwx"
@@ -301,9 +303,18 @@ in {
 
     # ---------- DR pull (desktop) ----------
     (lib.mkIf cfg.dr.pull.enable {
-      # The same Samba credential the m920q side uses, materialized for
-      # root only; desktop already decrypts secrets.yaml for rbw.
-      sops.secrets."samba/user-password" = {};
+      # The DR pull authenticates to dufs as the data-share user. The env
+      # file is root-only; the password never enters the Nix store, and
+      # rclone reads the WebDAV remote entirely from RCLONE_CONFIG_* env.
+      sops.secrets."dufs/password" = {};
+      sops.templates."vaultwarden-dr-pull/env" = {
+        content = ''
+          DUFS_PASSWORD=${config.sops.placeholder."dufs/password"}
+        '';
+        owner = "root";
+        path = "/run/secrets/vaultwarden-dr-pull/env";
+        mode = "0400";
+      };
 
       # Exists before the unit starts (ProtectSystem ReadWritePaths needs
       # a real path) and lands on the backup pool once it is imported —
@@ -322,99 +333,108 @@ in {
         # building the unit's writable namespace against the placeholder
         # directory on the root filesystem.
         unitConfig.RequiresMountsFor = [cfg.dr.pull.directory];
+        path = with pkgs; [coreutils curl findutils gnugrep rclone util-linux];
         serviceConfig = {
           Type = "oneshot";
           ProtectSystem = "strict";
           PrivateTmp = true;
           ReadWritePaths = [cfg.dr.pull.directory];
-          ExecStart = lib.getExe (pkgs.writeShellApplication {
-            name = "vaultwarden-dr-pull";
-            runtimeInputs = with pkgs; [coreutils curl findutils gnugrep samba util-linux];
-            text = ''
-              set -o errtrace
-
-              alert() {
-                curl -fsS \
-                  -H "Title: vaultwarden DR pull failed" \
-                  -H "Tags: warning,rotating_light" \
-                  -d "desktop could not fetch the vault DR snapshot: $1" \
-                  http://m920q:2586/homelab-alerts >/dev/null 2>&1 || true
-              }
-              trap 'alert "$BASH_COMMAND"' ERR
-
-              share="//m920q/data"
-              dest=${cfg.dr.pull.directory}
-              remote=${drSharePath}
-
-              auth=$(mktemp)
-              trap 'rm -f "$auth"' EXIT
-              umask 077
-              printf 'username=%s\npassword=%s\n' '${defaults.system.user}' \
-                "$(cat ${config.sops.secrets."samba/user-password".path})" > "$auth"
-
-              # The timer fires shortly after boot (Persistent=true), often
-              # before tailscaled publishes MagicDNS — and without it
-              # "m920q" does not resolve. Retry for a few minutes and alert
-              # only once the window is exhausted, so a single weekly run
-              # does not have to wait for the next week.
-              smb_retry() {
-                local out="" try
-                for try in 1 2 3 4 5; do
-                  if out=$(smbclient "$share" -A "$auth" -c "$1"); then
-                    printf '%s\n' "$out"
-                    return 0
-                  fi
-                  [ "$try" -eq 5 ] || sleep 45
-                done
-                return 1
-              }
-
-              if ! listing=$(smb_retry "cd $remote; ls"); then
-                alert "could not list $share/$remote after 5 attempts (tailnet/DNS down?)"
-                exit 1
-              fi
-
-              missing=()
-              while IFS= read -r n; do
-                if [ ! -f "$dest/$n" ]; then
-                  missing+=("$n")
-                fi
-              done < <(grep -oE 'vaultwarden-dr-[0-9]{4}-[0-9]{2}-[0-9]{2}\.enc' <<< "$listing" | sort -u || true)
-              if [ ''${#missing[@]} -eq 0 ]; then
-                exit 0
-              fi
-
-              # Something is due. Refuse to write anywhere but the backup
-              # pool: while the pool is unplugged the directory sits on a
-              # placeholder path that looks writable but is not durable.
-              if ! mountpoint -q "$(dirname "$dest")"; then
-                alert "DR is due but $(dirname "$dest") is not mounted (backup pool unplugged?)"
-                exit 1
-              fi
-              mkdir -p "$dest"
-
-              for n in "''${missing[@]}"; do
-                if ! smb_retry "lcd $dest; cd $remote; get $n; get $n.sha256"; then
-                  rm -f "$dest/$n" "$dest/$n.sha256"
-                  alert "transfer failed for $n after 5 attempts"
-                  exit 1
-                fi
-                if ! (cd "$dest" && sha256sum -c "$n.sha256" >/dev/null); then
-                  rm -f "$dest/$n" "$dest/$n.sha256"
-                  alert "checksum mismatch for $n — deleted, the next run retries"
-                  exit 1
-                fi
-              done
-
-              # Four newest snapshots stay local.
-              find "$dest" -maxdepth 1 -name 'vaultwarden-dr-*.enc' -printf '%T@ %p\n' \
-                | sort -rn | tail -n +5 | while IFS= read -r line; do
-                  old=''${line#* }
-                  rm -f "$old" "$old.sha256"
-                done
-            '';
-          });
+          EnvironmentFile = [config.sops.templates."vaultwarden-dr-pull/env".path];
         };
+        script = ''
+          set -euo pipefail
+          set -o errtrace
+
+          alert() {
+            curl -fsS \
+              -H "Title: vaultwarden DR pull failed" \
+              -H "Tags: warning,rotating_light" \
+              -d "desktop could not fetch the vault DR snapshot: $1" \
+              http://m920q:2586/homelab-alerts >/dev/null 2>&1 || true
+          }
+          trap 'alert "$BASH_COMMAND"' ERR
+
+          # Point the global rclone config at /dev/null so a host config can
+          # neither be loaded nor clash; the sops password is obscured
+          # in-process and never written to disk.
+          export RCLONE_CONFIG_DUFS_TYPE=webdav
+          export RCLONE_CONFIG_DUFS_URL=https://files.schausberger.dev/
+          export RCLONE_CONFIG_DUFS_VENDOR=other
+          export RCLONE_CONFIG_DUFS_USER=${defaults.system.user}
+          RCLONE_CONFIG_DUFS_PASS=$(rclone obscure "$DUFS_PASSWORD")
+          export RCLONE_CONFIG_DUFS_PASS
+          export RCLONE_CONFIG=/dev/null
+
+          remote=dufs:${drSharePath}
+          dest=${cfg.dr.pull.directory}
+
+          # The timer fires shortly after boot (Persistent=true), often
+          # before tailscaled and the tailnet DNS path are up — and without
+          # them the endpoint hostname does not resolve. Retry for a few
+          # minutes and alert only once the window is exhausted, so a single
+          # weekly run does not have to wait for the next week.
+          rclone_retry() {
+            local out="" try
+            for try in 1 2 3 4 5; do
+              if out=$("$@"); then
+                printf '%s\n' "$out"
+                return 0
+              fi
+              [ "$try" -eq 5 ] || sleep 45
+            done
+            return 1
+          }
+
+          fetch_snapshot() {
+            local name=$1
+            rclone copyto "$remote/$name" "$dest/$name" \
+              && rclone copyto "$remote/$name.sha256" "$dest/$name.sha256"
+          }
+
+          if ! listing=$(rclone_retry rclone lsf --files-only "$remote"); then
+            alert "could not list $remote after 5 attempts (tailnet/DNS down?)"
+            exit 1
+          fi
+
+          missing=()
+          while IFS= read -r n; do
+            if [ ! -f "$dest/$n" ]; then
+              missing+=("$n")
+            fi
+          done < <(grep -oE 'vaultwarden-dr-[0-9]{4}-[0-9]{2}-[0-9]{2}\.enc' <<< "$listing" | sort -u || true)
+          if [ ''${#missing[@]} -eq 0 ]; then
+            exit 0
+          fi
+
+          # Something is due. Refuse to write anywhere but the backup
+          # pool: while the pool is unplugged the directory sits on a
+          # placeholder path that looks writable but is not durable.
+          if ! mountpoint -q "$(dirname "$dest")"; then
+            alert "DR is due but $(dirname "$dest") is not mounted (backup pool unplugged?)"
+            exit 1
+          fi
+          mkdir -p "$dest"
+
+          for n in "''${missing[@]}"; do
+            if ! rclone_retry fetch_snapshot "$n"; then
+              rm -f "$dest/$n" "$dest/$n.sha256"
+              alert "transfer failed for $n after 5 attempts"
+              exit 1
+            fi
+            if ! (cd "$dest" && sha256sum -c "$n.sha256" >/dev/null); then
+              rm -f "$dest/$n" "$dest/$n.sha256"
+              alert "checksum mismatch for $n — deleted, the next run retries"
+              exit 1
+            fi
+          done
+
+          # Four newest snapshots stay local.
+          find "$dest" -maxdepth 1 -name 'vaultwarden-dr-*.enc' -printf '%T@ %p\n' \
+            | sort -rn | tail -n +5 | while IFS= read -r line; do
+              old=''${line#* }
+              rm -f "$old" "$old.sha256"
+            done
+        '';
       };
 
       systemd.timers.vaultwarden-dr-pull = {
