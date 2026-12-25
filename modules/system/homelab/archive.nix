@@ -232,7 +232,7 @@ in {
         # that mount: the pre-write mountpoint check below must not run
         # against the unmounted pool's placeholder directory.
         unitConfig.RequiresMountsFor = [cfg.pull.directory];
-        path = with pkgs; [coreutils curl gawk rclone util-linux];
+        path = with pkgs; [coreutils curl gawk getent rclone util-linux];
         serviceConfig.EnvironmentFile = [config.sops.templates."archive-pull/env".path];
         # Fail closed. The pull mirrors with `rclone sync`, which deletes local
         # files absent remotely, so a readable but empty endpoint (fresh
@@ -309,7 +309,13 @@ in {
           fi
 
           mkdir -p "$dest"
-          rclone sync "$remote" "$dest" --create-empty-src-dirs
+          # dufs WebDAV exposes no checksums (rclone --checksum falls back to
+          # size-only) and rclone does not use WebDAV modtimes for change
+          # detection, so a same-size changed or corrupted local file would be
+          # skipped. --ignore-times re-fetches every file so such a file is
+          # replaced; the manifest preflight above and checksum verification
+          # below still gate the pull.
+          rclone sync "$remote" "$dest" --create-empty-src-dirs --ignore-times
 
           # Verify what landed, not what was read: a truncated transfer shows
           # up here, and the manifest names every file. Both manifests exist
