@@ -11,8 +11,8 @@
   # When publicDomain is set every service moves to its own hostname under
   # that apex and the path-routed MagicDNS layout is not rendered at all.
   # The switch is all-or-nothing because service base URLs (Grafana's
-  # serve_from_sub_path, Navidrome's BaseURL, Nextcloud's overwritewebroot)
-  # are mutually exclusive with prefix routing.
+  # serve_from_sub_path, Navidrome's BaseURL) are mutually exclusive with
+  # prefix routing.
   public = cfg.publicDomain != null;
 
   # Services the proxy exposes right now: the generated toggle is true and the
@@ -48,20 +48,6 @@
         header_up X-Script-Name /${path}
       }
     }
-  '';
-
-  # CalDAV/CardDAV clients and Nextcloud's service discovery probe the
-  # .well-known endpoints at the site root; with Nextcloud served under a
-  # sub-path these must redirect into it. webfinger/nodeinfo are only served
-  # by Nextcloud's front controller, which also answers them with the
-  # X-NEXTCLOUD-WELL-KNOWN header the setup check looks for.
-  mkWellKnownRedirects = path: ''
-    redir /.well-known/carddav ${path}/remote.php/dav permanent
-    redir /.well-known/caldav ${path}/remote.php/dav permanent
-    redir /.well-known/host-meta ${path}/public.php?service=host-meta permanent
-    redir /.well-known/host-meta.json ${path}/public.php?service=host-meta-json permanent
-    redir /.well-known/webfinger ${path}/index.php/.well-known/webfinger permanent
-    redir /.well-known/nodeinfo ${path}/index.php/.well-known/nodeinfo permanent
   '';
 
   # The NixOS module's per-vhost default writes access logs to
@@ -207,14 +193,6 @@
       mode = "strip";
       description = "<tailnetDomain>/adguard, or adguard.<publicDomain>";
     };
-    nextcloud = {
-      enable = hl.nextcloud.enable;
-      port = hl.nextcloud.port;
-      path = "nextcloud";
-      host = "cloud";
-      mode = "strip";
-      description = "<tailnetDomain>/nextcloud, or cloud.<publicDomain>";
-    };
     rustical = {
       enable = hl.rustical.enable;
       port = hl.rustical.port;
@@ -289,7 +267,7 @@ in {
         example = "schausberger.dev";
         description = ''
           Apex domain under which each service is served as its own hostname
-          (photos.<domain>, cloud.<domain>, ...). The wildcard certificate is
+          (photos.<domain>, dav.<domain>, ...). The wildcard certificate is
           issued with an ACME DNS-01 challenge at Cloudflare, so the zone's
           nameservers must be Cloudflare's and the sops secret
           acme/cloudflare-dns-token must hold a token with DNS edit permission
@@ -419,9 +397,6 @@ in {
               + lib.optionalString (hl.homepage.enable && hl.homepage.backgroundWallpaperDir != null) dynamicWallpaperRoute
               + lib.optionalString hl.homepage.enable wallpaperRoute
               + lib.optionalString (hl.homepage.enable && hl.rustical.enable) calendarExportRoute
-              # .well-known redirects win over the Immich catch-all below: Caddy
-              # routes to the handle whose path matcher is the longest match.
-              + lib.optionalString cfg.nextcloud (mkWellKnownRedirects "/nextcloud")
               # Immich is served at root via a catch-all handle (lower priority than handle_path
               # blocks above). Tailscale only issues certs for the exact MagicDNS hostname, not
               # subdomains, so a dedicated virtualHost is not possible without external DNS.

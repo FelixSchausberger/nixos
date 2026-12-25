@@ -42,7 +42,6 @@ in {
   immich_enabled = config.modules.system.homelab.immich.enable;
   jellyfin_enabled = config.modules.system.homelab.jellyfin.enable;
   navidrome_enabled = config.modules.system.homelab.navidrome.enable;
-  nextcloud_enabled = config.modules.system.homelab.nextcloud.enable;
   rustical_enabled = config.modules.system.homelab.rustical.enable;
   dufs_enabled = config.modules.system.homelab.dufs.enable;
   caddy_proxy_enabled = config.modules.system.homelab.caddyProxy.enable;
@@ -107,10 +106,10 @@ in {
     builtins.elem "per-mnt-backup-archive.mount" config.systemd.services.archive-app-sync.requires;
 
   # dufs front for the data share: dedicated service user in the sambashare
-  # group, group-writable umask so Nextcloud/Syncthing keep sharing the
-  # tree, `.zfs` masked in the unit namespace instead of relying on `hidden`,
-  # and the read-only paths enforced both in DUFS_AUTH and the mount
-  # namespace.
+  # group, group-writable umask so Syncthing and the other share consumers
+  # keep sharing the tree, `.zfs` masked in the unit namespace instead of
+  # relying on `hidden`, and the read-only paths enforced both in DUFS_AUTH
+  # and the mount namespace.
   dufs_unit = let
     svc = config.systemd.services.dufs;
     dataPath = config.modules.system.homelab.dufs.dataPath;
@@ -213,7 +212,7 @@ in {
       "a+ /per/mnt/data/notes - - - - g:sambashare:rx,d:g:sambashare:rx"
       "a+ /per/mnt/data/documents - - - - g:sambashare:rwx,d:g:sambashare:rwx"
       "d /per/mnt/data/inbox 0775 schausberger users -"
-      "a+ /per/mnt/data/projects - - - - g:sambashare:rwx,d:g:sambashare:rwx,u:nextcloud:x,d:u:nextcloud:x"
+      "a+ /per/mnt/data/projects - - - - g:sambashare:rwx,d:g:sambashare:rwx"
       "a+ /per/mnt/data/projects/cad - - - - g:sambashare:rwx,d:g:sambashare:rwx"
       "a+ /per/mnt/data/inbox - - - - g:sambashare:rwx,d:g:sambashare:rwx"
       "d /per/mnt/data/backups 0750 schausberger sambashare -"
@@ -273,9 +272,6 @@ in {
     homepage_nextcloud_ics_env_removed =
       !(lib.hasInfix "HOMEPAGE_VAR_NEXTCLOUD_ICS_URL" config.sops.templates."homepage/env".content)
       && !(config.sops.secrets ? "nextcloud/calendar-ics-share-url");
-    files_card_app_password_kept =
-      lib.hasInfix "HOMEPAGE_VAR_NEXTCLOUD_APP_PASSWORD" config.sops.templates."homepage/env".content
-      && config.sops.secrets ? "nextcloud/calendar-app-password";
     vault_app_password_removed = !(config.sops.secrets ? "nextcloud/vault-app-password");
     # Home Manager clients all read the same app-token secret, and the old
     # Nextcloud contact/calendar accounts are gone from the declared configs.
@@ -288,6 +284,64 @@ in {
     home_vault_path = homeConfig.modules.home.tui.vault.path;
     home_vault_registry_has_canonical =
       lib.hasInfix homeConfig.modules.home.tui.vault.path homeConfig.xdg.configFile."obsidian/obsidian.json".text;
+  };
+
+  # Nextcloud is retired: no module option, service stack, persistence,
+  # firewall port, proxy route, rewrite, backup route or declared secret
+  # remains. Immich's database and dump keep PostgreSQL and its backup.
+  nextcloud_retired = let
+    persisted = config.environment.persistence."/per".directories;
+    hasDir = dir:
+      builtins.any (d:
+        (
+          if builtins.isAttrs d
+          then d.directory
+          else d
+        )
+        == dir)
+      persisted;
+    adguardRewrites = config.services.adguardhome.settings.filtering.rewrites or [];
+  in {
+    option_absent = !(config.modules.system.homelab ? nextcloud);
+    no_services = builtins.all (s: !(builtins.hasAttr s config.systemd.services)) [
+      "nextcloud-setup"
+      "nextcloud-cron"
+      "nextcloud-cleanup"
+      "nextcloud-external-storage"
+      "nextcloud-scan-external"
+      "nextcloud-sync-excludes"
+      "nextcloud-mail-password"
+      "nextcloud-bruteforce-bypass"
+      "nextcloud-update-plugins"
+    ];
+    no_web_stack =
+      !config.services.nginx.enable
+      && !(config.services.redis.servers ? nextcloud);
+    no_persistence =
+      !(hasDir "/var/lib/nextcloud")
+      && !(hasDir "/var/lib/nginx");
+    secrets_removed =
+      !(config.sops.secrets ? "nextcloud/admin-password")
+      && !(config.sops.secrets ? "nextcloud/calendar-app-password")
+      && !(config.sops.secrets ? "nextcloud/calendar-ics-share-url")
+      && !(config.sops.secrets ? "nextcloud/vault-app-password")
+      && !(config.sops.secrets ? "mailbox/nextcloud");
+    homepage_env_removed = !(lib.hasInfix "NEXTCLOUD" config.sops.templates."homepage/env".content);
+    firewall_port_removed = !(builtins.elem 8081 config.networking.firewall.allowedTCPPorts);
+    caddy_vhost_absent = !(config.services.caddy.virtualHosts ? "cloud.schausberger.dev");
+    adguard_rewrite_removed =
+      !(builtins.any (r: r.domain == "cloud.schausberger.dev") adguardRewrites);
+    backup_route_absent =
+      !(config.modules.system.homelab.backup.status.routes ? "postgres-nextcloud");
+    postgres_backup_immich_only = config.services.postgresqlBackup.databases == ["immich"];
+    immich_database_handled =
+      config.services.immich.database.enable
+      && config.services.immich.database.createDB
+      && config.services.immich.database.name == "immich"
+      && config.services.immich.database.user == "immich"
+      && config.services.postgresql.enable
+      && builtins.elem "immich" config.services.postgresql.ensureDatabases
+      && builtins.any (u: u.name == "immich") config.services.postgresql.ensureUsers;
   };
 
   # The calendar export timer fires every 5 minutes: the unit start limit has

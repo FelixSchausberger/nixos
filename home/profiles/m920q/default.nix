@@ -93,13 +93,13 @@
     ];
   };
 
-  # The root vault's .obsidian is a Nextcloud external-storage folder that
-  # desktop clients two-way sync, and the running app rewrites its config, so
-  # three writers share the same JSON: nix, Obsidian here, and Obsidian on the
-  # synced devices. A copy written here bypasses the Nextcloud API and lands as
-  # a server-side change underneath the client's copy; the client resolves that
-  # by keeping the server version and renaming the local file to a conflicted
-  # copy, which silently drops the declared values and repeats on every switch.
+  # The root vault's .obsidian is synced two-way between the hosts and the
+  # phone over Syncthing, and the running app rewrites its config, so three
+  # writers share the same JSON: nix, Obsidian here, and Obsidian on the
+  # synced devices. A copy written here lands as a server-side change
+  # underneath the client's copy; Syncthing resolves that as a conflict file
+  # and keeps one side, which can silently drop the declared values and
+  # repeats on every switch.
   # Nix therefore only seeds settings that are absent and never re-applies them:
   # the declaration is the initial default, Obsidian and the synced devices own
   # the files afterwards. store symlinks are not an option for a writable vault,

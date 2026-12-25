@@ -6,7 +6,7 @@
 # module must update that file, and the namaka homelab-port-sync test
 # validates the match.
 #
-# Heavy homelab services (Immich, Nextcloud, Monitoring) are not imported
+# Heavy homelab services (Immich, Monitoring) are not imported
 # because they require databases, external storage, etc. Their port values
 # are referenced via the shared homelabPorts attrset.
 #
@@ -148,16 +148,6 @@
           port = lib.mkOption {
             type = lib.types.port;
             default = ports.adguard;
-          };
-        };
-        nextcloud = {
-          enable = lib.mkOption {
-            type = lib.types.bool;
-            default = true;
-          };
-          port = lib.mkOption {
-            type = lib.types.port;
-            default = ports.nextcloud;
           };
         };
         rustical = {
@@ -313,11 +303,7 @@
     # 4. Test Immich catch-all route at root
     machine.succeed("curl -s -H 'Host: m920q.test.local' http://127.0.0.1/api/v1/ping | grep -q 'Mock Immich Response'")
 
-    # 5. Test Nextcloud .well-known redirects
-    res = machine.succeed("curl -s -I -H 'Host: m920q.test.local' http://127.0.0.1/.well-known/carddav")
-    assert "/nextcloud/remote.php/dav" in res, f"Redirect failed: {res}"
-
-    # 6. Test the Calibre-Web script-name route forwards X-Script-Name
+    # 5. Test the Calibre-Web script-name route forwards X-Script-Name
     machine.succeed("curl -s -H 'Host: m920q.test.local' http://127.0.0.1/books/ | grep -q 'script-name=/books'")
 
     # 6b. RustiCal cannot run under a subpath (root-absolute CalDAV/frontend

@@ -150,7 +150,7 @@
 
       // nginx writes `2026/12/01 10:00:03 [crit] ...` to stderr, which
       // journald stores at PRIORITY=6: a failed upstream such as `connect() to
-      // unix:/run/phpfpm/nextcloud.sock failed` stayed level="info" and never
+      // unix:/run/phpfpm/app.sock failed` stayed level="info" and never
       // reached the error view. The timestamp anchors the match to nginx's
       // shape, so a bracketed word inside another program's message does not
       // override that program's journald severity.

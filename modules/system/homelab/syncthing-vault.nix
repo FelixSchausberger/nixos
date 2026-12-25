@@ -16,10 +16,7 @@
   # folder root and is never propagated to other devices
   # (https://docs.syncthing.net/users/ignoring.html), so Nix owns it as a
   # regular file refreshed at activation (see the activation script below).
-  # The same churn files the Nextcloud desktop clients exclude through
-  # <vault>/.sync-exclude.lst; the two lists must agree, or whichever client
-  # sees a change resyncs it behind the other. The phone carries its own
-  # matching ignore entries.
+  # The phone carries its own matching ignore entries.
   stignore = pkgs.writeText "obsidian-stignore" ''
     // Obsidian rewrites these on every app open; syncing them only makes conflicts
     .obsidian/workspace.json
@@ -31,9 +28,10 @@
     .obsidian/hotkeys.json
     // Conflict artifacts are per-device leftovers resolved by hand
     (?d)*.sync-conflict-*
-    // Nextcloud names its own conflicts "<name> (conflicted copy <date>)"
+    // Legacy conflict names from the retired Nextcloud clients; kept so a
+    // leftover artifact stays off the other devices
     (?d)*conflicted copy*
-    // Desktop-client artifact kept for the Nextcloud sync pairs; not for the phone
+    // Retired Nextcloud desktop client artifact, not for the phone
     .sync-exclude.lst
     // Obsidian trash: local-only until deleted
     (?d).trash
@@ -83,9 +81,8 @@ in {
 
   config = lib.mkIf cfg.enable {
     # The sync runs as the canonical vault owner so its writes keep the same
-    # shape as a shell edit: owner stays schausberger, and the Nextcloud
-    # external-storage ACLs (modules/system/homelab/nextcloud.nix tmpfiles)
-    # already grant the nextcloud user r+w over owner-created files.
+    # shape as a shell edit: owner stays schausberger rather than a service
+    # account.
     services.syncthing = {
       enable = true;
       inherit user;
@@ -164,13 +161,12 @@ in {
       "d ${cfg.whatsapp.path} 0750 ${user} sambashare -"
     ];
 
-    # A regular file, not a symlink into the store: the vault is also a
-    # Nextcloud external-storage mount, and Nextcloud rejects any symlink that
-    # resolves outside the mount's datadir, logging an error on every scan for
-    # a link into /nix/store. tmpfiles cannot help here: f+ refuses to follow
-    # or replace a symlink and C only creates missing paths, so the activation
-    # script replaces the path and installs the generated content as an
-    # ordinary file.
+    # A regular file, not a symlink into the store: the vault syncs to the
+    # phone over Syncthing, where a link into /nix/store would not resolve,
+    # and the ignore list has to travel as ordinary content. tmpfiles cannot
+    # help here: f+ refuses to follow or replace a symlink and C only creates
+    # missing paths, so the activation script replaces the path and installs
+    # the generated content as an ordinary file.
     system.activationScripts.syncthing-stignore = ''
       if [ -L ${defaults.paths.obsidianVault}/.stignore ] || \
          ! ${pkgs.diffutils}/bin/cmp -s ${stignore} ${defaults.paths.obsidianVault}/.stignore; then

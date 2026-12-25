@@ -132,12 +132,7 @@
   fsAvail = "node_filesystem_avail_bytes{${fsFstype}}";
 
   alertRuleGroups =
-    (lib.optionals hl.nextcloud.enable [
-      (mkRule "NextcloudDown" "urgent" "Nextcloud is down"
-        "Nextcloud is not answering HTTP health probes ({{ $labels.instance }})"
-        ''probe_success{job="blackbox",app="nextcloud"} == 0'')
-    ])
-    ++ (lib.optionals hl.rustical.enable [
+    (lib.optionals hl.rustical.enable [
       (mkRule "RusticalDown" "urgent" "RustiCal is down"
         "RustiCal is not answering HTTP health probes ({{ $labels.instance }})"
         ''probe_success{job="blackbox",app="rustical"} == 0'')
@@ -377,7 +372,7 @@
         "The tracker index is {{ $value | humanizeDuration }} old; the weekly refresh has been failing"
         ''nixpkgs_vulnerabilities_tracker_age_seconds > 14 * 86400'')
     ]
-    ++ lib.optionals hl.nextcloud.enable [
+    ++ lib.optionals hl.immich.enable [
       (mkRule "PostgresDown" "high" "PostgreSQL exporter is unreachable"
         "PostgreSQL exporter is unreachable"
         ''up{job="postgres"} == 0'')
@@ -766,13 +761,6 @@ in {
               labels.host = localHost;
             }
           ]
-          ++ lib.optionals hl.nextcloud.enable [
-            {
-              targets = ["http://127.0.0.1:${toString hl.nextcloud.port}/status.php"];
-              labels.app = "nextcloud";
-              labels.host = localHost;
-            }
-          ]
           ++ lib.optionals hl.rustical.enable [
             {
               # /ping is the unauthenticated liveness endpoint; probed on the
@@ -852,18 +840,6 @@ in {
             ];
           }
           {
-            job_name = "postgres";
-            scrape_interval = "30s";
-            static_configs = [
-              {
-                targets = [
-                  "127.0.0.1:${toString config.services.prometheus.exporters.postgres.port}"
-                ];
-                labels.host = localHost;
-              }
-            ];
-          }
-          {
             # The exporter caches one smartctl poll per 5m; a faster scrape
             # would only duplicate the same samples.
             job_name = "smartctl";
@@ -900,6 +876,20 @@ in {
               {
                 targets = ["${inputs.self.lib.hosts.desktop.ip}:9633"];
                 labels.host = "desktop";
+              }
+            ];
+          }
+        ]
+        ++ lib.optionals hl.immich.enable [
+          {
+            job_name = "postgres";
+            scrape_interval = "30s";
+            static_configs = [
+              {
+                targets = [
+                  "127.0.0.1:${toString config.services.prometheus.exporters.postgres.port}"
+                ];
+                labels.host = localHost;
               }
             ];
           }
@@ -1095,9 +1085,9 @@ in {
       ACTION=="add", SUBSYSTEM=="powercap", KERNEL=="*:*", RUN+="${pkgs.coreutils}/bin/chmod 0444 /sys/class/powercap/%k/energy_uj"
     '';
 
-    # Postgres is only deployed as Nextcloud's database backend; scrape the
-    # exporter (and alert on it) only when that stack exists.
-    services.prometheus.exporters.postgres = mkIf hl.nextcloud.enable {
+    # PostgreSQL exists for Immich's database; scrape the exporter (and alert
+    # on it) only when that stack exists.
+    services.prometheus.exporters.postgres = mkIf hl.immich.enable {
       enable = true;
       runAsLocalSuperUser = true;
     };

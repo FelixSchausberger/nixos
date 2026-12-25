@@ -146,7 +146,7 @@ jobs:
           # failed to evaluate - a config change is needed, not a cache gap.
           # Every host is still scanned after a failure (one CI cycle should
           # surface every surviving assertion instead of peeling them one per
-          # daily run; observed 2026-11-01: initrd -> nextcloud took two).
+          # daily run; observed 2026-11-01: initrd -> a large package took two).
           eval_failed=0
           for host in $(nix eval --raw '.#lib.deployedHosts' --apply 'hs: builtins.concatStringsSep " " hs'); do
             set +e

@@ -71,6 +71,16 @@ in {
       environment.IMMICH_METRICS = "true";
     };
 
+    # Immich's module owns its PostgreSQL database, role and extension setup;
+    # keep the defaults explicit so the database/user pair does not depend on
+    # another module's database configuration.
+    services.immich.database = {
+      enable = true;
+      createDB = true;
+      name = "immich";
+      user = "immich";
+    };
+
     # Redis 8.12 warns on Event loop cycle off-CPU time; this cache does not need the latency diagnostic.
     services.redis.servers.immich.settings."off-cpu-tracking" = false;
 

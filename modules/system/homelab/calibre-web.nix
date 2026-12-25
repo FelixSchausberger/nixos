@@ -44,7 +44,7 @@ in {
       default = "/per/mnt/data/services/calibre-web";
       description = ''
         App state directory (app.db: users, Kobo sync keys, UI settings).
-        Lives under the services/ domain split like nextcloud and immich.
+        Lives under the services/ domain split like immich.
       '';
     };
 

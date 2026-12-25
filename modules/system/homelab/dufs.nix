@@ -1,6 +1,5 @@
-# dufs HTTPS/WebDAV frontend for the live data share. Nextcloud stays enabled
-# as the current DAV backend until its retirement; dufs is the lightweight
-# file/WebDAV front bound to loopback behind Caddy's public host vhost. dufs
+# dufs HTTPS/WebDAV frontend for the live data share: the lightweight file
+# and WebDAV front bound to loopback behind Caddy's public host vhost. dufs
 # has no LOCK/UNLOCK support, so WebDAV clients that require locking are
 # unsupported; the Obsidian vault stays on Syncthing.
 #
@@ -98,7 +97,7 @@ in {
   config = lib.mkMerge [
     (lib.mkIf cfg.enable {
       # Shared data-share group for the existing ACL consumers (calibre-web,
-      # syncthing-vault, backups, archive, vaultwarden DR, Nextcloud). The main
+      # syncthing-vault, backups, archive, vaultwarden DR). The main
       # user keeps membership for group ACL access and the dufs service user
       # gets it as its primary group so ACLs apply without a supplementary group.
       users.groups.sambashare = {};
@@ -112,20 +111,16 @@ in {
         "d ${cfg.dataPath} 0775 root sambashare -"
         # Allow sambashare group full access + default ACL for new files
         "a+ ${cfg.dataPath} - - - - g:sambashare:rwx,d:g:sambashare:rwx"
-        # Obsidian vault and Documents (Nextcloud-exposed dirs). The vault is
-        # Nextcloud's external-storage target, so the sambashare group gets
-        # read-only access; dufs marks /notes read-only as well (writes through
-        # WebDAV would bypass the Nextcloud etag machinery and surface as a
-        # blocked client sync later).
+        # Obsidian vault and Documents: the vault is written by Syncthing
+        # only, so the sambashare group gets read-only access; dufs marks
+        # /notes read-only as well.
         "a+ ${cfg.dataPath}/notes - - - - g:sambashare:rx,d:g:sambashare:rx"
         "a+ ${cfg.dataPath}/documents - - - - g:sambashare:rwx,d:g:sambashare:rwx"
-        # projects root: own group gets full access, nextcloud only traverse
-        # (x) so the projects/cad mount is reachable without exposing sibling
-        # project dirs. projects/cad and inbox are nextcloud external-storage
-        # mounts: default ACL keeps nextcloud-created files accessible to the
-        # sambashare group (dufs/calibre-web/archive).
+        # projects root and inbox: the share group gets full access; the
+        # default ACL keeps files created by group members accessible to the
+        # same consumers (dufs/calibre-web/archive).
         "d ${cfg.dataPath}/inbox 0775 schausberger users -"
-        "a+ ${cfg.dataPath}/projects - - - - g:sambashare:rwx,d:g:sambashare:rwx,u:nextcloud:x,d:u:nextcloud:x"
+        "a+ ${cfg.dataPath}/projects - - - - g:sambashare:rwx,d:g:sambashare:rwx"
         "a+ ${cfg.dataPath}/projects/cad - - - - g:sambashare:rwx,d:g:sambashare:rwx"
         "a+ ${cfg.dataPath}/inbox - - - - g:sambashare:rwx,d:g:sambashare:rwx"
         # backups is dufs-read-only and collects device and service dumps, so
@@ -180,8 +175,8 @@ in {
         unitConfig.RequiresMountsFor = [cfg.dataPath];
         serviceConfig = {
           # The module's 0077 umask would make uploads unreadable to group
-          # members (Nextcloud/Syncthing share the tree via sambashare); 0002
-          # keeps new files group-writable.
+          # members (Syncthing and the other consumers share the tree via
+          # sambashare); 0002 keeps new files group-writable.
           UMask = lib.mkForce "0002";
           # Mask root-visible ZFS snapshots out of the service namespace.
           InaccessiblePaths = ["${cfg.dataPath}/.zfs"];
@@ -245,7 +240,7 @@ in {
       #    WebDAV Cloud, URL https://seedvault.schausberger.dev/, username
       #    seedvault, password from sops.
       # 4. Run a fresh backup and confirm .SeedVaultAndroidBackup lands under
-      #    /per/mnt/data/backups/seedvault; only then retire Nextcloud.
+      #    /per/mnt/data/backups/seedvault.
       systemd.services.dufs-seedvault = {
         description = "Writable dufs Seedvault WebDAV endpoint";
         after = ["network.target"];

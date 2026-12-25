@@ -142,9 +142,9 @@ in {
         serviceConfig.ReadWritePaths = [dataFolder];
       };
 
-      # Created before the first unit start (same pattern as nextcloud and
-      # jellyfin); the access triggers the automount, landing the directory on
-      # the real dataset rather than on the root filesystem.
+      # Created before the first unit start (same pattern as jellyfin); the
+      # access triggers the automount, landing the directory on the real
+      # dataset rather than on the root filesystem.
       systemd.tmpfiles.rules = [
         "d ${dataFolder} 0700 vaultwarden vaultwarden -"
       ];

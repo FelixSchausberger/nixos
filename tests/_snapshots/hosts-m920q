@@ -90,7 +90,20 @@
   navidrome_enabled = true;
   networkd_enabled = true;
   networkmanager_disabled = true;
-  nextcloud_enabled = true;
+  nextcloud_retired = {
+    adguard_rewrite_removed = true;
+    backup_route_absent = true;
+    caddy_vhost_absent = true;
+    firewall_port_removed = true;
+    homepage_env_removed = true;
+    immich_database_handled = true;
+    no_persistence = true;
+    no_services = true;
+    no_web_stack = true;
+    option_absent = true;
+    postgres_backup_immich_only = true;
+    secrets_removed = true;
+  };
   nixd_gc_metric = true;
   no_headless_uxplay_rule = true;
   no_headless_uxplay_unit = true;
@@ -105,7 +118,6 @@
   pq_kex_enabled = true;
   rustical_enabled = true;
   rustical_pim_wiring = {
-    files_card_app_password_kept = true;
     garmin_after_rustical = true;
     garmin_uses_rustical_url = true;
     home_nextcloud_pim_secret_removed = true;

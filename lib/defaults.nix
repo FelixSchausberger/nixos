@@ -38,9 +38,8 @@ rec {
     # NixOS configuration repository
     nixosConfig = "/per/etc/nixos";
 
-    # Obsidian vault on the data pool. The directory is also a Nextcloud
-    # external-storage mount (modules/system/homelab/nextcloud.nix), so a
-    # write here becomes a change on every synced client.
+    # Obsidian vault on the data pool. Syncthing syncs it between the hosts
+    # and the phone, so a write here becomes a change on every synced client.
     obsidianVault = "/per/mnt/data/notes";
 
     # Repositories directory

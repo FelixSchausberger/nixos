@@ -175,7 +175,7 @@
       (lib.mkIf config.features.productivity.enable (
         with pkgs;
           lib.optionals (lib.elem "tasks" config.features.productivity.tools) [
-            planify # Task manager with native Nextcloud CalDAV support
+            planify # Task manager with native CalDAV support
             noto-fonts-emoji-blob-bin # Font needed for planify
           ]
       ))
