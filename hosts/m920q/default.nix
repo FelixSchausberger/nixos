@@ -358,7 +358,7 @@ in {
       # cold boot. The 120s default then times out, and because a failed
       # systemd-networkd-wait-online does not block network-online.target, that
       # target still fires while the LAN is down and its consumers
-      # (fritz-exporter, alertmanager, nextcloud, vaultwarden) start against a
+      # (fritz-exporter, alertmanager, vaultwarden) start against a
       # dead network. Hold the gate until the link is actually routable.
       timeout = 300;
     };
@@ -652,7 +652,7 @@ in {
   # current and previous dump; there is no retention knob to configure.
   services.postgresqlBackup = {
     enable = true;
-    databases = ["immich" "nextcloud"];
+    databases = ["immich"];
     location = "/per/var/backup/postgresql";
     compression = "zstd";
     # Awake window: the host keeps the chassis blower on its slowest curve
@@ -693,13 +693,6 @@ in {
   systemd.timers."zfs-snapshot-monthly".timerConfig.OnCalendar = lib.mkForce "Sun *-*-01..07 13:15:00";
   systemd.timers."zpool-trim".timerConfig.OnCalendar = lib.mkForce "Sun 13:20:00";
   systemd.timers.fstrim.timerConfig.OnCalendar = lib.mkForce "Sun 13:25:00";
-  systemd.timers."nextcloud-cleanup".timerConfig.OnCalendar = lib.mkForce "Sun 13:30:00";
-  # Phone-originated vault edits arrive through the Syncthing P2P share
-  # (modules/system/homelab/syncthing-vault.nix) as direct server-side writes,
-  # which are invisible to the Nextcloud external-storage file cache
-  # until the scan refreshes it; the 1h module default would hold desktop
-  # clients a stale vault for up to an hour after every phone save.
-  systemd.timers."nextcloud-scan-external".timerConfig.OnUnitActiveSec = lib.mkForce "5min";
 
   # AirPlay receiver renders into the on-demand niri session (waylandsink), so a
   # MacBook mirror appears as a fullscreen window over the desktop and
@@ -842,7 +835,6 @@ in {
         "music.schausberger.dev" = "100.105.37.12";
         "grafana.schausberger.dev" = "100.105.37.12";
         "adguard.schausberger.dev" = "100.105.37.12";
-        "cloud.schausberger.dev" = "100.105.37.12";
         "dav.schausberger.dev" = "100.105.37.12";
         "files.schausberger.dev" = "100.105.37.12";
         "archive.schausberger.dev" = "100.105.37.12";
@@ -946,11 +938,6 @@ in {
             maxAge = "26h";
             description = "immich PostgreSQL dump";
           };
-          postgres-nextcloud = {
-            unit = "postgresqlBackup-nextcloud";
-            maxAge = "26h";
-            description = "nextcloud PostgreSQL dump";
-          };
           zigbee = {
             unit = "zigbee2mqtt-db-backup";
             maxAge = "26h";
@@ -1030,16 +1017,9 @@ in {
       enable = true;
       openFirewall = true;
     };
-    nextcloud = {
-      enable = true;
-      host = "0.0.0.0";
-      openFirewall = true;
-      dataPath = "/per/mnt/data/services/nextcloud";
-    };
     rustical.enable = true;
     # HTTPS/WebDAV front for /per/mnt/data plus the dedicated writable
-    # Seedvault endpoint under /per/mnt/data/backups/seedvault; Nextcloud stays
-    # enabled until its retirement.
+    # Seedvault endpoint under /per/mnt/data/backups/seedvault.
     dufs = {
       enable = true;
       seedvault.enable = true;

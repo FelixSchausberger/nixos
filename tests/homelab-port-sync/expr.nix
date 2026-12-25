@@ -22,7 +22,6 @@
     "music.${domain}"
     "grafana.${domain}"
     "adguard.${domain}"
-    "cloud.${domain}"
     "dav.${domain}"
     "files.${domain}"
     "archive.${domain}"
@@ -34,7 +33,6 @@ in {
   caddy_config_has_immich_port = routesTo "photos.${domain}" ports.immich;
   caddy_config_has_navidrome_port = routesTo "music.${domain}" ports.navidrome;
   caddy_config_has_adguard_port = routesTo "adguard.${domain}" ports.adguard;
-  caddy_config_has_nextcloud_port = routesTo "cloud.${domain}" ports.nextcloud;
   caddy_config_has_rustical_port = routesTo "dav.${domain}" ports.rustical;
   caddy_config_has_dufs_port = routesTo "files.${domain}" ports.dufs;
   caddy_config_has_archive_port = routesTo "archive.${domain}" ports.archive;

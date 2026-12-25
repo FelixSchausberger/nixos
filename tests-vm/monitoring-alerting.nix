@@ -67,16 +67,6 @@
             default = 8080;
           };
         };
-        nextcloud = {
-          enable = lib.mkOption {
-            type = lib.types.bool;
-            default = false;
-          };
-          port = lib.mkOption {
-            type = lib.types.port;
-            default = 8080;
-          };
-        };
         rustical = {
           enable = lib.mkOption {
             type = lib.types.bool;
@@ -208,10 +198,10 @@
 
       services.postgresql.enable = true;
       # The postgres exporter (and its PostgresDown alert rule) is gated on
-      # nextcloud.enable in monitoring.nix since 53e6db1. Enable the stub
-      # options so the exporter starts and the PostgresDown rule is
-      # provisioned; the secret it reads is in the fixture file.
-      modules.system.homelab.nextcloud.enable = true;
+      # immich.enable in monitoring.nix. Enable the Immich stub so the
+      # exporter starts and the ImmichDown and PostgresDown rules are
+      # provisioned.
+      modules.system.homelab.immich.enable = true;
 
       # Throwaway identity decrypting the fixture secrets; never used outside
       # this test.
@@ -229,17 +219,17 @@
         "d /per/var/lib/ntfy-sh 0700 ntfy-sh ntfy-sh -"
       ];
 
-      # Static answer for the Nextcloud blackbox probe so the healthy-quiet
-      # window stays quiet: Nextcloud itself is absent in this VM, and its
-      # status.php probe would otherwise fire NextcloudDown. A plain 200 from
-      # boot satisfies the probe.
-      systemd.services.monitoring-test-status = {
-        description = "Static status.php stub for the Nextcloud blackbox probe";
+      # Static answer for the Immich blackbox probe so the healthy-quiet
+      # window stays quiet: Immich itself is absent in this VM, and its
+      # /api/server/ping probe would otherwise fire ImmichDown. A plain 200
+      # from boot satisfies the probe.
+      systemd.services.monitoring-test-immich = {
+        description = "Static /api/server/ping stub for the Immich blackbox probe";
         wantedBy = ["multi-user.target"];
-        serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 -m http.server ${toString config.modules.system.homelab.nextcloud.port} --directory /var/lib/monitoring-test-status";
+        serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 -m http.server ${toString config.modules.system.homelab.immich.port} --directory /var/lib/monitoring-test-immich";
         preStart = ''
-          mkdir -p /var/lib/monitoring-test-status
-          echo '{"status":"ok"}' > /var/lib/monitoring-test-status/status.php
+          mkdir -p /var/lib/monitoring-test-immich/api/server
+          echo '{"res":"pong"}' > /var/lib/monitoring-test-immich/api/server/ping
         '';
       };
 
@@ -300,9 +290,9 @@
         r["name"] for g in groups for r in g["rules"] if r["type"] == "alerting"
     )
     # maintenance.enable adds the maintenance-gated rules (CpuTemperature,
-    # MemoryPressure, NixdGcStorm, ServiceFailed); nextcloud.enable adds
-    # NextcloudDown and PostgresDown. The status.php stub answers the Nextcloud
-    # probe, keeping NextcloudDown quiet. The base group also loads the ZFS
+    # MemoryPressure, NixdGcStorm, ServiceFailed); immich.enable adds
+    # ImmichDown and PostgresDown. The ping stub answers the Immich
+    # probe, keeping ImmichDown quiet. The base group also loads the ZFS
     # pool, FlakeHub token, backup pool and SMART rules; this VM has no pools,
     # no FlakeHub metric and no SMART devices, so they load and stay silent.
     # The desktop's failing-drive health is paged by smartd's ntfy hook
@@ -314,9 +304,9 @@
         "FilesystemFull",
         "FilesystemWarn",
         "FlakehubTokenExpiringSoon",
+        "ImmichDown",
         "M920qUsbDriveFailing",
         "MemoryPressure",
-        "NextcloudDown",
         "NixdGcStorm",
         "NodeExporterDown",
         "PostgresDown",

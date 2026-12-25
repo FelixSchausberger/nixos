@@ -26,7 +26,7 @@ in {
       default = 3;
       description = ''
         Cap on concurrent transcodes. Bounds CPU and GPU use on the 16 GB host,
-        whose memory is shared with Immich, Nextcloud and the ZFS ARC.
+        whose memory is shared with Immich and the ZFS ARC.
       '';
     };
   };

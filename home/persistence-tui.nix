@@ -35,7 +35,7 @@
       ".config/chroncal"
       ".local/state/chroncal"
 
-      # Cfait's offline journal: queued edits that have not reached Nextcloud
+      # Cfait's offline journal: queued edits that have not reached RustiCal
       # yet must survive a reboot
       ".local/share/cfait"
     ];

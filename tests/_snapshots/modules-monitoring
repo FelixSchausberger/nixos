@@ -49,13 +49,8 @@
     "garmin"
   ];
   loki_scrape_enabled = true;
-  rule_count = 58;
+  rule_count = 57;
   rules = [
-    {
-      alert = "NextcloudDown";
-      expr = "probe_success{job=\"blackbox\",app=\"nextcloud\"} == 0";
-      priority = "urgent";
-    }
     {
       alert = "RusticalDown";
       expr = "probe_success{job=\"blackbox\",app=\"rustical\"} == 0";
@@ -349,9 +344,9 @@
   scrape_jobs = [
     "node"
     "node-desktop"
-    "postgres"
     "smartctl"
     "smartctl-desktop"
+    "postgres"
     "comin"
     "vitals"
     "alloy"

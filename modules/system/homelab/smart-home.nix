@@ -209,8 +209,9 @@ in {
             entity_globs = ["sensor.m920q_plug_*" "sensor.desktop_plug_*"];
             entities = ["camera.octoprint_camera"];
           };
-          # The WebDAV backup location writes to Nextcloud on dpool, which
-          # sanoid snapshots and syncoid replicates to the bpool backup disk.
+          # The WebDAV backup location is set in the UI (config-entry-only)
+          # and writes onto dpool, which sanoid snapshots and syncoid
+          # replicates to the bpool backup disk.
           # No http section: HA 2026.10 migrated the HTTP configuration to
           # /var/lib/hass/.storage/http and deprecated the YAML key. The
           # running instance ignores this section and reports a repair issue

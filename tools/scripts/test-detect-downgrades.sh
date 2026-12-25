@@ -178,12 +178,12 @@ expect_report \
 	"snapshot: 2026-12-20-2 → 2026-12-20-1" \
 	"non-pin date suffix regression still reported"
 
-# A closure can carry several builds of one name (Nextcloud's plain and
-# -with-apps outputs); diff-closures lists them comma-separated and the
+# A closure can carry several builds of one name (a package's plain and
+# variant outputs); diff-closures lists them comma-separated and the
 # regression must still be reported, not dropped by the line parser.
 expect_report \
-	$'nextcloud: 35.0.3, 35.0.3-with → 35.0.2, 35.0.2-with, -2.8 MiB\n' \
-	"nextcloud: 35.0.3, 35.0.3-with → 35.0.2" \
+	$'sample: 35.0.3, 35.0.3-with → 35.0.2, 35.0.2-with, -2.8 MiB\n' \
+	"sample: 35.0.3, 35.0.3-with → 35.0.2" \
 	"multi-version closure regression reported"
 
 expect_silent \

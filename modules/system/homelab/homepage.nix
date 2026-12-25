@@ -717,9 +717,7 @@
     ]
   );
 
-  # Cloud band: the remaining Nextcloud app cards (Files, Tasks, Contacts)
-  # stay until the Nextcloud retirement PR; the Calendar card already renders
-  # RustiCal's exported personal calendar.
+  # Cloud band: RustiCal's exported personal calendar card.
   #
   # The Tools tab is a stack of full-width bands: the System group runs
   # columns = 1, so each nested subgroup spans the page (a nested subgroup in a
@@ -776,77 +774,33 @@
       }
     ];
 
-  cloudServices =
-    lib.optionals hl.nextcloud.enable [
-      {
-        "Files" = {
-          icon = "nextcloud.png";
-          href = svc "cloud" "/apps/files/";
-          description = "File Sync";
-          # Instance-level light and widget live on the primary card only;
-          # repeating them per app card would show four identical probes.
-          # Root 302s to https, which the plain-HTTP probe cannot follow
-          # (it reads as a synthesized 500), so probe the loopback
-          # endpoint blackbox already uses (monitoring.nix).
-          siteMonitor = "${local hl.nextcloud.port}/status.php";
-          # Loopback works because nextcloud.nix trusts 127.0.0.1 as a domain;
-          # probing it there keeps the widget independent of Caddy. The widget
-          # reads OCS serverinfo, which rejects login-password auth while TOTP
-          # is enabled on the account, so it authenticates with the existing
-          # Nextcloud app password kept for this card.
-          widget = {
-            type = "nextcloud";
-            url = local hl.nextcloud.port;
-            username = "admin";
-            password = "{{HOMEPAGE_VAR_NEXTCLOUD_APP_PASSWORD}}";
-            fields = ["activeusers" "numfiles" "freespace"];
-          };
+  cloudServices = lib.optionals hl.rustical.enable [
+    {
+      "Calendar" = {
+        # CSS hook for the weekend colour override in customCSS below.
+        id = "calendar-card";
+        icon = "mdi-calendar";
+        href = svc "dav" "/frontend";
+        description = "Events";
+        # Homepage's calendar ical integration fetches the URL server-side
+        # without credential support, and RustiCal has no anonymous share
+        # endpoint. The homepage-calendar-export timer fetches RustiCal's
+        # authenticated personal export with the app token and writes it to
+        # /run/rustical-export/calendar.ics, which Caddy serves on the
+        # dashboard origin; the dashboard itself is tailnet-only.
+        widget = {
+          type = "calendar";
+          integrations = [
+            {
+              type = "ical";
+              name = "Personal";
+              url = svc "home" "/calendar.ics";
+            }
+          ];
         };
-      }
-    ]
-    ++ lib.optionals hl.rustical.enable [
-      {
-        "Calendar" = {
-          # CSS hook for the weekend colour override in customCSS below.
-          id = "calendar-card";
-          icon = "mdi-calendar";
-          href = svc "dav" "/frontend";
-          description = "Events";
-          # Homepage's calendar ical integration fetches the URL server-side
-          # without credential support, and RustiCal has no anonymous share
-          # endpoint. The homepage-calendar-export timer fetches RustiCal's
-          # authenticated personal export with the app token and writes it to
-          # /run/rustical-export/calendar.ics, which Caddy serves on the
-          # dashboard origin; the dashboard itself is tailnet-only.
-          widget = {
-            type = "calendar";
-            integrations = [
-              {
-                type = "ical";
-                name = "Personal";
-                url = svc "home" "/calendar.ics";
-              }
-            ];
-          };
-        };
-      }
-    ]
-    ++ lib.optionals hl.nextcloud.enable [
-      {
-        "Tasks" = {
-          icon = "mdi-clipboard-text";
-          href = svc "cloud" "/apps/tasks/";
-          description = "To-dos";
-        };
-      }
-      {
-        "Contacts" = {
-          icon = "mdi-account-multiple";
-          href = svc "cloud" "/apps/contacts/";
-          description = "Address Book";
-        };
-      }
-    ];
+      };
+    }
+  ];
   terminalServices =
     lib.optionals hl.zellijWeb.enable [
       {
@@ -1419,7 +1373,6 @@
   widgetEnv = lib.concatStringsSep "\n" (
     lib.optional hl.monitoring.enable "HOMEPAGE_VAR_GRAFANA_ADMIN_PASSWORD=${config.sops.placeholder."grafana/admin-password"}"
     ++ lib.optional hl.adguardhome.enable "HOMEPAGE_VAR_ADGUARD_PASSWORD=${config.sops.placeholder."adguard/password"}"
-    ++ lib.optional hl.nextcloud.enable "HOMEPAGE_VAR_NEXTCLOUD_APP_PASSWORD=${config.sops.placeholder."nextcloud/calendar-app-password"}"
     ++ lib.optional hl.immich.enable "HOMEPAGE_VAR_IMMICH_API_KEY=${config.sops.placeholder."immich/homepage-api-key"}"
     ++ lib.optional hl.jellyfin.enable "HOMEPAGE_VAR_JELLYFIN_API_KEY=${config.sops.placeholder."jellyfin/api-key"}"
     ++ lib.optional hl.navidrome.enable "HOMEPAGE_VAR_NAVIDROME_TOKEN=${config.sops.placeholder."navidrome/token"}"
@@ -1559,8 +1512,8 @@ in {
       );
       services = allServices;
       # No `bookmarks` attribute: the module default is an empty list, and the
-      # previous Quick Links group duplicated the Grafana and Nextcloud
-      # service cards outright.
+      # previous Quick Links group duplicated the Grafana service cards
+      # outright.
       # Header contents: clock, weather and search, all right-aligned. Host
       # gauges moved into the Infrastructure cards (PrometheusMetric), so
       # nothing here reads /proc and the service keeps the upstream

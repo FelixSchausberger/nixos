@@ -15,7 +15,6 @@
     ./logging.nix
     ./monitoring.nix
     ./navidrome.nix
-    ./nextcloud.nix
     ./ntfy.nix
     ./octoprint.nix
     ./opencode-web.nix
