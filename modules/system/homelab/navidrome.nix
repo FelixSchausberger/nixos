@@ -84,7 +84,7 @@ in {
     #     modes and do not inherit the ACL below;
     #   - the tmpfiles ACL grants navidrome read on the library root and, via
     #     the default ACL, on everything created under it (same pattern as the
-    #     samba module). Import new music with group/other-readable modes (plain
+    #     dufs data share). Import new music with group/other-readable modes (plain
     #     `cp`, or chmod -R g+rX after rsync -a); if the library is recreated,
     #     `setfacl -R -m u:navidrome:rX,d:u:navidrome:rX <library>` restores
     #     access without a rebuild.

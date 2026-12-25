@@ -51,7 +51,6 @@ in {
   # Subscriber gauge on the main listener: feeds the tailscale peer monitor's
   # deliverability check (tunnel up is not the same as messages delivered).
   ntfy_metrics_enabled = config.services.ntfy-sh.settings.enable-metrics or false;
-  samba_enabled = config.modules.system.homelab.samba.enable;
   ssh_enabled = config.modules.system.ssh.enable;
   ssh_socket_activation = config.services.openssh.startWhenNeeded;
   pq_kex_enabled = builtins.elem "mlkem768x25519-sha256" config.services.openssh.settings.KexAlgorithms;
@@ -108,7 +107,7 @@ in {
     builtins.elem "per-mnt-backup-archive.mount" config.systemd.services.archive-app-sync.requires;
 
   # dufs front for the data share: dedicated service user in the sambashare
-  # group, group-writable umask so Nextcloud/Samba/Syncthing keep sharing the
+  # group, group-writable umask so Nextcloud/Syncthing keep sharing the
   # tree, `.zfs` masked in the unit namespace instead of relying on `hidden`,
   # and the read-only paths enforced both in DUFS_AUTH and the mount
   # namespace.
@@ -169,6 +168,52 @@ in {
   dufs_secrets_declared =
     (config.sops.secrets ? "dufs/password")
     && (config.sops.secrets ? "dufs/archive-password");
+
+  # Samba is retired: no module option, units, firewall ports, secret or
+  # persistence directory remain; the shared sambashare group, the main user's
+  # membership and the data-share ACL/tmpfiles rules moved to the dufs module
+  # with unchanged effective permissions.
+  samba_retired = let
+    dataShareRules = [
+      "d /per/mnt/data 0775 root sambashare -"
+      "a+ /per/mnt/data - - - - g:sambashare:rwx,d:g:sambashare:rwx"
+      "a+ /per/mnt/data/notes - - - - g:sambashare:rx,d:g:sambashare:rx"
+      "a+ /per/mnt/data/documents - - - - g:sambashare:rwx,d:g:sambashare:rwx"
+      "d /per/mnt/data/inbox 0775 schausberger users -"
+      "a+ /per/mnt/data/projects - - - - g:sambashare:rwx,d:g:sambashare:rwx,u:nextcloud:x,d:u:nextcloud:x"
+      "a+ /per/mnt/data/projects/cad - - - - g:sambashare:rwx,d:g:sambashare:rwx"
+      "a+ /per/mnt/data/inbox - - - - g:sambashare:rwx,d:g:sambashare:rwx"
+      "d /per/mnt/data/backups 0750 schausberger sambashare -"
+      "a+ /per/mnt/data/backups - - - - d:u::rwx,d:g::rwx,d:o::---"
+    ];
+    persistedDirectories = config.environment.persistence."/per".directories;
+  in {
+    option_absent = !(config.modules.system.homelab ? samba);
+    service_disabled = !config.services.samba.enable;
+    no_units =
+      !(config.systemd.services ? "samba-smbd")
+      && !(config.systemd.services ? "samba-setpasswd");
+    no_firewall_ports =
+      !(builtins.elem 139 config.networking.firewall.allowedTCPPorts)
+      && !(builtins.elem 445 config.networking.firewall.allowedTCPPorts);
+    secret_removed = !(config.sops.secrets ? "samba/user-password");
+    no_persistence =
+      !(
+        builtins.any
+        (d:
+          (
+            if builtins.isAttrs d
+            then d.directory
+            else d
+          )
+          == "/var/lib/samba")
+        persistedDirectories
+      );
+    group_retained = config.users.groups ? sambashare;
+    main_user_in_group = builtins.elem "sambashare" config.users.users.schausberger.extraGroups;
+    data_share_acl_rules =
+      builtins.all (rule: builtins.elem rule config.systemd.tmpfiles.rules) dataShareRules;
+  };
 
   vault_mount_removed = !(config.modules.system.homelab ? vaultMount) && !(config.systemd.services ? "vault-mount");
 

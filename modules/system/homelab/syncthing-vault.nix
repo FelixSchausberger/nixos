@@ -159,7 +159,7 @@ in {
 
     # Syncthing creates a missing folder itself, but the directory then
     # inherits the service umask. Pin the mode and owner so the backups stay
-    # closed to other local users while the share group keeps access.
+    # closed to other local users while the sambashare group keeps access.
     systemd.tmpfiles.rules = lib.optionals cfg.whatsapp.enable [
       "d ${cfg.whatsapp.path} 0750 ${user} sambashare -"
     ];

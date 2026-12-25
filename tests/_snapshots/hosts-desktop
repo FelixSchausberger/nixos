@@ -14,6 +14,22 @@
   gui_apps = true;
   has_gaming_gui_assertion = true;
   has_steam_gamemode_assertion = true;
+  homelab_pulls = {
+    archive_env_from_sops = true;
+    archive_no_cifs = true;
+    archive_preflight_remote_manifests = true;
+    archive_pull_no_samba_secret = true;
+    archive_rclone_path = true;
+    archive_timer = true;
+    archive_uses_rclone_sync = true;
+    archive_webdav_env = true;
+    dr_env_from_sops = true;
+    dr_keeps_retry_checksum_and_alert = true;
+    dr_no_samba = true;
+    dr_rclone_path = true;
+    dr_timer = true;
+    dr_uses_rclone_webdav = true;
+  };
   hostname = "desktop";
   is_gui = true;
   maintenance_enabled = true;

@@ -3,8 +3,8 @@
 #
 # The archive is root-owned on purpose. Everything else here is verified
 # against MANIFEST.sha256, and a user-writable reference copy could be
-# rewritten by the same session that "verifies" it. The SMB share and the dufs
-# WebDAV endpoint are read-only.
+# rewritten by the same session that "verifies" it. The dufs WebDAV endpoints
+# are read-only.
 {
   config,
   inputs,
@@ -14,7 +14,6 @@
 }: let
   cfg = config.modules.system.homelab.archive;
   hl = config.modules.system.homelab;
-  inherit (inputs.self.lib) defaults;
 
   # ntfy topic shared by the homelab alerts. The pull side resolves the server
   # by MagicDNS name, same as the vaultwarden DR pull.
@@ -34,18 +33,12 @@
   };
 in {
   options.modules.system.homelab.archive = {
-    enable = lib.mkEnableOption "cold archive served read-only over the Samba share and the read-only dufs endpoint";
+    enable = lib.mkEnableOption "cold archive served read-only over the dufs WebDAV endpoint";
 
     path = lib.mkOption {
       type = lib.types.str;
       default = "/per/mnt/backup/archive";
       description = "Archive root on the backup pool";
-    };
-
-    shareName = lib.mkOption {
-      type = lib.types.str;
-      default = "archive";
-      description = "Samba share name for the archive";
     };
 
     port = lib.mkOption {
@@ -68,7 +61,7 @@ in {
       };
       description = ''
         Service backup directories mirrored into <path>/app/<name>. They are
-        unreadable over SMB in place (0700 postgres/zigbee2mqtt), so the
+        unreadable over WebDAV in place (0700 postgres/zigbee2mqtt), so the
         archive carries a readable copy; that copy is what leaves the chassis.
       '';
     };
@@ -82,15 +75,10 @@ in {
         description = "Local destination; must sit on the backup pool mount";
       };
 
-      mountPoint = lib.mkOption {
+      url = lib.mkOption {
         type = lib.types.str;
-        default = "/run/m920q-archive";
-        description = "CIFS mount point for the read-only archive share";
-      };
-
-      server = lib.mkOption {
-        type = lib.types.str;
-        default = "m920q";
+        default = "https://archive.schausberger.dev/";
+        description = "WebDAV URL of the read-only archive endpoint";
       };
 
       interval = lib.mkOption {
@@ -106,35 +94,17 @@ in {
     (lib.mkIf cfg.enable {
       assertions = [
         {
-          assertion = hl.samba.enable;
-          message = "modules.system.homelab.archive requires modules.system.homelab.samba.enable (the archive is served through the Samba share)";
+          assertion = hl.dufs.enable;
+          message = "modules.system.homelab.archive requires modules.system.homelab.dufs.enable (the archive shares the dufs service user and sambashare group)";
         }
       ];
 
-      # Read-only, group-scoped: sambashare is the same group the data share
-      # uses, so the desktop's existing credentials work unchanged.
-      services.samba.settings.${cfg.shareName} = {
-        inherit (cfg) path;
-        browseable = "yes";
-        "read only" = "yes";
-        "guest ok" = "no";
-        "valid users" = "@sambashare";
-        "force group" = "sambashare";
-        "hide unreadable" = "yes";
-        "vfs objects" = "catia fruit streams_xattr";
-      };
-
       # Read-only dufs endpoint. The archive files are root:sambashare, so the
-      # shared dedicated dufs service user (primary group sambashare) can read
-      # them without changing ownership or ACLs. No ReadWritePaths: under
-      # ProtectSystem=strict the unit's whole filesystem view is read-only, so
-      # a misconfigured auth rule still cannot modify the archive.
-      users.groups.sambashare = {};
-      users.users.dufs = {
-        isSystemUser = true;
-        group = "sambashare";
-      };
-
+      # shared dedicated dufs service user (primary group sambashare, owned by
+      # dufs.nix) can read them without changing ownership or ACLs. No
+      # ReadWritePaths: under ProtectSystem=strict the unit's whole filesystem
+      # view is read-only, so a misconfigured auth rule still cannot modify
+      # the archive.
       sops.secrets."dufs/archive-password" = {};
       sops.templates."dufs-archive/env" = {
         # A plain password must avoid the rule delimiters (@, :, ,, |) or be
@@ -237,38 +207,20 @@ in {
 
     # ---------- pull side (desktop) ----------
     (lib.mkIf cfg.pull.enable {
-      # CIFS credentials rendered from the same Samba secret the DR pull uses.
-      sops.secrets."samba/user-password" = {};
-
-      sops.templates."samba-archive-credentials" = {
+      # Archive credentials arrive through the sops-rendered env file (0400
+      # root); the password never enters the Nix store, and rclone reads the
+      # WebDAV remote entirely from RCLONE_CONFIG_* env.
+      sops.secrets."dufs/archive-password" = {};
+      sops.templates."archive-pull/env" = {
         content = ''
-          username=${defaults.system.user}
-          password=${config.sops.placeholder."samba/user-password"}
+          ARCHIVE_PASSWORD=${config.sops.placeholder."dufs/archive-password"}
         '';
         owner = "root";
+        path = "/run/secrets/archive-pull/env";
         mode = "0400";
       };
 
-      # read-only, and mounted on demand: the weekly pull is the only consumer.
-      fileSystems.${cfg.pull.mountPoint} = {
-        device = "//${cfg.pull.server}/${cfg.shareName}";
-        fsType = "cifs";
-        options = [
-          "credentials=${config.sops.templates."samba-archive-credentials".path}"
-          "ro"
-          "vers=3.0"
-          "uid=0"
-          "gid=0"
-          "iocharset=utf8"
-          "nofail"
-          "x-systemd.automount"
-          "x-systemd.mount-timeout=30"
-        ];
-        noCheck = true;
-      };
-
       systemd.tmpfiles.rules = [
-        "d ${cfg.pull.mountPoint} 0755 root root -"
         "d ${cfg.pull.directory} 0755 root root -"
       ];
 
@@ -276,20 +228,20 @@ in {
         description = "Pull the m920q cold archive";
         wants = ["network-online.target"];
         after = ["network-online.target"];
-        # Start after the CIFS mount is active; without it the mountpoint is
-        # an empty directory and --delete would wipe the local copy. The
-        # destination is on the lazily imported backup pool, so require that
-        # mount too: the pre-write mountpoint check below must not run against
-        # the unmounted pool's placeholder directory.
-        unitConfig.RequiresMountsFor = [cfg.pull.mountPoint cfg.pull.directory];
-        path = with pkgs; [coreutils curl findutils gawk gnugrep rsync util-linux];
-        # Fail closed. The pull mirrors with --delete, so a readable but
-        # empty share (fresh archive dataset, unmounted dataset, cleared
-        # tree) must abort before rsync runs: without the manifests the
+        # The destination is on the lazily imported backup pool, so require
+        # that mount: the pre-write mountpoint check below must not run
+        # against the unmounted pool's placeholder directory.
+        unitConfig.RequiresMountsFor = [cfg.pull.directory];
+        path = with pkgs; [coreutils curl gawk rclone util-linux];
+        serviceConfig.EnvironmentFile = [config.sops.templates."archive-pull/env".path];
+        # Fail closed. The pull mirrors with `rclone sync`, which deletes local
+        # files absent remotely, so a readable but empty endpoint (fresh
+        # archive dataset, unmounted dataset, cleared tree, hung endpoint)
+        # must abort before the sync runs: without the remote manifests the
         # space check and the verification loop are both skipped, and the
         # desktop would delete its only copy and stamp a success. errexit
-        # also makes a failed rsync fail the unit instead of exiting 0
-        # after the alert trap.
+        # also makes a failed sync fail the unit instead of exiting 0 after
+        # the alert trap.
         script = ''
           set -euo pipefail
 
@@ -302,16 +254,30 @@ in {
           }
           trap 'alert "$BASH_COMMAND"' ERR
 
-          src=${cfg.pull.mountPoint}
           dest=${cfg.pull.directory}
+          remote=archive:
 
-          mountpoint -q "$src" || { alert "share is not mounted (tailnet or Samba down?)"; exit 1; }
+          # Point the global rclone config at /dev/null so a host config can
+          # neither be loaded nor clash; the sops password is obscured
+          # in-process and never written to disk.
+          export RCLONE_CONFIG_ARCHIVE_TYPE=webdav
+          export RCLONE_CONFIG_ARCHIVE_URL=${cfg.pull.url}
+          export RCLONE_CONFIG_ARCHIVE_VENDOR=other
+          export RCLONE_CONFIG_ARCHIVE_USER=archive
+          RCLONE_CONFIG_ARCHIVE_PASS=$(rclone obscure "$ARCHIVE_PASSWORD")
+          export RCLONE_CONFIG_ARCHIVE_PASS
+          export RCLONE_CONFIG=/dev/null
+
           mountpoint -q "$(dirname "$dest")" || { alert "backup pool is not mounted"; exit 1; }
 
-          # The archive's own inventory files are the proof that the share
-          # carries the complete tree, not a mounted empty directory.
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+
+          # The archive's own inventory files are the proof that the remote
+          # carries the complete tree, not an empty or mispointed endpoint.
           for manifest in MANIFEST.txt MANIFEST.sha256 app/MANIFEST.sha256; do
-            if [ ! -s "$src/$manifest" ]; then
+            mkdir -p "$tmp/$(dirname "$manifest")"
+            if ! rclone cat "$remote$manifest" > "$tmp/$manifest" || [ ! -s "$tmp/$manifest" ]; then
               alert "source is missing $manifest; refusing to mirror an unverified share"
               exit 1
             fi
@@ -319,7 +285,7 @@ in {
 
           # The manifest's total is the size oracle; refuse to start a pull
           # that cannot finish.
-          need=$(awk '/^TOTAL / {print $4}' "$src/MANIFEST.txt")
+          need=$(awk '/^TOTAL / {print $4}' "$tmp/MANIFEST.txt")
           case "$need" in
             "" | *[!0-9]*)
               alert "cannot parse TOTAL from MANIFEST.txt"
@@ -343,7 +309,7 @@ in {
           fi
 
           mkdir -p "$dest"
-          rsync -a --delete --chown=root:root --chmod=D0755,F0644 "$src/" "$dest/"
+          rclone sync "$remote" "$dest" --create-empty-src-dirs
 
           # Verify what landed, not what was read: a truncated transfer shows
           # up here, and the manifest names every file. Both manifests exist
