@@ -24,6 +24,27 @@
   };
   dufs_enabled = true;
   dufs_secrets_declared = true;
+  dufs_seedvault_unit = {
+    auth_root_rw = true;
+    auth_user = true;
+    auth_uses_placeholder = true;
+    backups_acl_unchanged = true;
+    bind = "127.0.0.1";
+    default_acl_rule = true;
+    dir_rule = true;
+    enabled = true;
+    group = "sambashare";
+    masks_zfs = true;
+    no_readonly_paths = true;
+    path = "/per/mnt/data/backups/seedvault";
+    port = 8091;
+    readwrite_paths = true;
+    requires_data_mount = true;
+    sops_env_file = true;
+    strict_system = true;
+    umask = "0002";
+    user = "dufs";
+  };
   dufs_unit = {
     allow_archive = true;
     allow_delete = true;
