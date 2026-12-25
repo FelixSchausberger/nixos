@@ -333,7 +333,7 @@ in {
         # building the unit's writable namespace against the placeholder
         # directory on the root filesystem.
         unitConfig.RequiresMountsFor = [cfg.dr.pull.directory];
-        path = with pkgs; [coreutils curl findutils gnugrep rclone util-linux];
+        path = with pkgs; [coreutils curl findutils getent gnugrep rclone util-linux];
         serviceConfig = {
           Type = "oneshot";
           ProtectSystem = "strict";

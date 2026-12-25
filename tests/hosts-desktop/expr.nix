@@ -1,8 +1,8 @@
 # Test: desktop host configuration builds correctly
 {flake, ...}: let
   # Get the desktop configuration from the flake
-  inherit (flake.nixosConfigurations.desktop) config;
-  inherit (flake.nixosConfigurations.desktop.pkgs) lib;
+  inherit (flake.nixosConfigurations.desktop) config pkgs;
+  inherit (pkgs) lib;
 
   homeConfig = config.home-manager.users.schausberger;
 
@@ -208,10 +208,14 @@ in {
     drTemplate = config.sops.templates."vaultwarden-dr-pull/env";
     hasRclone = svc: builtins.any (p: (p.pname or "") == "rclone") svc.path;
     hasSamba = svc: builtins.any (p: (p.pname or "") == "samba") svc.path;
+    hasGetent = svc: builtins.elem pkgs.getent svc.path;
   in {
     archive_timer = builtins.elem "timers.target" config.systemd.timers.archive-pull.wantedBy;
     archive_rclone_path = hasRclone archiveSvc;
+    archive_getent_path = hasGetent archiveSvc;
     archive_uses_rclone_sync = lib.hasInfix "rclone sync" archiveSvc.script;
+    archive_sync_ignore_times =
+      lib.hasInfix "rclone sync \"$remote\" \"$dest\" --create-empty-src-dirs --ignore-times" archiveSvc.script;
     archive_webdav_env =
       lib.hasInfix "RCLONE_CONFIG_ARCHIVE_TYPE=webdav" archiveSvc.script
       && lib.hasInfix "RCLONE_CONFIG_ARCHIVE_URL=https://archive.schausberger.dev/" archiveSvc.script
@@ -233,6 +237,7 @@ in {
     archive_pull_no_samba_secret = !(config.sops.secrets ? "samba/user-password");
     dr_timer = builtins.elem "timers.target" config.systemd.timers.vaultwarden-dr-pull.wantedBy;
     dr_rclone_path = hasRclone drSvc;
+    dr_getent_path = hasGetent drSvc;
     dr_uses_rclone_webdav =
       lib.hasInfix "RCLONE_CONFIG_DUFS_TYPE=webdav" drSvc.script
       && lib.hasInfix "RCLONE_CONFIG_DUFS_URL=https://files.schausberger.dev/" drSvc.script
