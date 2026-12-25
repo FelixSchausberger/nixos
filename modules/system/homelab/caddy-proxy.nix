@@ -246,6 +246,16 @@
       mode = "host-only";
       description = "archive.<publicDomain> only (read-only dufs archive endpoint; no MagicDNS path route)";
     };
+    seedvault = {
+      enable = hl.dufs.seedvault.enable;
+      port = hl.dufs.seedvault.port;
+      # Writable dufs endpoint for GrapheneOS Seedvault phone backups; same
+      # root-absolute WebDAV layout as dufs, so public host vhost only.
+      path = null;
+      host = "seedvault";
+      mode = "host-only";
+      description = "seedvault.<publicDomain> only (writable dufs Seedvault endpoint; no MagicDNS path route)";
+    };
     calibreWeb = {
       enable = hl.calibreWeb.enable;
       port = hl.calibreWeb.port;
@@ -334,9 +344,9 @@ in {
       })
       serviceDefs
       ++ lib.mapAttrsToList (name: _: {
-        # Host-only services (RustiCal, dufs, the read-only archive endpoint)
-        # serve root-absolute paths, so the MagicDNS path layout would
-        # generate a broken subpath route.
+        # Host-only services (RustiCal, dufs, the Seedvault dufs endpoint and
+        # the read-only archive endpoint) serve root-absolute paths, so the
+        # MagicDNS path layout would generate a broken subpath route.
         assertion = !cfg.${name} || public;
         message = "caddyProxy.${name} requires caddyProxy.publicDomain: host-only services serve root-absolute paths and cannot run under a MagicDNS subpath";
       }) (lib.filterAttrs (_: s: s.mode == "host-only") serviceDefs)

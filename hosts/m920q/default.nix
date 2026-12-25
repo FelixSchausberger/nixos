@@ -846,6 +846,7 @@ in {
         "dav.schausberger.dev" = "100.105.37.12";
         "files.schausberger.dev" = "100.105.37.12";
         "archive.schausberger.dev" = "100.105.37.12";
+        "seedvault.schausberger.dev" = "100.105.37.12";
         "books.schausberger.dev" = "100.105.37.12";
         "home.schausberger.dev" = "100.105.37.12";
       };
@@ -1036,9 +1037,13 @@ in {
       dataPath = "/per/mnt/data/services/nextcloud";
     };
     rustical.enable = true;
-    # HTTPS/WebDAV front for /per/mnt/data; Nextcloud stays enabled until its
-    # retirement.
-    dufs.enable = true;
+    # HTTPS/WebDAV front for /per/mnt/data plus the dedicated writable
+    # Seedvault endpoint under /per/mnt/data/backups/seedvault; Nextcloud stays
+    # enabled until its retirement.
+    dufs = {
+      enable = true;
+      seedvault.enable = true;
+    };
     caddyProxy = {
       enable = true;
       tailnetDomain = tailnetFqdn;

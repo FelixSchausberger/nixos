@@ -12,6 +12,7 @@
   rustical = 8082; # modules/system/homelab/rustical.nix (8088 is InfluxDB meta)
   dufs = 8089; # modules/system/homelab/dufs.nix (loopback, Caddy terminates TLS)
   archive = 8090; # modules/system/homelab/archive.nix (read-only dufs endpoint)
+  seedvault = 8091; # modules/system/homelab/dufs.nix (writable Seedvault endpoint)
   homepage = 3002; # modules/system/homelab/homepage.nix
   homeAssistant = 8123; # modules/system/homelab/smart-home.nix
   zigbee2mqtt = 8085; # modules/system/homelab/smart-home.nix

@@ -26,6 +26,7 @@
     "dav.${domain}"
     "files.${domain}"
     "archive.${domain}"
+    "seedvault.${domain}"
     "books.${domain}"
     "home.${domain}"
   ];
@@ -37,6 +38,7 @@ in {
   caddy_config_has_rustical_port = routesTo "dav.${domain}" ports.rustical;
   caddy_config_has_dufs_port = routesTo "files.${domain}" ports.dufs;
   caddy_config_has_archive_port = routesTo "archive.${domain}" ports.archive;
+  caddy_config_has_seedvault_port = routesTo "seedvault.${domain}" ports.seedvault;
   caddy_config_has_calibre_port = routesTo "books.${domain}" ports.calibreWeb;
   caddy_config_has_homepage_port = routesTo "home.${domain}" ports.homepage;
   caddy_config_has_calendar_export =

@@ -165,9 +165,42 @@ in {
     auth_uses_placeholder = lib.hasInfix "<SOPS:" auth;
   };
 
+  # Writable Seedvault dufs endpoint: dedicated service user/group, group
+  # umask, only the dedicated backups directory writable, sops auth rule, and
+  # the group-shared tmpfiles directory with unchanged /backups rules.
+  dufs_seedvault_unit = let
+    svc = config.systemd.services.dufs-seedvault;
+    dufs = config.modules.system.homelab.dufs;
+    inherit (dufs) seedvault;
+    auth = config.sops.templates."dufs-seedvault/env".content;
+  in {
+    enabled = seedvault.enable;
+    inherit (seedvault) port;
+    bind = seedvault.host;
+    inherit (seedvault) path;
+    user = svc.serviceConfig.User;
+    group = svc.serviceConfig.Group;
+    umask = svc.serviceConfig.UMask;
+    strict_system = svc.serviceConfig.ProtectSystem == "strict";
+    readwrite_paths = svc.serviceConfig.ReadWritePaths == [seedvault.path];
+    no_readonly_paths = !(svc.serviceConfig ? ReadOnlyPaths);
+    masks_zfs = builtins.elem "${dufs.dataPath}/.zfs" svc.serviceConfig.InaccessiblePaths;
+    requires_data_mount = builtins.elem dufs.dataPath svc.unitConfig.RequiresMountsFor;
+    sops_env_file = builtins.elem config.sops.templates."dufs-seedvault/env".path svc.serviceConfig.EnvironmentFile;
+    auth_user = lib.hasInfix "DUFS_AUTH=seedvault:" auth;
+    auth_root_rw = lib.hasInfix "@/:rw" auth;
+    auth_uses_placeholder = lib.hasInfix "<SOPS:" auth;
+    dir_rule = builtins.elem "d ${seedvault.path} 0775 dufs sambashare -" config.systemd.tmpfiles.rules;
+    default_acl_rule = builtins.elem "a+ ${seedvault.path} - - - - g:sambashare:rwx,d:g:sambashare:rwx" config.systemd.tmpfiles.rules;
+    backups_acl_unchanged =
+      builtins.elem "a+ ${dufs.dataPath}/backups - - - - d:u::rwx,d:g::rwx,d:o::---"
+      config.systemd.tmpfiles.rules;
+  };
+
   dufs_secrets_declared =
     (config.sops.secrets ? "dufs/password")
-    && (config.sops.secrets ? "dufs/archive-password");
+    && (config.sops.secrets ? "dufs/archive-password")
+    && (config.sops.secrets ? "dufs/seedvault-password");
 
   # Samba is retired: no module option, units, firewall ports, secret or
   # persistence directory remain; the shared sambashare group, the main user's
