@@ -52,6 +52,13 @@
   has_gateway = true;
   has_static_address = true;
   homepage_enabled = true;
+  homepage_export_start_limit = {
+    burst = 12;
+    covers_timer = true;
+    interval = 1800;
+    timer_interval = "5min";
+    trips_on_restart_loop = true;
+  };
   hostname = "m920q";
   immich_enabled = true;
   is_gui = true;

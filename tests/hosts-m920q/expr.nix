@@ -257,6 +257,27 @@ in {
       lib.hasInfix homeConfig.modules.home.tui.vault.path homeConfig.xdg.configFile."obsidian/obsidian.json".text;
   };
 
+  # The calendar export timer fires every 5 minutes: the unit start limit has
+  # to clear the six scheduled starts per half-hour window, while a persistent
+  # failure loop still has to exhaust the limit so the unit turns failed.
+  homepage_export_start_limit = let
+    unit = config.systemd.services.homepage-calendar-export;
+    timer = config.systemd.timers.homepage-calendar-export;
+    interval = unit.unitConfig.StartLimitIntervalSec;
+    burst = unit.unitConfig.StartLimitBurst;
+    timerSeconds = builtins.match "([0-9]+)min" timer.timerConfig.OnUnitActiveSec;
+    cadence = lib.toInt (builtins.head timerSeconds) * 60;
+    restart = 30;
+  in {
+    inherit burst interval;
+    timer_interval = timer.timerConfig.OnUnitActiveSec;
+    covers_timer = interval > 0 && burst > interval / cadence;
+    trips_on_restart_loop =
+      unit.serviceConfig.RestartSec
+      == "${toString restart}s"
+      && burst < interval / restart;
+  };
+
   # Test: desktop-power helper is packaged and the HTTP power-relay is gone
   desktop_power_helper =
     builtins.any (

@@ -1746,7 +1746,12 @@ in {
       after = ["rustical.service"];
       wants = ["rustical.service"];
       unitConfig = {
-        StartLimitBurst = 5;
+        # The 5-minute timer contributes six starts per half-hour window, so
+        # the burst must clear that or every sixth scheduled run fails with
+        # start-limit-hit. Twelve leaves six attempts for a switch or slow
+        # boot, while a persistent 30s restart loop still exhausts the budget
+        # in minutes and leaves the unit failed instead of hiding the fault.
+        StartLimitBurst = 12;
         StartLimitIntervalSec = 1800;
       };
       serviceConfig = {
