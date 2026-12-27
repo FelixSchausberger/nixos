@@ -96,7 +96,10 @@ def expect_command(rules, command, effect, label):
 
 
 def main():
-    worker_path, orchestrator_path, design_auditor_path, config_path = sys.argv[1:5]
+    worker_path, orchestrator_path, design_auditor_path, config_path, cli_path = sys.argv[1:6]
+    worker_text = open(worker_path, encoding="utf-8").read()
+    orchestrator_text = open(orchestrator_path, encoding="utf-8").read()
+    design_auditor_text = open(design_auditor_path, encoding="utf-8").read()
     worker_doc = frontmatter(worker_path)
     orchestrator_doc = frontmatter(orchestrator_path)
     design_auditor_doc = frontmatter(design_auditor_path)
@@ -127,17 +130,17 @@ def main():
     )
     expect_command(worker, "opencode run task", "deny", "worker")
     expect_command(worker, "opencode api post /api/session -d '{}'", "deny", "worker")
-    # Workmux drives seats, so only the orchestrator may run it; the
-    # client-side status plugin runs outside the agent permission model.
-    expect_rule(worker, "shell", "workmux *", "deny", "worker")
+    # Rookery task/cleanup state belongs to the orchestrator plugin tools, so a
+    # worker's shell cannot mutate it.
+    expect_rule(worker, "shell", "rookery *", "deny", "worker")
     if any(
         item.get("action") == "shell"
         and item.get("effect") == "allow"
-        and "workmux" in (item.get("resource") or "")
+        and "rookery" in (item.get("resource") or "")
         for item in worker
     ):
-        fail("worker allows a workmux command")
-    ok("worker cannot drive workmux seats")
+        fail("worker allows a rookery command")
+    ok("worker cannot drive rookery seats")
     expect_rule(worker, "shell", "gh api *", "deny", "worker")
     expect_rule(worker, "shell", "jj workspace *", "deny", "worker")
     expect_rule(worker, "shell", "jj --ignore-working-copy workspace *", "deny", "worker")
@@ -156,7 +159,7 @@ def main():
     expect_rule(worker, "edit", "/per/etc/nixos/*", "deny", "worker")
     expect_rule(worker, "edit", "~/.local/state/opencode/orchestrator/*", "deny", "worker")
 
-    # Workmux handles worker lifecycles. The worker's shell boundary allows
+    # Rookery handles worker lifecycles. The worker's shell boundary allows
     # only read-only review-comment listing and the one prompt-queue endpoint
     # for reports, so it cannot manage seats or reach other opencode commands.
     allowed_worker_shell = {
@@ -207,33 +210,58 @@ def main():
     if rule(orchestrator, "shell", "jj file *", "allow"):
         fail("orchestrator still allows the broad jj file *")
     ok("orchestrator removed the broad jj file * allow")
-    for resource in (
+    orchestrator_shell_allows = {
+        "jj log *",
+        "jj status *",
+        "jj diff *",
+        "jj show *",
+        "jj file show *",
+        "jj file list *",
+        "jj file annotate *",
+        "jj bookmark list *",
+        "jj git fetch *",
         "printenv OPENCODE_SESSION_ID",
-        "jj-tidy",
-        "workmux spawn *",
-        "workmux list *",
-        "workmux status *",
-        "workmux send *",
-        "workmux wait *",
+        "rookery review *",
+        "rookery ls",
+        "rookery ls *",
+        "rookery why *",
         "tuicr review list *",
         "tuicr review comments *",
         "gh pr view *",
         "gh pr checks *",
         "gh pr list *",
-    ):
+    }
+    for resource in sorted(orchestrator_shell_allows):
         expect_rule(orchestrator, "shell", resource, "allow", "orchestrator")
-    expect_command(
-        orchestrator,
-        "workmux spawn task --base main@origin --prompt-file /tmp/brief.md",
-        "allow",
-        "orchestrator",
-    )
-    expect_command(orchestrator, "workmux add task --background", "deny", "orchestrator")
-    # jj-tidy is exact: arguments and shell chaining stay denied by the blanket
-    # shell "*" deny.
-    expect_command(orchestrator, "jj-tidy", "allow", "orchestrator")
-    expect_command(orchestrator, "jj-tidy --help", "deny", "orchestrator")
-    expect_command(orchestrator, "jj-tidy && workmux list --json", "deny", "orchestrator")
+    for item in orchestrator:
+        if (
+            item.get("action") == "shell"
+            and item.get("effect") == "allow"
+            and item.get("resource") not in orchestrator_shell_allows
+        ):
+            fail("orchestrator allows unexpected shell command %r" % item.get("resource"))
+    ok("orchestrator shell allows only read-only jj, Rookery inspection, review and PR commands")
+    expect_command(orchestrator, "rookery review task", "allow", "orchestrator")
+    expect_command(orchestrator, "rookery ls --json", "allow", "orchestrator")
+    expect_command(orchestrator, "rookery ls", "allow", "orchestrator")
+    expect_command(orchestrator, "rookery why task", "allow", "orchestrator")
+    for command in (
+        "rookery create task",
+        "rookery task add test",
+        "rookery task done task",
+        "rookery task fact task --pr url --pr-state merged",
+        "rookery clean --apply",
+        "rookery done task",
+        "rookery rm --force task",
+        "rookery gc",
+        "rookery reap --roots",
+        "rookery_delegate",
+        "jj-tidy",
+        "jj-tidy --help",
+        "jj-tidy && rookery ls --json",
+    ):
+        expect_command(orchestrator, command, "deny", "orchestrator")
+    ok("orchestrator cannot run mutating Rookery commands or jj-tidy")
 
     # The plan gate is opened by the human's Rex shortcut; the orchestrator
     # never launches plannotator itself.
@@ -246,38 +274,12 @@ def main():
         fail("orchestrator allows a plannotator command")
     ok("orchestrator cannot launch plannotator itself")
 
-    # jjpush stays the only landing path: removal keeps the branch, merge,
-    # rebase and run have no allow, and a force flag never reaches an allow.
-    for resource in (
-        "workmux *",
-        "workmux add *",
-        "workmux merge *",
-        "workmux remove *",
-        "workmux remove --force *",
-        "workmux rebase *",
-        "workmux run *",
-    ):
+    # Cleanup goes through the Rookery plugin tool, never a force flag or a
+    # broad shell allow.
+    for resource in ("rookery *", "rookery create *", "rookery clean *", "rookery done *", "rookery rm *"):
         if rule(orchestrator, "shell", resource, "allow"):
             fail("orchestrator allows %r" % resource)
-    ok("orchestrator only allows the seat-driving workmux commands")
-    expect_command(orchestrator, "workmux remove task --keep-branch", "allow", "orchestrator")
-    expect_command(orchestrator, "workmux remove --keep-branch task", "allow", "orchestrator")
-    expect_command(orchestrator, "workmux remove task-foo --keep-branch", "allow", "orchestrator")
-    for command in (
-        "workmux remove task",
-        "workmux remove task --force",
-        "workmux remove --force task --keep-branch",
-        "workmux remove task --keep-branch --force",
-        "workmux remove task -f",
-        "workmux remove -f task",
-        "workmux remove --keep-branch -f task",
-        "workmux remove task --keep-branch -f",
-        "workmux merge task",
-        "workmux rebase task",
-        "workmux run task",
-    ):
-        expect_command(orchestrator, command, "deny", "orchestrator")
-    ok("orchestrator removes only with --keep-branch and never forces, merges, rebases or runs")
+    ok("orchestrator only allows read-only Rookery shell commands")
 
     # The orchestrator leaves the review surface to the human: it neither opens
     # the removed worker popup nor adds walkthrough comments itself.
@@ -286,9 +288,8 @@ def main():
             fail("orchestrator still allows %r" % resource)
     ok("orchestrator neither opens nor annotates the review")
 
-    # No shell report wake or idle polling: completion wake comes from the
-    # patched workmux status transition, never from an orchestrator allow rule
-    # or a sleep loop.
+    # No shell report wake or idle polling: the worker's queued report prompt
+    # is the handoff, never an orchestrator allow rule or a sleep loop.
     # The design auditor is a read-only subagent that runs only the
     # design-audit skill and read-only jj inspection; it cannot edit, execute,
     # spawn children or widen its shell surface.
@@ -364,7 +365,9 @@ def main():
             fail("orchestrator can wake itself")
     ok("orchestrator cannot wake itself from shell")
 
-    config = json.load(open(config_path, encoding="utf-8"))
+    config_text = open(config_path, encoding="utf-8").read()
+    cli_text = open(cli_path, encoding="utf-8").read()
+    config = json.loads(config_text)
     if config.get("default_agent") != "orchestrator":
         fail("default_agent is not orchestrator")
     ok("default_agent is orchestrator")
@@ -379,6 +382,56 @@ def main():
         ("edit", "/per/etc/nixos/*", "deny"),
     ):
         expect_rule(global_rules, action, resource, effect, "global")
+
+    plugins = config.get("plugins", [])
+    if len(plugins) != 4:
+        fail("expected four server plugins, found %d" % len(plugins))
+    rookery_plugins = [
+        item
+        for item in plugins
+        if isinstance(item, dict) and "/bin/rookery" in str((item.get("options") or {}).get("rookery", ""))
+    ]
+    if len(rookery_plugins) != 1:
+        fail("expected exactly one Rookery plugin entry with its binary path")
+    rookery_plugin = rookery_plugins[0]
+    rookery_package = str(rookery_plugin.get("package", ""))
+    if "/nix/store/" not in rookery_package or "rookery-opencode" not in rookery_package:
+        fail("Rookery plugin package is not the pinned rookery-opencode store path: %r" % rookery_package)
+    rookery_bin = rookery_plugin["options"]["rookery"]
+    if not (rookery_bin.startswith("/nix/store/") and rookery_bin.endswith("/bin/rookery")):
+        fail("Rookery plugin binary path is not absolute: %r" % rookery_bin)
+    ok("server plugins include the Rookery plugin with its absolute binary path")
+    workflow_plugins = [
+        item
+        for item in plugins
+        if isinstance(item, dict) and "/bin/jj" in str((item.get("options") or {}).get("jj", ""))
+    ]
+    if len(workflow_plugins) != 1:
+        fail("expected the fleet workflow plugin with its jj binary path")
+    ok("server plugins keep the fleet workflow plugin")
+
+    cli = json.loads(cli_text)
+    cli_plugins = cli.get("plugins", [])
+    if len(cli_plugins) != 1 or any(
+        not (isinstance(path, str) and path.startswith("/nix/store/")) for path in cli_plugins
+    ):
+        fail("cli.json plugins must be the single immutable rex-seat store path")
+    if "rex-seat" not in cli_plugins[0]:
+        fail("cli.json does not point at the rex-seat pane-claim bridge")
+    ok("cli.json loads only the immutable rex-seat pane-claim bridge")
+
+    for label, text in (
+        ("worker", worker_text),
+        ("orchestrator", orchestrator_text),
+        ("design-auditor", design_auditor_text),
+        ("opencode config", config_text),
+        ("cli config", cli_text),
+    ):
+        if "workmux" in text.lower():
+            fail("%s still references workmux" % label)
+        if "rookery_board" in text or "rookery-tui" in text:
+            fail("%s references the Rookery board/TUI" % label)
+    ok("agents and rendered OpenCode config carry no workmux or Rookery board references")
 
     print("opencode permissions check passed")
 

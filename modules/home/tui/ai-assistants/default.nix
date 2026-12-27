@@ -4,7 +4,7 @@
     ./lsp-config.nix
     ./behaviors.nix
     ./safe-rm.nix
-    ./workmux.nix
+    ./rookery.nix
     ./rex
     ./opencode
     ./opencode/opencode.nix

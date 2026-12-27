@@ -50,13 +50,16 @@ configs), `home/profiles/` (Home Manager profiles), `pkgs/` (custom packages),
 `apps/` (flake apps), `tests/` (namaka snapshots), `tests-vm/` (VM tests), and
 `tools/` (utilities).
 
-The handrail seat manager is `workmux` (`modules/home/tui/ai-assistants/workmux.nix`),
-with the generic `rex-seat` pane-claim bridge, patched `workmux-status`
-plugin, server workflow plugin
-(`modules/home/tui/ai-assistants/opencode/workflow-plugin/`) and
-completion-wake helper in `modules/home/tui/ai-assistants/opencode/` and
-`pkgs/workmux-completion-wake/`. The seat lifecycle is covered by the
-`workmux-seats` skill.
+The handrail seat manager is Rookery
+(`modules/home/tui/ai-assistants/rookery.nix`), pinned as the `rookery` flake
+input and configured through its Home Manager module with the shared base
+`~/.local/share/ocws` (board TUI and GC timer off), plus the generic `rex-seat`
+pane-claim bridge and server workflow plugin
+(`modules/home/tui/ai-assistants/opencode/workflow-plugin/`). The OpenCode
+server plugin from the same flake registers `rookery_delegate`, `rookery_send`
+and `rookery_cleanup`, and its TUI part renders the owned active worker count
+in the prompt footer. The seat lifecycle is covered by the `rookery-seats`
+skill.
 
 ## Documentation Policy
 
@@ -89,115 +92,88 @@ Documentation, comments, and committed artifacts contain no emojis.
 The global rules cover `jjwork` and workspace isolation. Repository specifics:
 
 - The read-only orchestrator runs in the primary checkout; it plans, audits,
-  dispatches workmux workers and never edits the repository. The only jj
-  mutation it runs is the post-merge `jj-tidy` cleanup after a verified merge
-  and seat removal. During the plan gate it may dispatch only the read-only
-  `design-auditor` subagent; workers never spawn subagents. Every writer works
-  in its own workmux worktree/seat. A writer session that starts in the
-  primary must stop and ask the orchestrator to create a workmux seat. Do not
-  create a workspace or worktree yourself. Never run a second writer in one
-  worktree.
-- A seat is a workmux handle with a jj workspace and bookmark under
-  `worktree_dir: ~/.local/share/wmseat/{project}`; a background seat has no
-  Rex window at spawn, and the optional Rex window (opened on demand from the
-  dashboard Worktrees view, with the `native-worker` agent pane plus a shell
-  pane) and OpenCode conversation tabs are views, not the seat. Closing a tab
-  or window never releases the jj workspace or an open PR. One writer per
-  worktree.
+  dispatches Rookery workers and never edits the repository. Its only
+  repository mutations are the Rookery plugin tools (`rookery_delegate`,
+  `rookery_send`, `rookery_cleanup`) and the files it writes under
+  `~/.local/state/opencode/orchestrator/`; it runs no jj mutation. During the
+  plan gate it may dispatch only the read-only `design-auditor` subagent;
+  workers never spawn subagents. Every writer works in its own Rookery jj
+  workspace under the shared base `~/.local/share/ocws`. A writer session that
+  starts in the primary must stop and ask the orchestrator to create a Rookery
+  workspace. Do not create a workspace or worktree yourself. Never run a second
+  writer in one workspace.
+- A seat is a Rookery task/workspace and its OpenCode worker session, not a
+  Rex window or OpenCode tab. The workspace directory is
+  `~/.local/share/ocws/ws-<workspace>` (jj workspace named after the task id);
+  no Rex window opens at delegate, and the human opens a workspace shell on
+  demand with the Rex `rookery_open_seat` action (picker from `rookery ls
+  --json`). Closing a tab or window never releases the jj workspace, its task
+  or an open PR. One writer per workspace.
 - The human opens the primary OpenCode TUI and starts a fresh orchestrator
-  session with `+ New session` (or another new session started in the primary;
-  `ctrl+alt+t` opens a plain Rex shell in the current session). Orchestrator
-  sessions belong in the primary: a `+` in a worker window is not a way to
-  start an orchestrator, and the server workflow plugin refuses an orchestrator
-  outside the primary canonical directory. The first prompt is admitted only
-  after the plugin verifies the primary checkout is a clean jj working copy and
-  refreshes it onto `main@origin`; `/sessions` titles carry `o:` for
-  orchestrators and `w:` for workers. The orchestrator writes the brief under
-  `~/.local/state/opencode/orchestrator/<task>-<epoch>/` and creates the seat
-  with `workmux spawn <task> --base main@origin --prompt-file <brief>`. The
-  wrapper provisions the headless jj workspace and handle bookmark with the
-  patched workmux `add --headless --json`, creates the worker session on the
-  shared OpenCode server with the worker agent, `title` set to the handle and
-  `metadata.workmux` owner/handle, and queues the brief; no Rex window or shell
-  split opens at spawn. The `post_create` hook moves the bookmark onto the seat
-  working copy so `jjpush` publishes the handle as the PR head; `jj-tidy` keeps
-  active workmux seat bookmarks and `jjpush` restores a missing handle bookmark
-  and records the pushed PR head in existing workmux worktree metadata
-  (`workmux.worktree.<handle>.pr-head`); the report lives outside the
-  orchestrator state directory (for example
-  `~/.local/state/opencode/workers/<task>.md`) because the worker may not edit
-  that directory, and the brief carries `Orchestrator session:
-  <OPENCODE_SESSION_ID>` as the prompt-queue target for the worker's report.
-  Machine state is `workmux list --json` and `workmux status --json`; do not
-  poll or sleep.
-  Plan review is human-opened: the orchestrator audits the plan with the
-  read-only `design-auditor` subagent (inline `design-audit` fallback), writes
-  `~/.local/state/opencode/orchestrator/<session-id>/plan.md` and announces
-  it; `ctrl+alt+p` opens `plan.md` (or offers a picker for other `.md` files
-  beside it) and queues the decision to that session.
+  session with `+ New session` (or another new session started in the
+  primary). Orchestrator sessions belong in the primary: a `+` in a worker
+  window is not a way to start an orchestrator, and the server workflow plugin
+  refuses an orchestrator outside the primary canonical directory. The first
+  prompt is admitted only after the plugin verifies the primary checkout is a
+  clean jj working copy and refreshes it onto `main@origin`; `/sessions` titles
+  carry `o:` for orchestrators and `w:` for workers. The orchestrator writes
+  the plan under `~/.local/state/opencode/orchestrator/<session-id>/plan.md`
+  and audits it with the read-only `design-auditor` subagent (inline
+  `design-audit` fallback); the human opens the plan with Rex's plan review
+  action and the decision queues back to that session. After approval the
+  orchestrator writes the brief and calls `rookery_delegate({title, brief})`:
+  the plugin allocates the task id, creates the jj workspace with
+  `ROOKERY_NO_MAINT=1 rookery create <id> --json`, records the report path
+  `~/.local/state/opencode/workers/<id>.md`, creates the worker session on the
+  shared OpenCode server (`agent: worker`, `title` set to the workspace,
+  `metadata.rookery` owner/task/workspace), and queues the brief plus a
+  generated seat-context block naming task id, workspace, report path and owner
+  session id. The brief names the task, acceptance checks, one or two skills,
+  the report path, the stop-before-push rule and `Orchestrator session:
+  <OPENCODE_SESSION_ID>` from `printenv OPENCODE_SESSION_ID`; the report stays
+  outside the orchestrator state directory because the worker may not edit it.
+  Machine state is read-only `rookery ls --json`/`rookery why` and `gh pr
+  view`/`gh pr checks`; do not poll or sleep. Plan review is human-opened via
+  the Rex action; the fleet shortcut reference lives in `rex keymap`, not in
+  agent instructions.
 - Run `jjwork` at session start. The worker implements within the brief,
-  validates with `nix fmt` and the heavy checks through the host's single slot,
-  refreshes `REVIEW.md` with `/review` in the worktree root, writes the report,
-  and stops before push with status `next` - human review. It queues one
-  concise prompt to the orchestrator session id from the brief
+  validates with `nix fmt` and the heavy checks through the host's single slot
+  (`heavy prek run --all-files`, `heavy namaka check`, `heavy nix flake check`
+  and the package instantiation eval), refreshes `REVIEW.md` with `/review` in
+  the workspace root, writes its report, and stops before push with status
+  `next` - human review. It queues one concise prompt to the orchestrator
+  session id from the brief
   (`opencode api post /api/session/<orchestrator-id>/prompt` with `delivery:
   "queue"`) when the report is ready, when blocked (`needs you`) and after
   landing with the merged PR URL; no polling or repeated messages. Keep status
-  to `done | next | needs you`. Heavy checks are `heavy prek run --all-files`,
-  `heavy namaka check`, `heavy nix flake check` and the package instantiation
-  eval; slot refusals exit 75 and wait/retry. A pane-backed workmux seat's
-  status transition to done queues one completion prompt from the captured
-  owning orchestrator session id through the shared server prompt API naming
-  the seat and worktree; background workers have no pane or status row and
-  report only through their queued report prompt. Missing or invalid owner ids,
-  a stopped server or a gone session leave status tracking untouched, and one
-  done transition queues at most one prompt.
-- The human monitors with `workmux sidebar`, `workmux dashboard` and
-  `workmux status`; the sidebar orchestrator tile carries `{workers}`, the
-  live count of active worker sessions whose `metadata.workmux.owner` matches
-  the current orchestrator root. In Rex, `ctrl+alt+w` toggles the workmux
-  dashboard in a floating layer over the focused pane's working directory, and
-  the layer closes when the dashboard quits. The dashboard Worktrees view lists
-  seats and Enter opens a worker window on demand (the configured agent pane
-  plus shell split). The human reviews the diff in an opened worker window's shell
-  pane with tuicr or the dashboard diff, reads `REVIEW.md` and the report, and
-  conveys the decision in chat. The worker's queued report prompt wakes the
-  orchestrator (the workmux completion prompt remains for pane-backed seats
-  only), which reads the report and `REVIEW.md`, posts the review summary and
-  waits for the human's decision without polling. The completion wake is only
-  a queued prompt to the owning orchestrator naming the worker seat and
-  worktree, not a review decision. Plain `workmux send <handle> <message>`
-  queues on the background worker session when one matches the seat worktree
-  and metadata handle, otherwise it passes through to the patched workmux; the
-  other workmux send forms stay pane-backed. `workmux wait` applies to
-  pane-backed agents only. The orchestrator never starts, focuses or drives
-  tuicr; there are no review chords, and `ctrl+alt+w` only opens the monitoring
-  dashboard.
-- On approval the orchestrator relays
-  `workmux send <handle> "the human approved; land it"`. The worker runs
-  `heavy prek run --all-files`, `jjpush` (PR + auto-merge), watches
+  to `done | next | needs you`; slot refusals exit 75 and wait/retry. Workers
+  are background sessions: the queued report prompt is the handoff that wakes
+  the orchestrator.
+- The OpenCode `prompt.footer`, rendered by the Rookery TUI plugin part, shows
+  the live count of active worker sessions owned through
+  `metadata.rookery.owner`; worker sessions appear in `/sessions` with the
+  `w:` title prefix. The human reviews a worker's diff in an opened workspace
+  shell (`rookery_open_seat` in Rex) with tuicr or `REVIEW.md`, reads the report
+  and conveys the decision in chat. The orchestrator never starts, focuses or
+  drives tuicr; it reads the human's comments with `tuicr review list` and
+  `tuicr review comments` when a follow-up arrives.
+- On approval the orchestrator relays with
+  `rookery_send({task, message: "the human approved; land it"})`. The worker
+  runs `heavy prek run --all-files`, `jjpush` (PR + auto-merge), watches
   `gh pr checks`, fixes mechanical or CI-only failures, updates its report with
   the PR URL and merged state, queues one prompt with the merged PR URL, and
   stops. Behavior changes return to the human for re-review; no force, no
-  manual merge, no second writer. A follow-up stays in the same handle and
-  worktree.
+  manual merge, no second writer. A follow-up stays in the same task and
+  workspace.
 - The orchestrator verifies the merge with `gh pr view`/`gh pr checks`, then
-  runs `workmux remove <handle> --keep-branch` from the primary and `jj-tidy`.
-  The fail-closed `pre_remove` policy (`wmseat-policy pre-remove`) queries the
-  handle, the PR head recorded in workmux worktree metadata, and local
-  bookmarks on the worktree working-copy commit `@`, and allows removal only
-  when every PR found is `MERGED`; unknown, unreadable or `gh` failures refuse.
-  `jj-tidy` keeps active workmux seat bookmarks until `workmux remove` clears
-  the metadata, so the merged seat checkout still satisfies the jj cleanup
-  check without manual bookmark recreation. A scratch or manual seat with no
-  PR at all uses
-  `WMSEAT_ALLOW_REMOVE=1 workmux remove <handle>` only on an empty PR list;
-  OPEN, CLOSED and unknown stay refused. `workmux merge` stays disabled by the
-  `pre_merge` hook. The W1 `post_quarantine` hook moves the worktree trash into
-  the shared RIP graveyard; restore with `rip -s` and `rip -u <graveyard path>`.
-- `rex-seat` is the minimal generic Rex pane-claim bridge the workmux wrapper
-  reads; `workmux-status` reports pane status and the orchestrator's
-  working-worker count.
+  calls `rookery_cleanup({task, pr})`. The plugin re-verifies the PR state with
+  `gh pr view <pr> --json state,url`, records the fact, refuses removal unless
+  the state is merged, and otherwise marks the task done and runs `rookery
+  clean --apply`; the cleanup gate refuses closed, open, unknown, unreadable or
+  failed checks and never forces removal. The removed workspace goes to the
+  shared RIP graveyard; restore with `rip -s` and `rip -u <graveyard path>`.
+- `rex-seat` is the minimal generic Rex pane-claim bridge Rookery reads to map
+  an OpenCode session to its pane.
   Do not use plannotator's git code review. The Rex Annotate module is vendored
   (`pkgs/plannotator-tui/annotate.nix`): the pinned generator hands Rex a raw
   block id in the session position, where only a namespaced full block ID
@@ -214,14 +190,14 @@ The global rules cover `jjwork` and workspace isolation. Repository specifics:
   session started with and verify every item was addressed - committed,
   pushed, or explicitly deferred with a note. Sessions have repeatedly left
   half-staged work reported as done; this check is the remedy. After the PR
-  merges the orchestrator removes the workmux seat and runs `jj-tidy`; a
-  top-level conversation is the person's review record and is never deleted
-  automatically.
+  merges the orchestrator verifies it with `gh pr view`/`gh pr checks` and runs
+  `rookery_cleanup`; a top-level conversation is the person's review record
+  and is never deleted automatically.
 - `jjpush` only pushes changes descended from `main`. If it refuses, run
   `jjwork` first.
 - One long-lived branch: `main`. Every other branch is ephemeral and
-  auto-created by `jjpush` from the workmux seat handle or the commit
-  description; never push a named branch by hand.
+  auto-created by `jjpush` from the commit description (or a Rookery workspace
+  bookmark); never push a named branch by hand.
 - One concern per change and per PR. Squash-merge collapses a PR to one commit,
   so split with `jj split`, fold follow-up fixes with `jj absorb`, and turn
   accidentally-stacked changes into siblings with `jj parallelize`.
@@ -266,7 +242,7 @@ When a change needs a rebuild, test with
 
 Load the matching skill instead of guessing: `nix-expert` (flake, derivations,
 modules, packaging), `nix-testing` (namaka and VM tests), `jj-commit-workflow`
-(commit, describe, push), `workmux-seats` (workmux seats, worktrees and
+(commit, describe, push), `rookery-seats` (Rookery workspaces, plugin tools and
 isolation).
 Defined in this repository: `design-audit` (plan and diff audit,
 `.opencode/skills/`), `vitals-triage` (systemd/vitals issues) and `log-triage`
