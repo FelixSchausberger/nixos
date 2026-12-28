@@ -187,6 +187,10 @@ in {
           fi
       }
 
+      # updatekeys preserves the data key, which is correct when adding a
+      # recipient. Removing a recipient instead requires
+      # `sops rotate -i secrets/secrets.yaml` so the removed recipient's
+      # historical copy of the data key no longer decrypts current values.
       rekey() {
           echo "Re-encrypting secrets/secrets.yaml for all recipients..."
           SOPS_AGE_KEY=$(ssh-to-age -private-key -i ~/.ssh/id_ed25519) sops updatekeys --yes secrets/secrets.yaml
