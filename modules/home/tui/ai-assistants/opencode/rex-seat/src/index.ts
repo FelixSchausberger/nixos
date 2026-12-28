@@ -1,9 +1,9 @@
 // Records which Rex block shows each OpenCode session this TUI has shown, so a
-// caller outside the TUI (the workmux wrapper) can recover REX_BLOCK from the
-// session id. The claim carries REX_BLOCK inside a Rex pane and an empty value
-// outside one, and the live PID in its name also serves as liveness evidence
-// for callers resolving the claim. This is a pane-claim bridge, not an owner or
-// writer marker.
+// caller outside the TUI (Rookery's Rex launcher) can recover REX_BLOCK from
+// the session id. The claim carries REX_BLOCK inside a Rex pane and an empty
+// value outside one, and the live PID in its name also serves as liveness
+// evidence for callers resolving the claim. This is a pane-claim bridge, not an
+// owner or writer marker.
 //
 // The tab store is shared across TUI processes in one working directory
 // (tabs.scope=cwd keeps the orchestrator strip complete), so the plugin claims
@@ -54,8 +54,8 @@ const clientPid = (() => {
   return Number.isInteger(pid) && pid > 0 ? pid : process.pid
 })()
 
-// The workmux wrapper reads the same path. An unset XDG_STATE_HOME falls back
-// to the same default on both sides.
+// Rookery reads the same path when resolving a caller's pane. An unset
+// XDG_STATE_HOME falls back to the same default on both sides.
 const state = join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state"), "opencode", "rex-seat")
 
 export default {

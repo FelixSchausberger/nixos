@@ -24,9 +24,9 @@ writeShellApplication {
     # (workmux.worktree.<handle>.bookmark and .pr-head). Keep both while the
     # seat exists: an empty new seat's bookmark matches main@origin and must
     # survive until the worker pushes, and a merged seat's bookmark proves
-    # workspace integration for `workmux remove --keep-branch`. `workmux
-    # remove` clears the metadata, so the tidy after removal drops the
-    # leftover bookmark.
+    # workspace integration while the legacy seat is drained. Removing the
+    # metadata clears it, so the tidy after removal drops the leftover
+    # bookmark.
     seat_bookmarks=""
     common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
     if [ -n "$common_dir" ] && [ -f "$common_dir/config" ]; then

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assert plan gate wiring, workmux dashboard toggle, Rex bindings, Annotate wiring and orchestrator workflow."""
+"""Assert plan gate wiring, Rookery workspace shell action, Rex bindings, Annotate wiring and orchestrator workflow."""
 import re
 import sys
 
@@ -66,17 +66,21 @@ def main():
     for key, action in (
         ("ctrl+alt+j", "jj_overview"),
         ("ctrl+alt+k", "show_keys"),
-        ("ctrl+alt+w", "workmux_dashboard"),
+        ("ctrl+alt+w", "rookery_open_seat"),
         ("ctrl+alt+t", "client.tab.new"),
     ):
         if action not in binds.get(key, []):
             fail("%s is not bound to %s" % (key, action))
         ok("%s is bound to %s" % (key, action))
 
-    for name in ("jj_overview", "show_keys", "plan_review", "workmux_dashboard"):
+    for name in ("jj_overview", "show_keys", "plan_review", "rookery_open_seat"):
         if 'name = "%s"' % name not in text:
             fail("%s action is missing" % name)
-    ok("generic, dashboard and plan-review Rex actions survive")
+    if "workmux" in text.lower():
+        fail("init.lua still carries the workmux dashboard action or comment")
+    if "rookery_board" in text or "rookery-tui" in text:
+        fail("init.lua carries a Rookery board action or package")
+    ok("generic, seat-shell and plan-review Rex actions survive without workmux or board bindings")
 
     annotate = dict(re.findall(r'(annotate_\w+)\s*=\s*"([^"]+)"', text))
     if annotate:
@@ -225,38 +229,40 @@ def main():
             fail("show_keys does not match %s for the keymap layer" % program)
     ok("every floating toggle identifies its layer by live process and cwd")
 
-    # The workmux dashboard shortcut toggles the dashboard in a floating layer
-    # over the focused pane's working directory, passes the focused block as
-    # REX_BLOCK so the workmux wrapper selects the Rex backend, finds workmux
-    # on the login shell's session-host PATH, and closes the layer when the
-    # dashboard quits (default exit behavior, no on_completion override).
-    dash_start = text.find('name = "workmux_dashboard"')
-    if dash_start < 0:
-        fail("workmux_dashboard is missing")
-    dash_end = text.find("rex.action{", dash_start)
-    dash_block = text[dash_start:] if dash_end < 0 else text[dash_start:dash_end]
+    # The Rookery seat shell action lists workspaces from `rookery ls --json`
+    # through the session host, picks one with rex.ui.pick, and opens a floating
+    # shell in that workspace directory for tuicr/REVIEW.md review. It toggles
+    # its labelled layer.
+    seat_start = text.find('name = "rookery_open_seat"')
+    if seat_start < 0:
+        fail("rookery_open_seat is missing")
+    seat_end = text.find("rex.action{", seat_start)
+    seat_block = text[seat_start:] if seat_end < 0 else text[seat_start:seat_end]
     for token in (
-        'find_floating_layer("workmux-dashboard", { "workmux" }',
+        'find_floating("rookery-seat")',
         "close_floating(open)",
         "focused_root(ctx)",
         'error(err or "No working directory in the focused pane", 0)',
+        "rex.exec.session",
+        '"rookery ls --json"',
+        "rex.json.decode",
+        "row.workspace",
+        "row.path",
+        "rex.ui.pick{",
+        "items = items",
+        "choice == nil",
+        "ws.path == choice",
         "rex.session.new_layer",
         "rex.layout.block",
         "flavor = shell",
-        'label = "workmux-dashboard"',
-        "cwd = root",
-        '"env"',
-        '"REX_BLOCK=" .. ctx.block_id',
-        '"workmux"',
-        '"dashboard"',
+        'label = "rookery-seat"',
+        "cwd = selected.path",
     ):
-        if token not in dash_block:
-            fail("workmux_dashboard is missing %r" % token)
-    if "on_completion" in dash_block:
-        fail("workmux_dashboard sets on_completion; the layer must close when the dashboard quits")
-    if "jjseat" in dash_block:
-        fail("workmux_dashboard still depends on jjseat")
-    ok("ctrl+alt+w toggles workmux dashboard over the focused pane with REX_BLOCK")
+        if token not in seat_block:
+            fail("rookery_open_seat is missing %r" % token)
+    if "on_completion" in seat_block:
+        fail("rookery_open_seat sets on_completion; the shell layer must close on exit")
+    ok("ctrl+alt+w opens the Rookery workspace shell picker and shell")
 
     # The Annotate module is vendored because upstream 0.21.1 forwards the raw
     # pane block into Rex's session position. Assert the deployed module keeps
@@ -297,8 +303,9 @@ def main():
         fail("the Windows activation lost the init.lua copy")
     ok("the Windows activation deploys init.lua and the Annotate module together")
 
-    # The orchestrator prompt describes the workmux workflow and leaves review
-    # to the human.
+    # The orchestrator prompt describes the Rookery workflow, leaves review to
+    # the human, and carries no repeated shortcut reminders or old manager
+    # wording.
     for token in (
         "press ctrl+alt+r",
         "review is ready",
@@ -308,6 +315,15 @@ def main():
         "plannotator-tui rex open",
         "--placement popup --gate",
         "--block",
+        "workmux",
+        "jj-tidy",
+        "--keep-branch",
+        "dashboard",
+        "sidebar",
+        "WMSEAT",
+        "pane-backed",
+        "completion prompt",
+        "ctrl+alt",
     ):
         if token in orchestrator:
             fail("the orchestrator prompt still mentions %r" % token)
@@ -318,25 +334,23 @@ def main():
     if re.search(r'resource:\s*"tuicr review add \*"', orchestrator):
         fail("the orchestrator can still add review comments")
     for token in (
-        "workmux spawn",
-        "workmux send",
-        "workmux remove",
-        "--keep-branch",
-        "jj-tidy",
-        "workmux sidebar",
-        "dashboard",
-        "ctrl+alt+w",
-        "Worktrees view",
-        "on demand",
-        "pane-backed",
-        "workmux wait",
-        "completion prompt",
+        "rookery_delegate",
+        "rookery_send",
+        "rookery_cleanup",
+        "rookery review *",
+        "rookery ls --json",
+        "rookery why",
+        "rookery_open_seat",
+        "gh pr view",
+        "gh pr checks",
+        "prompt.footer",
+        "/sessions",
+        "w:",
         "printenv OPENCODE_SESSION_ID",
         "~/.local/state/opencode/orchestrator/<session-id>/plan.md",
-        "Plan is ready and awaiting review; press ctrl+alt+p.",
+        "plan is ready and awaiting review",
         "Additional review Markdown documents may be written beside `plan.md`",
         "picker when other `.md` files exist.",
-        "press ctrl+alt+p again.",
         "naming the reviewed file path",
         "Do not use plannotator's git code review.",
         "design-auditor",
@@ -344,12 +358,14 @@ def main():
         "report prompt",
         "poll or sleep",
         "wait for",
+        "one page",
+        "REVIEW.md",
+        "done | next | needs you",
+        "never force",
     ):
         if token not in orchestrator:
             fail("the orchestrator prompt lost %r" % token)
-    if "workmux add" in orchestrator:
-        fail("the orchestrator prompt still uses workmux add instead of workmux spawn")
-    ok("the orchestrator prompt describes the workmux workflow and shortcut plan gate")
+    ok("the orchestrator prompt describes the Rookery workflow and plan gate")
 
     stat_lines = re.findall(r"jj diff --stat([^\n`]*)", command)
     if not stat_lines:

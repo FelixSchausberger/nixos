@@ -474,33 +474,82 @@ rex.action{
   end,
 }
 
--- The workmux dashboard shows all seats and worktrees. It runs in a floating
--- layer over the focused pane's working directory so workmux uses that
--- repository for its current-worktree highlight and diff view. The login
--- shell supplies the session-host PATH where the home profile links workmux,
--- and env sets REX_BLOCK for the workmux wrapper's Rex backend check. The
--- default exit behavior closes the layer when the dashboard quits.
+-- The Rookery seat shell action lists every Rookery workspace, lets the human
+-- pick one, and opens a floating shell at that workspace directory for
+-- tuicr/REVIEW.md review. It toggles one floating layer by label so a second
+-- chord press closes the open shell.
 rex.action{
-  name = "workmux_dashboard",
-  title = "workmux dashboard",
+  name = "rookery_open_seat",
+  title = "Rookery workspace shell",
   run = function(ctx)
-    local open = find_floating_layer("workmux-dashboard", { "workmux" }, nil)
+    local open = find_floating("rookery-seat")
     if open ~= nil then
       close_floating(open)
       return
     end
     local root, err = focused_root(ctx)
     if root == nil then error(err or "No working directory in the focused pane", 0) end
+    local out = rex.exec.session(
+      { "sh", "-c", "rookery ls --json", "sh" },
+      { cwd = root, timeout = 15 })
+    if out == nil or not out.ok then
+      local detail = ""
+      if out ~= nil then
+        detail = (out.output or ""):gsub("%s+$", "")
+      end
+      if detail == "" then detail = "rookery ls --json failed" end
+      error("rookery_open_seat: " .. detail, 0)
+    end
+    local workspaces = {}
+    for line in (out.output or ""):gmatch("[^\r\n]+") do
+      local ok, row = pcall(rex.json.decode, line)
+      if ok
+        and type(row) == "table"
+        and type(row.workspace) == "string"
+        and type(row.path) == "string"
+        and row.workspace ~= "default"
+      then
+        workspaces[#workspaces + 1] = row
+      end
+    end
+    if #workspaces == 0 then
+      error("rookery_open_seat: no Rookery workspaces found", 0)
+    end
+    local items = {}
+    for _, ws in ipairs(workspaces) do
+      local bits = {}
+      if type(ws.state) == "string" and ws.state ~= "" then bits[#bits + 1] = ws.state end
+      if type(ws.task) == "string" and ws.task ~= "" then bits[#bits + 1] = ws.task end
+      if type(ws.description) == "string" and ws.description ~= "" then
+        bits[#bits + 1] = ws.description
+      end
+      items[#items + 1] = {
+        id = ws.path,
+        title = ws.workspace,
+        subtitle = table.concat(bits, " | "),
+      }
+    end
+    local choice = rex.ui.pick{
+      title = "Open workspace shell",
+      placeholder = "Filter workspaces",
+      items = items,
+    }
+    if choice == nil then return end
+    local selected = nil
+    for _, ws in ipairs(workspaces) do
+      if ws.path == choice then
+        selected = ws
+        break
+      end
+    end
+    if selected == nil then return end
     local layer, lerr = rex.session.new_layer{
       bounds = { 0.04, 0.04, 0.92, 0.92 },
       focus = true,
       layout = rex.layout.block{
         flavor = shell,
-        label = "workmux-dashboard",
-        options = {
-          cwd = root,
-          command = { "env", "REX_BLOCK=" .. ctx.block_id, "workmux", "dashboard" },
-        },
+        label = "rookery-seat",
+        options = { cwd = selected.path },
       },
     }
     if layer == nil then error(lerr, 0) end
@@ -544,7 +593,7 @@ rex.action{
 rex.bind("ctrl+alt+p", "plan_review")
 rex.bind("ctrl+alt+j", "jj_overview")
 rex.bind("ctrl+alt+k", "show_keys")
-rex.bind("ctrl+alt+w", "workmux_dashboard")
+rex.bind("ctrl+alt+w", "rookery_open_seat")
 
 -- Conversations start in the TUI; this opens a plain Rex shell in the current
 -- session for commands or a manual TUI.

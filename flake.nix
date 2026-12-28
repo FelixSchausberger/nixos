@@ -178,9 +178,10 @@
       flake = false;
     };
 
-    # Parallel agent worktree manager for seat isolation.
-    workmux = {
-      url = "github:raine/workmux/v0.1.287";
+    # Agent workspace manager; the pinned release ships the CLI and the
+    # OpenCode plugin from the same source.
+    rookery = {
+      url = "github:FelixSchausberger/rookery/v0.8.6";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

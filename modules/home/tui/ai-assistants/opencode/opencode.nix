@@ -127,13 +127,23 @@
     # the declarative settings file. opencode-tokenscope-v2 is the TokenScope
     # port for this plugin API (upstream @ramtinj95 targets the older API) and
     # registers both the `tokenscope` tool and the /tokenscope command itself,
-    # so no command file is deployed for it. The fleet workflow plugin is a
-    # local server plugin loaded from its immutable store directory; it
-    # prefixes /sessions titles with the session role (o: / w:) and guards the
-    # first orchestrator prompt against a dirty or stale primary checkout.
+    # so no command file is deployed for it. The Rookery plugin is the source
+    # package from the pinned flake; its server part registers the
+    # delegate/send/cleanup tools and the same package carries the TUI part
+    # that renders the owned active worker count in the prompt footer. The
+    # fleet workflow plugin is a local server plugin loaded from its immutable
+    # store directory; it prefixes /sessions titles with the session role
+    # (o: / w:) and guards the first orchestrator prompt against a dirty or
+    # stale primary checkout.
     plugins = [
       "@slkiser/opencode-quota@6"
       "@cheesecodestudio/opencode-tokenscope-v2"
+      {
+        package = "${inputs.rookery.packages.${system}.rookery-opencode}";
+        options = {
+          rookery = "${config.programs.rookery.finalPackage}/bin/rookery";
+        };
+      }
       {
         package = "${./workflow-plugin}";
         options = {jj = "${pkgs.jujutsu}/bin/jj";};
@@ -144,20 +154,19 @@
   # The terminal client owns a global cli.json, which only the client role
   # reads. Client-side plugins are referenced by absolute path and deliberately
   # sit outside the auto-discovered plugins/ directory so the server role never
-  # loads them. The list holds the Rex pane-claim bridge and the workmux status
-  # reporter: the native TUI paints its own pane title and reports its own
-  # resume command. OpenCode reports program status natively over OSC 7501, so
-  # no local bridge is installed; a second reporter would race the built-in one
-  # for the pane's single program-status record.
+  # loads them. The list holds only the Rex pane-claim bridge: the native TUI
+  # paints its own pane title and reports its own resume command. OpenCode
+  # reports program status natively over OSC 7501, so no local reporter is
+  # installed; a second reporter would race the built-in one for the pane's
+  # single program-status record.
   #
-  # cli.json points at the immutable store directories instead of the deployed
-  # ~/.config/opencode/{rex-seat,workmux-status} symlinks: the native client's
-  # JS host rejects a plugin whose entry resolves outside its directory's
-  # realpath, and a Home Manager activation retargets those symlinks while a
-  # TUI is still running. The xdg.configFile entries remain for callers that
-  # read the canonical config tree.
+  # cli.json points at the immutable store directory instead of the deployed
+  # ~/.config/opencode/rex-seat symlink: the native client's JS host rejects a
+  # plugin whose entry resolves outside its directory's realpath, and a Home
+  # Manager activation retargets that symlink while a TUI is still running.
+  # The xdg.configFile entry remains for callers that read the canonical config
+  # tree.
   rexSeatDir = "${./rex-seat}";
-  workmuxStatusDir = "${config.xdg.configFile."opencode/workmux-status".source}";
   cliConfig = {
     "$schema" = "https://opencode.ai/v2/cli.json";
     theme = {
@@ -176,17 +185,15 @@
     # (opentui #1493); until it is fixed the plugin must not come back.
     plugins = [
       # Records which Rex block shows each OpenCode session this TUI has shown,
-      # so the workmux wrapper can recover REX_BLOCK from the session id. Empty
+      # so an external caller can recover REX_BLOCK from the session id. Empty
       # outside a Rex pane; a pane-claim bridge, not a writer marker.
       rexSeatDir
-      # Reports pane-local status to workmux; inert outside a workmux pane.
-      workmuxStatusDir
     ];
     diffs.wrap = "word";
     # Tabs are scoped per working directory, so only sessions opened in the
-    # primary checkout share the vertical orchestrator strip; workmux worktrees
-    # keep their own strips. Each TUI claims only the sessions it has shown,
-    # which keeps the pane-block claims pane-local.
+    # primary checkout share the vertical orchestrator strip; Rookery
+    # workspaces keep their own strips. Each TUI claims only the sessions it
+    # has shown, which keeps the pane-block claims pane-local.
     tabs = {
       mode = "on";
       scope = "cwd";
@@ -432,7 +439,7 @@ in {
       "${configDir}/AGENTS.md".text = shared.combinedRules;
       "${configDir}/agents/code-simplifier.md".text = shared.codeSimplifierAgent;
       # The orchestrator is the read-only primary; the worker is the only
-      # writer in a workmux worktree. The reviewer and design-auditor are
+      # writer in a Rookery workspace. The reviewer and design-auditor are
       # read-only subagents; only the orchestrator may delegate, and only to
       # design-auditor. Markdown agents are auto-discovered, so they are not
       # duplicated in the opencodeConfig.agents attrset.

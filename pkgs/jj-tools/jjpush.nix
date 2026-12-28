@@ -231,9 +231,10 @@ writeShellApplication {
       exit 1
     fi
 
-    # Persist the published PR head in workmux's existing worktree metadata so
-    # wmseat-policy can still verify the merged PR after local bookmark
-    # cleanup. Plain repositories have no workmux metadata and skip this.
+    # Persist the published PR head in existing workmux worktree metadata so a
+    # legacy seat can still verify the merged PR after local bookmark cleanup.
+    # Plain repositories and Rookery workspaces have no such metadata and skip
+    # this.
     if [ -n "$workmux_config" ] && git config --file "$workmux_config" --get "workmux.worktree.$handle.bookmark" >/dev/null 2>&1; then
       if ! git config --file "$workmux_config" "workmux.worktree.$handle.pr-head" "$bookmark"; then
         echo "Failed to record workmux PR head metadata for seat '$handle'" >&2
